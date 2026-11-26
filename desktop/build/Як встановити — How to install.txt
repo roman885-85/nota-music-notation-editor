@@ -1,0 +1,104 @@
+ЯК ВСТАНОВИТИ NOTA
+==================
+
+Nota не має платного підпису Apple, тому macOS не дає їй запуститися, доки не знято
+позначку «завантажено з інтернету». Скрипт «Встановити Nota — Install» робить це сам.
+Потрібно лише один раз — далі Nota відкривається й оновлюється як будь-яка програма.
+
+
+СПОСІБ 1 — двічі клацніть «Встановити Nota — Install.command»
+
+  Відкриється «Термінал»: скрипт поставить Nota в «Програми», зніме позначку
+  карантину й запустить програму. Якщо попередню Nota ставив установник .pkg,
+  він спитає пароль Mac (символи під час введення не видно — так і має бути).
+
+
+СПОСІБ 2 — якщо macOS каже, що не може відкрити «Встановити Nota — Install.command»
+(на macOS 15 так буває з будь-яким скриптом з інтернету). Працює завжди:
+
+  1. Відкрийте «Термінал»: Cmd + Пробіл, наберіть  Термінал  і Enter
+     (або Програми → Утиліти → Термінал).
+  2. Наберіть у ньому  sh  і пробіл (Enter ще НЕ натискайте).
+  3. Перетягніть мишею файл «Встановити Nota — Install.command» з цього вікна
+     у вікно «Термінала» — там з'явиться шлях до файлу.
+  4. Натисніть Enter.
+
+
+СПОСІБ 3 — вручну
+
+  1. Перетягніть Nota на ярлик «Програми» поруч.
+  2. У «Терміналі» виконайте:
+
+     xattr -dr com.apple.quarantine /Applications/Nota.app
+
+  3. Відкрийте Nota з «Програм».
+
+
+Не радимо шлях через «Системні параметри → Приватність і безпека → Усе одно
+відкрити»: на старших Mac, куди macOS 15 поставлено через OpenCore Legacy Patcher,
+це вікно падає, і після цього не відкривається жоден установник до перезавантаження.
+
+
+--------------------------------------------------------------------------------
+КАК УСТАНОВИТЬ NOTA
+
+У Nota нет платной подписи Apple, поэтому macOS не даёт ей запуститься, пока не
+снята метка «скачано из интернета». Скрипт «Встановити Nota — Install» делает это сам.
+Нужно один раз — дальше Nota открывается и обновляется как любая программа.
+
+СПОСОБ 1 — дважды щёлкните «Встановити Nota — Install.command».
+  Откроется «Терминал»: скрипт поставит Nota в «Программы», снимет метку
+  карантина и запустит программу. Если прежнюю Nota ставил установщик .pkg,
+  он спросит пароль Mac (символы при вводе не видны — так и должно быть).
+
+СПОСОБ 2 — если macOS пишет, что не может открыть «Встановити Nota — Install.command».
+Работает всегда:
+  1. Откройте «Терминал»: Cmd + Пробел, наберите  Терминал  и Enter.
+  2. Наберите в нём  sh  и пробел (Enter пока НЕ нажимайте).
+  3. Перетащите мышью файл «Встановити Nota — Install.command» из этого окна
+     в окно «Терминала».
+  4. Нажмите Enter.
+
+СПОСОБ 3 — вручную
+  1. Перетащите Nota на ярлык «Программы».
+  2. В «Терминале» выполните:
+     xattr -dr com.apple.quarantine /Applications/Nota.app
+  3. Откройте Nota из «Программ».
+
+Не советуем путь «Системные настройки → Конфиденциальность и безопасность →
+Всё равно открыть»: на старых Mac с macOS 15 через OpenCore Legacy Patcher это окно
+падает, и после этого не открывается ни один установщик до перезагрузки.
+
+--------------------------------------------------------------------------------
+HOW TO INSTALL NOTA
+
+Nota has no paid Apple signature, so macOS will not let it start until the
+"downloaded from the internet" mark (quarantine) is removed. The "Встановити Nota — Install"
+script does this for you. It is needed only once — after that
+Nota opens and updates itself like any other app.
+
+WAY 1 — double-click "Встановити Nota — Install.command".
+  Terminal opens: the script copies Nota to Applications, removes the quarantine
+  mark and starts the app. If a previous Nota was installed with the .pkg
+  installer, it asks for your Mac password (typing is invisible — that is normal).
+
+WAY 2 — if macOS says it cannot open "Встановити Nota — Install.command"
+(macOS 15 does this with any script from the internet). Always works:
+  1. Open Terminal: Cmd + Space, type  Terminal  and press Enter.
+  2. Type  sh  and a space (do NOT press Enter yet).
+  3. Drag the file "Встановити Nota — Install.command" from this window into the
+     Terminal window.
+  4. Press Enter.
+
+WAY 3 — by hand
+  1. Drag Nota onto the Applications shortcut.
+  2. In Terminal run:
+     xattr -dr com.apple.quarantine /Applications/Nota.app
+  3. Open Nota from Applications.
+
+We do not recommend "System Settings → Privacy & Security → Open Anyway": on older
+Macs running macOS 15 through OpenCore Legacy Patcher that window crashes, and no
+installer opens afterwards until a restart.
+
+Церква «Відродження», Дніпро — baptist.com.ua/notes/desktop
+Church "Vidrodzhennia", Dnipro — baptist.com.ua/en/notes/desktop

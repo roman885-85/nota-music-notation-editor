@@ -1,0 +1,65 @@
+/**
+ * Готові MusicXML від Audiveris → одна партитура Nota. Спільне для сервера
+ * (lib/nota-recognize.ts) і програми на комп'ютері, яка розпізнає сама.
+ */
+import { importMusicXml, stripPositions, unzipMxl } from "./musicxml-import"
+import { alignColumns } from "./omr-align"
+import { fixKeys } from "./omr-key"
+import { postProcess } from "./omr-post"
+import { mergeComplementaryParts } from "./omr-parts"
+import type { NotaDoc } from "./types"
+
+/**
+ * Усі частини (рухи) підряд, потім звичайна обробка після розпізнавання; назва — з імені файлу.
+ * lang — мова слів, якщо відома (мова сторінки редактора чи програми): за нею виправляються
+ * типові помилки розпізнавання тексту (російське «ы», прочитане як «ьі»). Мовою твору її
+ * не записуємо — це лише підказка.
+ */
+export async function mxlToNota(mxl: ArrayBuffer[], fileName: string, opts: { lang?: string | null; times?: string[] } = {}): Promise<NotaDoc> {
+  const docs: NotaDoc[] = []
+  // Нотоносець, розірваний на дві партії за підписами систем («Soprano» / «S»), — знову один.
+  // Ноти «не на своєму місці» (крапку пропущено, тривалість не та) — на свої вертикалі друку (lib/nota/omr-align.ts),
+  // поки є місця нот з MusicXML; далі вони не потрібні.
+  for (const m of mxl) docs.push(mergeComplementaryParts(alignColumns(importMusicXml(await unzipMxl(m), { warnings: [] }, { positions: true }))))
+  if (!docs.length) throw new Error("Нот не знайдено — можливо, скан заблідий або це не ноти")
+  const title = fileName.replace(/\.[^.]+$/, "").replace(/[_]+/g, " ").trim()
+  // Ключові знаки, загублені в кількох рядках чи в усіх (lib/nota/omr-key.ts), — по всьому творові, поки є надруковані
+  // знаки нот; далі місця й знаки з MusicXML не потрібні.
+  const doc = postProcess(stripPositions(fixKeys(join(docs))), { ocr: { lang: opts.lang }, times: opts.times }, { changes: [] })
+  if (!doc.meta.title || doc.meta.title === "Без назви") doc.meta.title = title || "Розпізнані ноти"
+  return doc
+}
+
+/**
+ * Порядок файлів частин: Audiveris називає їх score.mvt1.mxl … score.mvt10.mxl,
+ * і звичайне сортування рядків ставить mvt10 перед mvt2 — такти твору йшли б
+ * не по черзі. Числа порівнюємо як числа (без Intl: на сервері сайту Node з урізаним ICU).
+ */
+export function naturalCompare(a: string, b: string): number {
+  const re = /\d+|\D+/g
+  const pa = a.match(re) ?? []
+  const pb = b.match(re) ?? []
+  for (let i = 0; i < Math.min(pa.length, pb.length); i++) {
+    const x = pa[i]
+    const y = pb[i]
+    if (x === y) continue
+    if (/^\d/.test(x) && /^\d/.test(y) && Number(x) !== Number(y)) return Number(x) - Number(y)
+    return x < y ? -1 : 1
+  }
+  return pa.length - pb.length
+}
+
+/** Кілька частин (сторінки/рухи) — одна партитура: такти підряд, якщо нотоносців стільки ж. */
+function join(docs: NotaDoc[]): NotaDoc {
+  const [first, ...rest] = docs
+  const out: NotaDoc = JSON.parse(JSON.stringify(first))
+  const staves = out.parts.reduce((n, p) => n + p.staves.length, 0)
+  for (const d of rest) {
+    if (d.parts.reduce((n, p) => n + p.staves.length, 0) !== staves) continue
+    const m = JSON.parse(JSON.stringify(d.measures)) as NotaDoc["measures"]
+    if (m[0]) delete m[0].pickup
+    if (out.measures.length) out.measures[out.measures.length - 1].brk ??= "line"
+    out.measures.push(...m)
+  }
+  return out
+}

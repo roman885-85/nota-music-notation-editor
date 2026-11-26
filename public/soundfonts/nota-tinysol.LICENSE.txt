@@ -1,0 +1,26 @@
+nota-accordion-v1.sf3, nota-bayan-v1.sf3, nota-tuba-v4.sf3, nota-tuba-sec-v2.sf3 — instruments for the Nota score player
+
+Source
+------
+TinySOL — a dataset of isolated musical notes, recorded at Ircam (Studio On Line, 1996–1999)
+by Carmine Emanuele Cella, Daniele Ghisi, Vincent Lostanlen, Fabien Lévy, Joshua Fineberg and Yan Maresz (2020).
+https://doi.org/10.5281/zenodo.3685367
+
+License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+
+Changes (made for the Nota score editor, https://baptist.com.ua/notes — not by the dataset authors):
+- accordion and bayan: one take per note was chosen among the alternative takes so that the timbre changes
+  smoothly from note to note (brighter takes for the accordion, darker for the bayan);
+- tuba (Bass Tuba): all three dynamics are used; the "ff" recordings play from mezzo-piano upwards, the "mf"
+  recordings at piano and the "pp" recordings at pianissimo;
+- tuba section (nota-tuba-sec-v2.sf3): the same recordings with an equaliser (−4 dB at 400 Hz, +3 dB at 1.8 kHz,
+  +4 dB above 4 kHz); each note is layered with two neighbouring recordings, slightly detuned, panned and delayed,
+  to sound like several players on one part;
+- each note was trimmed, a sustain loop was added, levels were evened between notes and dynamic layers,
+  small tuning corrections were applied, overall gain was changed;
+- everything was converted to SoundFont 3 (Ogg Vorbis) banks.
+The staccato notes of the tuba come from VSCO 2 Community Edition (Versilian Studios, CC0 1.0).
+Build scripts in the Nota sources: tools/soundfont/build_reeds.sh, build_tuba.sh, tinysol_sfz.py, sfz_to_sf2.mjs.
+
+This derived work is distributed under the same license (CC BY 4.0). No endorsement by the dataset authors is implied.

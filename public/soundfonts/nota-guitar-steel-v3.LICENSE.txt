@@ -1,0 +1,43 @@
+nota-guitar-steel-v3.sf3 — steel-string acoustic guitar for the Nota score player
+
+Source
+------
+"Ella Gitauru 5" (part of "Blue Jeans and Moonbeams 5"), sampled from a Fender DG8S dreadnought
+acoustic guitar by Malaclypse the Younger <mal2fnord@gmail.com>.
+https://docs.google.com/document/d/15XBK9LqTsNRG14JD23bidiAvaEaj8UXcT8O8PDTnS3o
+
+Alterations (made for the Nota score editor, https://baptist.com.ua/notes — not by the original
+author; please do not ask him about them):
+- the samples of the plucked notes (four dynamics, all fret variants of strings 6, 5, 4 and 2) and
+  the light palm mutes were converted from OGG Vorbis to a SoundFont 3 bank;
+- each sample was trimmed to 8 seconds with a fade-out, levels were matched between dynamic layers,
+  a +3 dB low shelf below 200 Hz was applied, overall gain was changed;
+- the original SFZ scripts (keyswitches, tone modelling controls, 12-string and Nashville modes,
+  harmonics, noises) are not included; strings 3 and 1 use the samples of strings 4 and 2, as in
+  the original mapping.
+Build scripts in the Nota sources: tools/soundfont/build_steel.sh, ella_sfz.py, guitar_strings.mjs.
+
+License of the original instrument (applies to this derived bank as well)
+--------------------------------------------------------------------------
+MIT License
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software
+and associated documentation files (the "Software"), to deal in the Software without
+restriction, including without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or
+substantial portions of the Software. Additionally, all alterations which are distributed are to be
+attributed to the person or organization making them.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Note from the original author: the MIT license applies only to distribution of the instrument
+itself and its components; there is no requirement to provide credit when using it to make sound.

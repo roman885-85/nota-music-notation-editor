@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="540" height="440" viewBox="0 0 540 440">
+  <!-- Фон вікна образу Nota для Mac (desktop/electron-builder.yml → dmg). Значки: верхній ряд
+       (скрипт, інструкція) — центри y=100, нижній (Nota, «Програми») — y=300. Запас знизу: у Finder
+       можуть бути ввімкнені рядок вкладок і рядок шляху — вони з'їдають ~50 пт висоти. -->
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fbf7f1"/><stop offset="1" stop-color="#f1e9dd"/></linearGradient>
+    <marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#b46a3c"/></marker>
+  </defs>
+  <rect width="540" height="440" fill="url(#g)"/>
+  <g font-family="Helvetica Neue, Helvetica, Arial, sans-serif" text-anchor="middle" fill="#4a3526">
+    <text x="270" y="212" font-size="12.5" font-weight="700">Двічі клацніть «Встановити Nota — Install»</text>
+    <text x="270" y="229" font-size="10.5">Дважды щёлкните «Встановити» · Double-click “Install”</text>
+    <text x="270" y="246" font-size="10" fill="#7a6453">Не відкривається? · Не открывается? · Won’t open? → «Як встановити — How to install»</text>
+    <text x="270" y="378" font-size="9" fill="#8a7563">Вручну / вручную / by hand: Nota → «Програми» + xattr (див. інструкцію / see the guide)</text>
+  </g>
+  <line x1="200" y1="300" x2="338" y2="300" stroke="#b46a3c" stroke-width="2.2" stroke-dasharray="5 4" marker-end="url(#a)"/>
+</svg>

@@ -1,0 +1,13 @@
+#!/bin/sh
+# Установник .pkg працює від імені root, і Nota.app лягала б у «Програми» як
+# root:wheel. Тоді програма не може оновити сама себе (src/main/updater.ts замінює
+# Nota.app новою з образу — від імені людини, без пароля), а команда з «Термінала»
+# (public/nota/install-mac.sh) не може її замінити. Тому віддаємо програму тому, хто
+# зараз працює за Mac, — як буває, коли програму просто перетягли в «Програми».
+APP="${2:-/Applications}/Nota.app"
+[ -d "$APP" ] || APP="/Applications/Nota.app"
+[ -d "$APP" ] || exit 0
+OWNER=$(/usr/bin/stat -f%Su /dev/console 2>/dev/null)
+case "$OWNER" in "" | root | loginwindow | _mbsetupuser) exit 0 ;; esac
+/usr/sbin/chown -R "$OWNER" "$APP" 2>/dev/null
+exit 0

@@ -1,0 +1,138 @@
+/*
+ * Вигляд програми — як у сайту (кольори й шрифти теми «Відродження»), але
+ * без решти сайту: лише редактор нот. Шрифти вбудовані (програма працює й
+ * без інтернету).
+ */
+@import "tailwindcss" source(none);
+@import "@fontsource/jost/cyrillic-400.css";
+@import "@fontsource/jost/latin-400.css";
+@import "@fontsource/jost/cyrillic-500.css";
+@import "@fontsource/jost/latin-500.css";
+@import "@fontsource/jost/cyrillic-600.css";
+@import "@fontsource/jost/latin-600.css";
+@import "@fontsource/jost/cyrillic-700.css";
+@import "@fontsource/jost/latin-700.css";
+@import "@fontsource/cormorant-garamond/cyrillic-600.css";
+@import "@fontsource/cormorant-garamond/latin-600.css";
+@import "@fontsource/cormorant-garamond/cyrillic-700.css";
+@import "@fontsource/cormorant-garamond/latin-700.css";
+@import "../../../components/nota/nota.css";
+
+@source "../../../components/nota";
+@source "./";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --font-heading: var(--app-font-heading);
+  --font-serif: var(--app-font-heading);
+  --font-sans: var(--app-font-sans);
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+}
+
+:root {
+  color-scheme: light;
+  --app-font-heading: "Cormorant Garamond", Georgia, "Times New Roman", serif;
+  --app-font-sans: "Jost", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --background: oklch(0.97 0.012 80);
+  --foreground: oklch(0.27 0.02 50);
+  --card: oklch(0.985 0.008 80);
+  --card-foreground: oklch(0.27 0.02 50);
+  --popover: oklch(0.985 0.008 80);
+  --popover-foreground: oklch(0.27 0.02 50);
+  --primary: oklch(0.42 0.07 45);
+  --primary-foreground: oklch(0.98 0.012 80);
+  --secondary: oklch(0.92 0.02 80);
+  --secondary-foreground: oklch(0.35 0.04 48);
+  --muted: oklch(0.93 0.015 80);
+  --muted-foreground: oklch(0.5 0.025 55);
+  --accent: oklch(0.7 0.1 60);
+  --accent-foreground: oklch(0.25 0.03 50);
+  --destructive: oklch(0.55 0.18 28);
+  --border: oklch(0.88 0.02 75);
+  --input: oklch(0.88 0.02 75);
+  --ring: oklch(0.42 0.07 45);
+  --radius: 0.5rem;
+}
+
+/* Темна тема системи: теплі темні тони (ноти лишаються на білому папері). */
+.dark {
+  color-scheme: dark;
+  --background: oklch(0.2 0.008 60);
+  --foreground: oklch(0.95 0.008 80);
+  --card: oklch(0.245 0.01 60);
+  --card-foreground: oklch(0.95 0.008 80);
+  --popover: oklch(0.26 0.01 60);
+  --popover-foreground: oklch(0.95 0.008 80);
+  --primary: oklch(0.72 0.09 60);
+  --primary-foreground: oklch(0.2 0.02 50);
+  --secondary: oklch(0.3 0.012 60);
+  --secondary-foreground: oklch(0.93 0.01 80);
+  --muted: oklch(0.3 0.01 60);
+  --muted-foreground: oklch(0.72 0.02 70);
+  --accent: oklch(0.35 0.03 60);
+  --accent-foreground: oklch(0.95 0.008 80);
+  --destructive: oklch(0.68 0.19 25);
+  --border: oklch(1 0 0 / 11%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.72 0.09 60);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans;
+    -webkit-font-smoothing: antialiased;
+  }
+  body {
+    @apply bg-background text-foreground;
+    margin: 0;
+  }
+  button:not(:disabled):active {
+    transform: scale(0.96);
+  }
+  button {
+    transition:
+      transform 0.12s cubic-bezier(0.34, 1.56, 0.64, 1),
+      background-color 0.2s ease,
+      color 0.2s ease,
+      border-color 0.2s ease,
+      box-shadow 0.2s ease;
+  }
+  /* Програма, а не сторінка: текст інтерфейсу не виділяється мишею випадково. */
+  body {
+    user-select: none;
+  }
+  input,
+  textarea,
+  select,
+  [contenteditable="true"] {
+    user-select: text;
+  }
+}

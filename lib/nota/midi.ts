@@ -1,0 +1,3357 @@
+/**
+ * Nota → MIDI: для прослуховування в синтезаторі й для вивантаження файлом.
+ *
+ * Кожна партія (а в хорі — кожен голос: сопрано, альт, тенор, бас) — окремий
+ * канал зі своїм інструментом, тож у програвачі кожну можна вимкнути,
+ * виділити чи замінити інструмент. Звучання — «як грав би музикант», а не
+ * механічно: гучність іде за динамікою (pp…ff) і плавно росте чи спадає у
+ * вилках, ноти під лігою звучать зв'язно, стакато — коротко, на фермату
+ * темп затримується, повтори й вольти розгортаються.
+ *
+ * Разом із файлом повертається часова шкала: коли звучить кожна нота — щоб
+ * підсвічувати її в нотах під час гри й перемотувати натиском на ноту.
+ */
+
+import { drumKey, kitKey, rollKey } from "./drums"
+import { baseProgram, bankOfProgram, brassSection, choirSection, instrumentLabel, lineSounds, meaningfulName, LEGATO_TWIN, GUITAR_STRINGS, GUITAR_BY_STRING, TECHNIQUE_KINDS, AUTO_TECHNIQUES, RECORDED_VIBRATO_MIN, techniqueProgram, techniqueVolume, type PhraseHint, type Technique } from "./instruments"
+import { onsetLeadMs } from "./onset-lead"
+import { toNum, parsePitch, parseDur, midiOf, formatPitch, beatValue, measureLength, keyAlter, type Pitch } from "./music"
+import { measureContexts, flattenVoice, eventId, staffOwner, type MeasureContext } from "./score"
+import { frettedKind, tabKey, tabPositions, type TabPos } from "./guitar"
+import { chordsOf, fifthOf, voiceChord, type ChordSymbol } from "./chord-play"
+import { autoPedal, organInstrument, pedalInstrument, perform } from "./perform"
+import { directionsOf, measureNavigation, navigationOf, wordTempo, type Direction } from "./directions"
+import type { NotaDoc, NotaEvent, NotaMeasure, NoteEvent, Tempo } from "./types"
+import { measureRepeat } from "./types"
+
+export const PPQ = 480
+const WHOLE = PPQ * 4
+
+export type SoundLine = {
+  /** Канал MIDI (0…15, крім 9 — там ударні). */
+  channel: number
+  /** Підпис для людей: «Сопрано», «Партія 2». */
+  label: string
+  /** Роль у хорі (S, A, T, B…) або "". */
+  role: string
+  staff: number
+  part: number
+  program: number
+  /** Ударна установка: канал 10, program — набір ударних. */
+  kit?: boolean
+  /** На скільки октав нижче звучить партія (NotaPart.sounds). */
+  sounds?: number
+  /**
+   * Канал легато-двійника (п. 66): ноти всередині зв'язної фрази грає двійник інструмента
+   * (LEGATO_TWIN) на цьому каналі. Мікшер (гучність, «соло», вимкнення) — на обидва канали.
+   */
+  twinChannel?: number
+  /**
+   * Гітара по струнах (п. 70, GUITAR_STRINGS): канали струн 1–6 (перша — channel) і канал приглушених
+   * нот (P.M.). Немає — партія грає одним каналом. Першій гітарі — вільні канали першого порту; другій і далі —
+   * канали наступних портів MIDI (номери від 16, як у прийомів гри: порт = канал / 16, у байтах подій — канал % 16).
+   */
+  stringChannels?: number[]
+  mutedChannel?: number
+  /**
+   * Канали прийомів гри (стакато/спікато, тремоло, піцикато, сурдина — lib/nota/instruments.ts TECHNIQUES): ноти з
+   * прийомом грає його пресет на своєму каналі. Номери — від 16: наступні порти MIDI (порт = канал / 16), у байтах
+   * подій — канал % 16. Мікшер — на всі канали рядка.
+   */
+  techChannels?: Partial<Record<Technique, number>>
+  /**
+   * Рядок буквених акордів (власник 26.11, lib/nota/chord-play.ts): гітара, що грає букви над нотами. Нотам
+   * нотоносців він не дістається (staff −1, part −1); у мікшері — як партія: увімкнути, інструмент, гучність.
+   */
+  chords?: boolean
+}
+
+/**
+ * Звучання події в одному рядку (партії, голосі хору): line — індекс у Timeline.lines, keys —
+ * клавіші, що звучать (уже зі зсувом «Як звучить»: контрабас — октавою нижче запису).
+ */
+export type TimelineEvent = { id: string; start: number; end: number; measure: number; line: number; keys: number[] }
+
+export type Timeline = {
+  /** Кожне звучання події (з повторами — кілька разів), за часом початку. */
+  events: TimelineEvent[]
+  /** Такти в порядку звучання; pass — котрий куплет (прохід п'єси) звучить, з 0. */
+  measures: { index: number; start: number; end: number; pass: number }[]
+  /** Скільки разів звучить п'єса (куплетів). */
+  passes: number
+  duration: number
+  lines: SoundLine[]
+  /** Темп на початку, ударів (чвертей) на хвилину. */
+  qpm: number
+}
+
+export type MidiOptions = {
+  /** Розгортати повтори й вольти (типово так). */
+  repeats?: boolean
+  /** Скільки разів програти всю п'єсу; не задано — за куплетами (versePlan). */
+  passes?: number
+  /**
+   * Куплети: кілька рядків слів під нотами — це куплети, і п'єса звучить стільки разів,
+   * скільки куплетів, щоразу зі словами свого (типово так; false — один раз).
+   */
+  verses?: boolean
+  /** Метроном на кожну долю (канал 10). */
+  metronome?: boolean
+  /** Такт відліку перед початком. */
+  countIn?: boolean
+  /** Інструменти за партіями/голосами поверх записаних у партитурі: ключ — label рядка. */
+  programs?: Record<string, number>
+  /** Невеликі «людські» відхилення гучності (детерміновані). */
+  humanize?: boolean
+  /** Записати слова як події lyric (для караоке-програм). */
+  lyrics?: boolean
+  /** «Виконавець» (lib/nota/perform.ts): фраза, вдих, легато, сповільнення в кінці. Типово — як humanize. */
+  perform?: boolean
+  /**
+   * Гра за правилами інструментів (журнал, п. 60): орган легато, повторена нота відділена… Типово ввімкнено
+   * (власник сказав «так» на демо 30.09); false — гра, як до того.
+   */
+  instrumentRules?: boolean
+  /**
+   * Педаль фортепіано сама — лише ввімкнена вручну (кнопка «Педаль» програвача). Власник 25.11: «педаль має бути не
+   * скрізь, а лише там, де вона передбачена, або за ручним увімкненням». Типово ні: педаль звучить лише там, де її
+   * позначено в нотах (Ped. / *). Так — і в партіях фортепіано, де її не позначено: міняється з гармонією, а в паузах
+   * тримає останній акорд (lib/nota/perform.ts autoPedal). З 30.09 до 25.11 вона була ввімкнена завжди.
+   */
+  pedal?: boolean
+  /** Старе ім'я `pedal`. */
+  autoPedal?: boolean
+  /** Для порівнянь і перевірок: false — педаль у паузах знята там, де скінчились ноти (як до 25.11). */
+  pedalRests?: boolean
+  /**
+   * Ноти без знаків тягнуться, як у свого інструмента (п. 66): спів і смичок — зв'язно, духові —
+   * язиком. Типово — CONNECTED_PLAY (увімкнено 30.09 після демо власнику).
+   */
+  connected?: boolean
+  /**
+   * Одна лінія на зв'язну фразу (п. 66, варіант Б): гучність (CC 11) — однією дугою на всю зв'язну
+   * фразу, а не на кожну ноту (нота за нотою голос «пульсував»); наступна нота в зв'язній фразі
+   * вступає м'якше, без удару; перекриття — 40 мс. Типово — CONNECTED_PLAY.
+   */
+  legatoLine?: boolean
+  /** Перекриття нот у зв'язній фразі, мс (для замірів і настройки; типово 40). */
+  legatoOverlapMs?: number
+  /**
+   * Ноти всередині зв'язної фрази — легато-двійником інструмента (LEGATO_TWIN) на окремому
+   * каналі: без записаного вступання (п. 66). Типово — CONNECTED_PLAY.
+   */
+  legatoTwins?: boolean
+  /**
+   * Прийоми гри записами (TECHNIQUES): нота з прийомом — пресетом прийому на його каналі (порти MIDI). Типово так;
+   * false — усе одним каналом, як раніше (файл MIDI для інших програм: порти вони читають по-різному).
+   */
+  techniques?: boolean
+  /**
+   * Нота записаного інструмента береться трохи раніше — щоб ЗВУЧАЛА в долю (lib/nota/onset-lead.ts: запис флейти,
+   * хору чи органа розгортається 50–200 мс, рояль — 10; живий музикант теж бере подих раніше). Типово так, разом із
+   * «виконавцем»; false — ноти точно в долю (файл MIDI для інших програм: там інші записи й інші затримки).
+   */
+  onsetLead?: boolean
+  /** Гітара по струнах (п. 70); не задано — GUITAR_BY_STRING. */
+  guitarStrings?: boolean
+  /**
+   * Вібрато гобоя, фагота й кларнета, як у живих музикантів (колесо модуляції, CC 1). Типово
+   * ввімкнено (власник сказав «так» на демо 30.09); частоту вібрато задає банк (freqVibLFO, банки
+   * v3), без неї — 8,2 Гц. Варіанти 1068, 1070, 1071 — рівний звук, без вібрато.
+   */
+  vibrato?: boolean
+  /**
+   * Буквені акорди звучать (власник 26.11: «усі знаки й позначки в нотах мають впливати на гру»): окремий рядок
+   * «Акорди» грає гармонію, записану буквами, — як гітарист за буквами над піснею (chordAccompaniment). Типово так;
+   * false — букви лише малюються, як до 26.11 (рядок у мікшері лишається, але мовчить).
+   */
+  chords?: boolean
+}
+
+/**
+ * Динаміка → сила удару (рівень, що діє до наступної динаміки). Складені (sfp, fp, sfzp, sp…) —
+ * рівень після удару: «sfp» — удар (DYN_ACCENT), далі тихо. n (niente) — до тиші (п. 67, етап 3).
+ */
+const DYN_VELOCITY: Record<string, number> = {
+  n: 4,
+  pppppp: 10,
+  ppppp: 14,
+  pppp: 20,
+  ppp: 28,
+  pp: 38,
+  p: 50,
+  mp: 64,
+  mf: 78,
+  f: 92,
+  ff: 106,
+  fff: 118,
+  ffff: 122,
+  fffff: 125,
+  ffffff: 127,
+  fp: 50,
+  sfp: 50,
+  sfpp: 38,
+  sfzp: 50,
+  sp: 50,
+  spp: 38,
+  pf: 78,
+}
+/** Назви прийомів гри в назвах доріжок MIDI. */
+const TECHNIQUE_LABEL: Record<Technique, string> = { short: "стакато", trem: "тремоло", pizz: "піцикато", mute: "сурдина", vib: "вібрато", vibleg: "вібрато, легато" }
+
+/** Прикраси, що граються кількома відрізками (ornament). */
+const ORNAMENT_KINDS = new Set(["trill", "shake", "mordent", "prall", "prallprall", "mordentLong", "turn", "iturn", "delayedTurn", "schleifer"])
+
+/** На скільки тихіша нота з такою голівкою: хрестик — приглушено, ромб (флажолет) і в дужках («примарна») — тихіше. */
+const headSoft = (h: string | null | undefined) => (h === "x" ? 12 : h === "diamond" ? 8 : h === "paren" ? 15 : 0)
+
+/** У скільки разів довша нота під ферматою — за її видом (коротка кутаста … дуже довга). */
+const FERMATA_FACTOR: Record<string, number> = { vshort: 1.3, short: 1.5, normal: 1.8, long: 2.4, vlong: 3 }
+
+/** Удар на самій ноті (сфорцандо, форте-піано, рінфорцандо) — понад рівень. */
+const DYN_ACCENT: Record<string, number> = { sf: 24, sfz: 24, fz: 24, sff: 30, sffz: 30, fp: 18, sfp: 24, sfpp: 24, sfzp: 24, rf: 14, rfz: 14 }
+const DEFAULT_VELOCITY = 72
+
+const ROLE_LABEL: Record<string, string> = {
+  S: "Сопрано",
+  A: "Альт",
+  T: "Тенор",
+  B: "Бас",
+  S1: "Сопрано I",
+  S2: "Сопрано II",
+  A1: "Альт I",
+  A2: "Альт II",
+  T1: "Тенор I",
+  T2: "Тенор II",
+  B1: "Бас I",
+  B2: "Бас II",
+  Bar: "Баритон",
+  Mel: "Мелодія",
+}
+
+export function roleLabel(role: string): string {
+  return ROLE_LABEL[role] ?? role
+}
+
+/** Інструмент рядка буквених акордів: гітара з нейлоновими струнами (у мікшері — будь-який). */
+export const CHORD_PROGRAM = 24
+/** Назва рядка буквених акордів (мікшер, назва доріжки MIDI). */
+export const CHORD_LINE = "Акорди"
+/**
+ * Гучність каналу рядка акордів (CC 7, у партій — 100): акомпанемент — під мелодією. Удари на кожну долю по 4–5
+ * струн виходили лише на 1,6 дБ тихіші за мелодію (замір 26.11, «О Тебе я петь желаю»: −38,7 і −37,1 LUFS); 75 —
+ * ще на 5 дБ тихіше, разом близько −7 дБ. Під хором (кілька партій) записи хору значно гучніші за гітару: з 75
+ * акорди йшли на 13 дБ нижче хору («Не смогли ни костры»: −40,1 і −27,2 LUFS) — майже нечутно; там 100, близько
+ * −8 дБ. Мікшер діє поверх.
+ */
+const CHORD_VOLUME = 75
+const CHORD_VOLUME_ENSEMBLE = 100
+
+/**
+ * Чи грає окремий рядок буквені акорди: букви в нотах є, а гітари чи баса з нотами немає. Букви над партією
+ * гітари (Guitar Pro, табулатура) — підпис до того, що гітарист і так грає нотами: другу гітару він не додає.
+ */
+export function chordsPlayable(doc: NotaDoc): boolean {
+  const fretted = new Set<number>()
+  let staff = 0
+  for (const p of doc.parts)
+    for (const st of p.staves) {
+      if (!p.kit && (frettedKind(p.program) || st.tab)) fretted.add(staff)
+      staff++
+    }
+  let found = false
+  let played = false
+  const walk = (list: NotaEvent[], s: number) => {
+    for (const e of list) {
+      if ("tup" in e) walk(e.e, s)
+      else {
+        if (e.h?.trim()) found = true
+        if (fretted.has(s) && "n" in e && !e.cue) played = true
+      }
+    }
+  }
+  for (const m of doc.measures) m.s.forEach((sm, s) => sm?.v.forEach((v) => walk(v, s)))
+  return found && !played
+}
+
+/** Які прийоми гри трапляються в нотах кожного нотоносця: стакато/спікато, тремоло від трьох рисок, pizz., con sord. */
+export function staffTechniques(doc: NotaDoc): Map<number, Set<Technique>> {
+  const out = new Map<number, Set<Technique>>()
+  const add = (s: number, k: Technique) => (out.get(s) ?? out.set(s, new Set<Technique>()).get(s)!).add(k)
+  for (const m of doc.measures)
+    m.s.forEach((st, s) => {
+      for (const v of st.v)
+        for (const top of v)
+          for (const e of "tup" in top ? top.e : [top]) {
+            if (e.txt) for (const d of directionsOf(e.txt)) if (d.kind === "technique" && (d.mode === "pizz" || d.mode === "mute")) add(s, d.mode)
+            if (!("n" in e)) continue
+            if (e.art?.some((a) => a === "staccato" || a === "staccatissimo" || a === "spiccato")) add(s, "short")
+            if ((e.trem ?? 0) >= 3) add(s, "trem")
+          }
+    })
+  return out
+}
+
+/**
+ * Чи змінить щось кнопка «Педаль» програвача (toMidi `pedal`): у нотах є партія фортепіано (з інструментами мікшера —
+ * programs), де педаль не позначено. Де позначено, звучить позначена — з кнопкою чи без.
+ */
+export function pedalChoice(doc: NotaDoc, programs: Record<string, number> = {}): boolean {
+  const marked = new Set<number>()
+  doc.measures.forEach((m) =>
+    m.s.forEach((sm, s) => {
+      const has = sm.v.some((v) => v.some((e) => ("tup" in e ? e.e.some((x) => !!x.ped) : !!e.ped)))
+      if (has) marked.add(staffOwner(doc, s).part)
+    }),
+  )
+  return soundLines(doc, programs).some((l) => !l.kit && pedalInstrument(l.program) && !marked.has(l.part))
+}
+
+/** Рядки звучання: партія/нотоносець, а в хорі — кожен голос окремо. */
+export function soundLines(doc: NotaDoc, programs: Record<string, number> = {}, guitarStrings = GUITAR_BY_STRING, ports = true): SoundLine[] {
+  const lines: SoundLine[] = []
+  let channel = 0
+  let staff = 0
+  // Мікшер і вибір інструментів ведуться за назвою рядка — однакові назви (дві «Voice») розрізняємо.
+  const used = new Map<string, number>()
+  const unique = (label: string) => {
+    const n = (used.get(label) ?? 0) + 1
+    used.set(label, n)
+    return n > 1 ? `${label} ${n}` : label
+  }
+  const nextChannel = () => {
+    const c = channel++
+    if (channel === 9) channel++
+    return c > 15 ? 15 : c
+  }
+  doc.parts.forEach((part, pi) => {
+    part.staves.forEach((st, local) => {
+      const roles = st.voices?.length ? st.voices : [""]
+      for (const role of roles) {
+        const base = meaningfulName(part.name) || (part.kit ? "Ударні" : part.program != null ? instrumentLabel(part.program) : `Партія ${pi + 1}`)
+        const label = unique(role ? roleLabel(role) : part.staves.length > 1 ? `${base} (${local + 1})` : base)
+        // Хор: жіночі голоси — жіночим хором, чоловічі — чоловічим (п. 64); мідь у духовому оркестрі —
+        // групою (п. 61), якщо інструмент не вибирала людина (instruments.ts choirSection,
+        // brassSection); вибране в мікшері — понад усе.
+        const program = programs[label] ?? choirSection(doc, part, st, role) ?? brassSection(doc, part) ?? part.program ?? 0
+        // Не вказано (чи типове) — за інструментом, що грає (контрабас і бас-гітари звучать
+        // октавою нижче запису); ноти з MIDI — як записано (lib/nota/instruments.ts lineSounds).
+        const sounds = lineSounds(part, program)
+        lines.push({
+          // Ударні — завжди 10-й канал (9 з нуля): там кожна клавіша — свій ударний.
+          channel: part.kit ? 9 : nextChannel(),
+          label,
+          role,
+          staff,
+          part: pi,
+          program,
+          ...(part.kit ? { kit: true } : {}),
+          ...(sounds ? { sounds } : {}),
+        })
+      }
+      staff++
+    })
+  })
+  // Буквені акорди — окремим рядком, після партій (індекси й канали партій ті самі, що й без нього).
+  if (chordsPlayable(doc)) {
+    const label = unique(CHORD_LINE)
+    lines.push({ channel: nextChannel(), label, role: "", staff: -1, part: -1, program: programs[label] ?? CHORD_PROGRAM, chords: true })
+  }
+  // Канали легато-двійників — з вільних, по порядку рядків; не вистачило — рядок грає без двійника.
+  // Кожному рядку, а не лише тим, де є двійник: тоді канали ті самі за будь-якого вибору інструментів
+  // у мікшері (програвач керує ними за soundLines без вибору, MIDI збирається з вибором).
+  const busy = new Set(lines.map((l) => l.channel))
+  // Гітара по струнах: струна 1 — канал партії, струни 2–6 і приглушені — з вільних (за програмою самої
+  // партії, не мікшера: програвач налаштовує канали за soundLines без вибору). Не вистачило — одним каналом.
+  if (guitarStrings) {
+    for (const l of lines) {
+      const part = doc.parts[l.part]
+      if (l.kit || !part || part.program == null || !GUITAR_STRINGS[part.program]) continue
+      const free: number[] = []
+      for (let c = 0; c < 11 && free.length < 6; c++) if (c !== 9 && !busy.has(c)) free.push(c)
+      if (free.length < 6) continue
+      for (const c of free) busy.add(c)
+      l.stringChannels = [l.channel, ...free.slice(0, 5)]
+      l.mutedChannel = free[5]
+    }
+  }
+  let tc = 16
+  // Гітари, яким не вистачило каналів першого порту (друга й третя гітара табулатури: у рок-табі дві гітари, бас і
+  // ударні — звичайна річ), — теж по струнах: канали струн 2–6 і приглушених беремо на наступних портах, перед
+  // каналами прийомів (гра по струнах — основний звук гітари, прийоми — окремі ноти). Без цього перша гітара
+  // дзвеніла струнами, а друга грала одним каналом — на 5 дБ тихіше й без накладання струн. ports = false (файл
+  // MIDI для інших програм) — лише перший порт, як раніше.
+  if (guitarStrings && ports) {
+    for (const l of lines) {
+      const part = doc.parts[l.part]
+      if (l.kit || l.stringChannels || !part || part.program == null || !GUITAR_STRINGS[part.program]) continue
+      const got: number[] = []
+      let c = tc
+      while (got.length < 6 && c <= 63) {
+        if (c % 16 !== 9) got.push(c)
+        c++
+      }
+      if (got.length < 6) break
+      tc = c
+      l.stringChannels = [l.channel, ...got.slice(0, 5)]
+      l.mutedChannel = got[5]
+    }
+  }
+  for (const l of lines) {
+    if (l.kit || l.stringChannels || l.chords) continue
+    // Канали 11–15 — проба й демонстрація інструментів (lib/nota/preview-notes.ts): туди не сідаємо.
+    let free = -1
+    for (let c = 0; c < 11 && free < 0; c++) if (c !== 9 && !busy.has(c)) free = c
+    if (free < 0) break
+    busy.add(free)
+    l.twinChannel = free
+  }
+  // Канали прийомів гри — на наступних портах MIDI (кожен порт — ще 16 каналів; мета-подія 0x21 у доріжці), щоб не
+  // забирати канали партій і двійників. Канал — кожному прийому, що трапляється в нотах нотоносця, хоч би який
+  // інструмент обрано (канали ті самі за будь-якого вибору в мікшері); чи є в інструмента запис прийому — вирішує
+  // toMidi. Десятий канал кожного порту — ударні: його минаємо.
+  const techOf = staffTechniques(doc)
+  for (const l of lines) {
+    if (l.kit || l.stringChannels || l.chords) continue
+    for (const k of TECHNIQUE_KINDS) {
+      if (!techOf.get(l.staff)?.has(k)) continue
+      if (tc % 16 === 9) tc++
+      if (tc > 63) break
+      ;(l.techChannels ??= {})[k] = tc++
+    }
+  }
+  // Записане вібрато витриманих нот (AUTO_TECHNIQUES) у нотах не позначають — його вибирає «виконавець» за довжиною
+  // ноти. Канали — кожному рядку, після каналів позначених прийомів (тим — першість, коли каналів забракне: тоді
+  // вібрато дає колесо модуляції, як раніше).
+  for (const l of lines) {
+    if (l.kit || l.stringChannels || l.chords) continue
+    for (const k of AUTO_TECHNIQUES) {
+      if (tc % 16 === 9) tc++
+      if (tc > 63) break
+      ;(l.techChannels ??= {})[k] = tc++
+    }
+  }
+  return lines
+}
+
+/**
+ * Проба нот при введенні (набір, клавіатура фортепіано): що ЗВУЧАТИМЕ в програвачі, а
+ * не записана висота. Контрабас і бас-гітари пишуться октавою вище, ніж звучать
+ * (NotaPart.sounds, типово — defaultSounds): без цього проба грала ноту на октаву вище,
+ * ніж потім у програвачі. Ударні — клавіша ударного (на 10-му каналі), як у toMidi.
+ *
+ * programs — інструменти з мікшера (як у toMidi): проба звучить тим, що вибрано там, а не
+ * інструментом із нот; voice — голос нотоносця (у хорі на одному нотоносці — свій рядок).
+ */
+export function previewKeys(
+  doc: NotaDoc,
+  staff: number,
+  pitches: Pitch[],
+  programs: Record<string, number> = {},
+  voice = 0,
+): { program: number; keys: number[]; kit: boolean } {
+  const lines = soundLines(doc, programs).filter((l) => l.staff === staff)
+  // Так само, як програвач роздає ноти голосам (assign): голос vi — рядку vi.
+  const line = lines[Math.min(Math.max(0, voice), lines.length - 1)]
+  const part = doc.parts[staffOwner(doc, staff).part]
+  const program = line?.program ?? part?.program ?? 0
+  if (line?.kit ?? part?.kit) return { program, keys: pitches.map((p) => kitKey(drumKey(formatPitch({ ...p, tie: undefined, force: undefined })), program)), kit: true }
+  const shift = 12 * (line ? (line.sounds ?? 0) : lineSounds(part, program))
+  return { program, keys: pitches.map((p) => Math.max(0, Math.min(127, midiOf(p) + shift))), kit: false }
+}
+
+/**
+ * Де звучить партія нотоносця staff — для проби інструмента в мікшері й у властивостях
+ * партії (instrumentPhrase): записані висоти її нот рівно так, як програвач роздає їх
+ * рядкам (у хорі — лише голосу role, з акордів — його нота), і що про її звучання каже
+ * партія (sounds, program, concert). Зсув на октави рахує вже instrumentPhrase — для того
+ * інструмента, який пробують (у мікшері він може бути іншим, ніж у нотах).
+ */
+/**
+ * MIDI для проби — один на партитуру. Партитура після кожної правки — новий об'єкт, тож
+ * кеш за самим об'єктом ніколи не застаріє. Раніше кожне «Послухати» й кожна стрілка в
+ * списку інструментів мікшера збирали весь MIDI наново (до 0,2 с на великих партитурах).
+ */
+const hintBuilt = new WeakMap<NotaDoc, ReturnType<typeof toMidi> | null>()
+function hintMidi(doc: NotaDoc): ReturnType<typeof toMidi> | null {
+  if (!hintBuilt.has(doc)) {
+    let built: ReturnType<typeof toMidi> | null = null
+    try {
+      built = toMidi(doc, { humanize: false, repeats: false, verses: false })
+    } catch {
+      built = null
+    }
+    hintBuilt.set(doc, built)
+  }
+  return hintBuilt.get(doc) ?? null
+}
+
+export function phraseHint(doc: NotaDoc, staff: number, role?: string): PhraseHint {
+  const part = doc.parts[staffOwner(doc, staff).part]
+  const hint: PhraseHint = {
+    ...(part?.sounds !== undefined ? { sounds: part.sounds } : {}),
+    ...(part?.program !== undefined ? { partProgram: part.program } : {}),
+    ...(part?.concert ? { concert: true } : {}),
+    ...(part?.soundsSet ? { soundsSet: true } : {}),
+    ...(part?.staves[0]?.clef ? { clef: part.staves[0].clef } : {}),
+    ...(role ? { role } : {}),
+  }
+  if (!part || part.kit) return hint
+  const built = hintMidi(doc)
+  // Ноти, які програвач не збере, — проба все одно звучить (у регістрі інструмента).
+  if (!built) return hint
+  const written: number[] = []
+  built.timeline.lines.forEach((l, i) => {
+    if (l.staff !== staff || (role && l.role !== role)) return
+    for (const k of built.sounding[i]) written.push(k - 12 * (l.sounds ?? 0))
+  })
+  if (written.length) hint.written = written
+  return hint
+}
+
+/**
+ * Порядок тактів зі знаками повтору, вольтами й переходами (docs/nota/ЗНАКИ.md, п. 67). Звірено з
+ * еталонами MuseScore (його тести repeat_tests.cpp): спершу розгортаються репризи й вольти, потім
+ * накладаються переходи.
+ *
+ * Репризи: «:||» веде до найближчого «||:» перед ним (немає — на початок розділу); кожен «:||» грає
+ * стільки разів, скільки на ньому написано (типово 2), а в вольті — ще й поки попереду є вольта з
+ * більшим номером («1.–3. :|| 4.» — чотири проходи навіть без числа). Вольта грається на проходах
+ * зі своїми номерами.
+ *
+ * Переходи: D.C./D.S. спрацьовує, коли такт звучить востаннє (усередині реприз — на останньому
+ * проході). Далі — від початку чи від найближчого сеньо перед переходом; уже зіграні репризи
+ * звучать раз, з останньою вольтою (якщо не jumpRep); «al Fine» — до Fine, «al Coda» — до «To
+ * Coda», звідти до коди; просто D.C./D.S., коли в розділі є Fine, — до Fine. Пройшовши місце
+ * переходу, музика йде далі, як ішла, — з усіма репризами. Кожен перехід — один раз.
+ *
+ * Розділи (brk "section") — окремі твори: повтори й переходи — в межах свого розділу.
+ */
+export function playOrder(doc: NotaDoc, repeats = true): number[] {
+  const n = doc.measures.length
+  if (!repeats) return Array.from({ length: n }, (_, i) => i)
+  // Переходи, записані простим текстом («D.S. al Fine» ремаркою), грають так само, як знаки.
+  const ms = doc.measures.map((m) => {
+    const nav = measureNavigation(m)
+    return nav.jump || nav.segno || nav.coda || nav.fine || nav.toCoda
+      ? { ...m, jump: nav.jump, jumpRep: nav.rep, segno: nav.segno, coda: nav.coda, fine: nav.fine, toCoda: nav.toCoda }
+      : m
+  })
+  const order: number[] = []
+  let from = 0
+  for (let i = 0; i < n; i++) {
+    if (ms[i].brk !== "section" && i < n - 1) continue
+    order.push(...sectionOrder(ms, from, i + 1))
+    from = i + 1
+  }
+  return order
+}
+
+/** Суміжні такти з вольтами навколо такту i: [перший, останній]. */
+function voltaGroup(ms: NotaMeasure[], i: number, a: number, b: number): [number, number] {
+  let g = i
+  let h = i
+  while (g > a && ms[g - 1].ending?.length) g--
+  while (h < b - 1 && ms[h + 1].ending?.length) h++
+  return [g, h]
+}
+
+/** Такт i — в останній вольті своєї групи (так грається останній прохід). */
+function lastVolta(ms: NotaMeasure[], i: number, a: number, b: number): boolean {
+  const [g, h] = voltaGroup(ms, i, a, b)
+  const max = Math.max(...ms.slice(g, h + 1).flatMap((m) => m.ending ?? []))
+  return !!ms[i].ending?.includes(max)
+}
+
+/** Останній прохід від такту from: кожна реприза раз, з вольт — остання. До кінця розділу b. */
+function finalPass(ms: NotaMeasure[], from: number, a: number, b: number): number[] {
+  const out: number[] = []
+  for (let i = from; i < b; i++) if (!ms[i].ending?.length || lastVolta(ms, i, a, b)) out.push(i)
+  return out
+}
+
+/** Репризи й вольти розділу [a, b), розгорнуті від такту from (лічильники — з нуля). */
+function unroll(ms: NotaMeasure[], a: number, b: number, from: number): number[] {
+  const startOf = (e: number) => {
+    for (let k = e; k > a; k--) if (ms[k].repStart) return k
+    return a
+  }
+  // Прохід вольти рахується для «||:» перед групою вольт (такт вольти може й сам починати нову репризу).
+  const voltaStart = (i: number) => {
+    const [g] = voltaGroup(ms, i, a, b)
+    return g > a ? startOf(g - 1) : a
+  }
+  // «Місцева» реприза: проста «:||» (без вольти), після якої — до наступного «||:» — стоїть група вольт із тим
+  // самим «||:» («||: A :|| B [1, 2] :|| [3]»: куплет — A двічі, далі приспів; вольти нумерують куплети). Вона
+  // звучить двічі в КОЖНОМУ проході й сама проходів не рахує: інакше перша вольта звучала б на раз менше, а
+  // в дальших куплетах A — лише раз. У MuseScore такого запису немає; де вольт далі немає — усе як у нього.
+  const local = (i: number, s: number) => {
+    for (let k = i + 1; k < b; k++) {
+      if (ms[k].repStart) return false
+      if (ms[k].ending?.length) return voltaStart(k) === s
+    }
+    return false
+  }
+  const count = new Map<number, number>()
+  const pass = new Map<number, number>()
+  const out: number[] = []
+  let i = from
+  let guard = 0
+  while (i < b && guard++ < 100000) {
+    const m = ms[i]
+    if (m.ending?.length) {
+      const p = pass.get(voltaStart(i)) ?? 1
+      // Вольта одразу після «:‖», без свого «:‖», до якої повтор уже не дійде (усі її номери менші за
+      // прохід), — остання: так буває, коли розпізнавання приписало «1.» не тому такту («1» над
+      // останнім тактом після «:‖»), — інакше кінець п'єси пропав би.
+      const [g, h] = voltaGroup(ms, i, a, b)
+      const group = ms.slice(g, h + 1)
+      const orphan = g > a && !!ms[g - 1].repEnd && !group.some((x) => x.repEnd) && group.every((x) => (x.ending ?? []).every((e) => e < p))
+      if (!m.ending.includes(p) && !orphan) {
+        i++
+        continue
+      }
+    }
+    out.push(i)
+    if (m.repEnd) {
+      const c = (count.get(i) ?? 0) + 1
+      count.set(i, c)
+      const s = m.ending?.length ? voltaStart(i) : startOf(i)
+      const p = pass.get(s) ?? 1
+      let more = c < Math.max(2, m.repEnd)
+      if (!more && m.ending?.length) {
+        const [g, h] = voltaGroup(ms, i, a, b)
+        more = ms.slice(g, h + 1).some((x) => (x.ending ?? []).some((e) => e > p))
+      }
+      if (more) {
+        if (!m.ending?.length && local(i, s)) {
+          i = s
+          continue
+        }
+        pass.set(s, p + 1)
+        if (m.ending?.length) {
+          const [g] = voltaGroup(ms, i, a, b)
+          for (let k = s; k < g; k++) if (ms[k].repEnd && !ms[k].ending?.length && local(k, s)) count.delete(k)
+        }
+        i = s
+        continue
+      }
+    }
+    i++
+  }
+  return out
+}
+
+function sectionOrder(ms: NotaMeasure[], a: number, b: number): number[] {
+  const hasFine = ms.slice(a, b).some((m) => m.fine)
+  const hasSegno = ms.slice(a, b).some((m) => m.segno)
+  const lastIndex = (seq: number[]) => {
+    const at = new Map<number, number>()
+    seq.forEach((x, k) => at.set(x, k))
+    return at
+  }
+  const segnoFor = (i: number) => {
+    for (let k = i; k >= a; k--) if (ms[k].segno) return k
+    for (let k = i + 1; k < b; k++) if (ms[k].segno) return k
+    return a
+  }
+
+  // Кода для переходу з такту i: перша після нього (два переходи з однією «To Coda» ведуть кожен
+  // до своєї коди); немає — остання перед ним.
+  const codaFor = (i: number) => {
+    for (let k = i + 1; k < b; k++) if (ms[k].coda) return k
+    for (let k = i; k >= a; k--) if (ms[k].coda) return k
+    return -1
+  }
+  const out: number[] = []
+  const used = new Set<number>()
+  let seq = unroll(ms, a, b, a)
+  let lastAt = lastIndex(seq)
+  let until: "fine" | "coda" | null = null
+  let coda = -1
+  let k = 0
+  let guard = 0
+  while (k < seq.length && guard++ < 100000) {
+    const i = seq[k]
+    const m = ms[i]
+    out.push(i)
+    // Fine і «To Coda» діють, коли такт звучить востаннє (з повторами після переходу — на останньому проході).
+    const final = lastAt.get(i) === k
+    if (until === "fine" && m.fine && final) break
+    if (until === "coda" && m.toCoda && final) {
+      until = null
+      if (coda < 0) break
+      const q = seq.indexOf(coda, k + 1)
+      if (q >= 0) k = q
+      else {
+        seq = finalPass(ms, coda, a, b)
+        lastAt = lastIndex(seq)
+        k = 0
+      }
+      continue
+    }
+    // Перехід без цілі не виконується (як у MuseScore): D.S., коли в розділі немає сеньо, й «al Fine»
+    // без Fine — так буває, коли розпізнавання загубило знак; тоді музика йде далі, як написано.
+    const aimless = !!m.jump && ((m.jump.startsWith("D.S.") && !hasSegno) || (m.jump.endsWith("al Fine") && !hasFine))
+    if (m.jump && !used.has(i) && final && !aimless) {
+      used.add(i)
+      const target = m.jump.startsWith("D.S.") ? segnoFor(i) : a
+      until = m.jump.endsWith("al Fine") ? "fine" : m.jump.endsWith("al Coda") ? "coda" : hasFine ? "fine" : null
+      coda = codaFor(i)
+      if (m.jumpRep) seq = unroll(ms, a, b, target)
+      else {
+        // До місця переходу — останнім проходом; далі — як ішла музика (з репризами після переходу).
+        const replay = finalPass(ms, target, a, b)
+        const cut = replay.findIndex((x) => x > i)
+        const next = cut >= 0 ? replay[cut] : -1
+        const q = next >= 0 ? seq.indexOf(next, k + 1) : -1
+        seq = cut < 0 ? replay : [...replay.slice(0, cut), ...(q >= 0 ? seq.slice(q) : replay.slice(cut))]
+      }
+      lastAt = lastIndex(seq)
+      k = 0
+      continue
+    }
+    k++
+  }
+  return out
+}
+
+/**
+ * Повтор такту (%): такт із mrpt звучить як попередні 1, 2 чи 4 такти (п. 67). Для гри — копія
+ * документа, де такі такти мають ноти тих тактів; малюється ж знак повтору (lib/nota/mei.ts).
+ */
+export function resolveMeasureRepeats(doc: NotaDoc): NotaDoc {
+  if (!doc.measures.some((m) => measureRepeat(m))) return doc
+  const out: NotaDoc = { ...doc, measures: doc.measures.map((m) => ({ ...m })) }
+  out.measures.forEach((m, i) => {
+    const k = measureRepeat(m)
+    if (!k) return
+    // Такт i з повтором N тактів: береться такт на N раніше (для 2-тактового — i−2, i−1 по черзі).
+    // Слова — ні: склади звучать і показуються там, де написані.
+    const src = out.measures[i - k]
+    if (src) m.s = JSON.parse(JSON.stringify(src.s, (key, v) => (key === "l" ? undefined : v)))
+  })
+  return out
+}
+
+/**
+ * Куплети (правило власника 29.09.2026): «у нотах буває слова в кілька рядків — це куплети,
+ * кожен рядок — куплет». Грається п'єса стільки разів, скільки куплетів, щоразу зі словами
+ * свого. Куплети під знаками повтору вже «з'їдає» сам повтор (перший раз — 1-й куплет,
+ * повтор — 2-й), тож проходів тоді менше. Приспів — один рядок — звучить у кожному проході.
+ */
+export type VersePlan = {
+  /** Скільки разів грати всю п'єсу. */
+  passes: number
+  /** Справжніх рядків слів (куплетів). */
+  verses: number
+  /** Скільки разів за прохід звучить такт (повтори): індекс такту → разів. */
+  times: Map<number, number>
+  /** Справжні рядки слів на ноті (індекси в NoteEvent.l): один — приспів, більше — куплети. */
+  linesAt: (note: NoteEvent) => number[]
+  /**
+   * Рядок слів (індекс у NoteEvent.l), що звучить на ноті такту mi: прохід pass (з 0), occ — котрий раз
+   * за прохід звучить такт; passes — скільки проходів грається (типово — за планом). null — без слів.
+   */
+  lineFor: (note: NoteEvent, mi: number, pass: number, occ: number, passes?: number) => number | null
+  /** Такти, що звучать лише в останньому проході: куплет, виписаний окремо після спільних рядків. */
+  lastOnly: Set<number>
+  /**
+   * Скільки перших тактів гри (playOrder) пропустити в другому й дальших проходах: п'єса «приспів — куплети —
+   * D.C. al Fine» щоразу кінчається приспівом, тож наступний куплет починається одразу після Fine.
+   */
+  head: number
+  /**
+   * Такти, що звучать іще раз після останнього проходу: п'єса «приспів … Fine — куплети» без знака повернення
+   * (D.C. не надруковано) кінчається приспівом — від початку до Fine.
+   */
+  tail: number[]
+  /**
+   * Де в останньому такті tail кінець (частка цілої ноти від початку такту): Fine стоїть над нотою посеред
+   * такту, а далі в ньому — затакт до куплету, який наприкінці вже не звучить. null — такт звучить цілий.
+   */
+  tailCut: number | null
+  /**
+   * З котрого такту гри (playOrder) починається останній прохід: останній куплет надруковано лише під другою
+   * частиною нот — його співають одразу після попереднього, не граючи першу частину без слів. 0 — з початку.
+   */
+  lastFrom: number
+  /**
+   * Затакт окремо виписаного куплету, що стоїть у кінці останнього спільного такту («…ди-мы. | 3. Путь»): до
+   * останнього проходу він не звучить — після приспіву йде затакт наступного куплету з початку п'єси. from — де
+   * він починається (частка цілої ноти від початку такту); cut — такт на ньому обривається (п'єса починається
+   * затактом тієї самої довжини), інакше його ноти мовчать, а такт лишається повним. null — такого затакту немає.
+   */
+  lateLead: { mi: number; from: number; cut: boolean } | null
+}
+
+/**
+ * Такт звучання: прохід (куплет), котрий раз за прохід він звучить, де обривається (cut — VersePlan.tailCut чи
+ * lateLead) і звідки в ньому мовчать ноти (mute — lateLead без затакту на початку п'єси).
+ */
+export type Sounding = { mi: number; pass: number; occ: number; cut?: number; mute?: number }
+
+/** Усі такти звучання по порядку: one — порядок одного проходу (playOrder), passes — скільки проходів грати. */
+export function soundingOrder(one: number[], plan: VersePlan, passes: number): Sounding[] {
+  const order: Sounding[] = []
+  let seen = new Map<number, number>()
+  for (let p = 0; p < passes; p++) {
+    seen = new Map<number, number>()
+    for (const [at, mi] of one.entries()) {
+      // Куплет, виписаний окремо після спільних рядків, звучить лише в останньому проході.
+      if (p < passes - 1 && plan.lastOnly.has(mi)) continue
+      // Приспів на початку п'єси з D.C. al Fine звучить лише раз: дальші проходи — від куплету.
+      if (p > 0 && at < plan.head) continue
+      // Останній куплет, надрукований лише під другою частиною нот, починається з неї.
+      if (p > 0 && p === plan.passes - 1 && at < plan.lastFrom) continue
+      const occ = seen.get(mi) ?? 0
+      seen.set(mi, occ + 1)
+      order.push({ mi, pass: p, occ })
+    }
+    // Затакт окремо виписаного куплету в кінці проходу: до останнього проходу не звучить.
+    const end = order[order.length - 1]
+    const lead = plan.lateLead
+    if (lead && p < passes - 1 && end && end.pass === p && end.mi === lead.mi) {
+      if (lead.cut) end.cut = lead.from
+      else end.mute = lead.from
+    }
+  }
+  // Fine без знака повернення: після останнього куплету — ще раз від початку до Fine.
+  plan.tail.forEach((mi, k) => {
+    const occ = seen.get(mi) ?? 0
+    seen.set(mi, occ + 1)
+    order.push({ mi, pass: passes - 1, occ, ...(k === plan.tail.length - 1 && plan.tailCut !== null ? { cut: plan.tailCut } : {}) })
+  })
+  return order
+}
+
+/** Склад куплету на ноті (не порожній і не розспів «_»). */
+function sung(x: string | null | undefined): boolean {
+  return !!x && x !== "_" && !!x.replace(/[-_\u2010]$/, "").trim()
+}
+
+export function versePlan(doc: NotaDoc, repeats = true): VersePlan {
+  const one = playOrder(doc, repeats)
+  const times = new Map<number, number>()
+  for (const mi of one) times.set(mi, (times.get(mi) ?? 0) + 1)
+  // Справжні рядки — ті, де хоч три склади й хоч п'ята частина складів найповнішого рядка: поодинокі
+  // склади на п'ятому рядку (чи сміттєвий «рядок» над куплетами) — розпізнавання, а не куплет.
+  const count: number[] = []
+  const notesOf = (list: NotaEvent[], out: NoteEvent[] = []): NoteEvent[] => {
+    for (const e of list) {
+      if ("tup" in e) notesOf(e.e, out)
+      else if ("n" in e) out.push(e)
+    }
+    return out
+  }
+  const all: { mi: number; note: NoteEvent }[] = []
+  doc.measures.forEach((m, mi) => m.s.forEach((sm) => sm.v.forEach((v) => notesOf(v).forEach((note) => all.push({ mi, note })))))
+  for (const { note } of all) note.l?.forEach((x, k) => {
+    if (sung(x)) count[k] = (count[k] ?? 0) + 1
+  })
+  // Порожній рядок посередині (куплет 2 не підписано, 3-й є) — «дірка» в масиві: рахуємо циклом.
+  let most = 0
+  for (let k = 0; k < count.length; k++) most = Math.max(most, count[k] ?? 0)
+  const real = new Set<number>()
+  for (let k = 0; k < count.length; k++) if ((count[k] ?? 0) >= Math.max(3, most / 5)) real.add(k)
+  const verses = real.size
+  const linesAt = (note: NoteEvent) => (note.l ?? []).flatMap((x, k) => (real.has(k) && sung(x) ? [k] : []))
+  // Куплетів поза повторами — стільки й проходів; усі куплети під повтором — повтор їх і грає.
+  let outside = 0
+  let inside = 0
+  let repeat = 1
+  for (const { mi, note } of all) {
+    const t = times.get(mi) ?? 1
+    repeat = Math.max(repeat, t)
+    if (t > 1) inside = Math.max(inside, linesAt(note).length)
+    else outside = Math.max(outside, linesAt(note).length)
+  }
+  const passes = Math.min(8, Math.max(1, outside >= 2 ? outside : inside > repeat ? Math.ceil(inside / repeat) : 1))
+
+  // Котрий рядок звучить на ноті — рахується за рядками КУПЛЕТІВ ЦЬОГО МІСЦЯ, а не за тим, скільки рядків
+  // на самій ноті: де в одному куплеті складу немає (розспів), рядків на ноті менше, і лік «котрий на ноті»
+  // зсував усі дальші куплети (у 1-му куплеті звучав склад 2-го, останній не звучав ніколи).
+  const n = doc.measures.length
+  /** Рядки-суперники такту: ті, що стоять на одній ноті з іншим рядком. */
+  const comp: Set<number>[] = doc.measures.map(() => new Set<number>())
+  for (const { mi, note } of all) {
+    const here = linesAt(note)
+    if (here.length > 1) for (const k of here) comp[mi].add(k)
+  }
+  const sameEnding = (x: number, y: number) => (doc.measures[x].ending ?? []).join() === (doc.measures[y].ending ?? []).join()
+  /** Сусідні такти x, y однієї будови: стільки ж звучань, та сама вольта, між ними немає знаків повтору й межі розділу. */
+  const sameStep = (x: number, y: number) =>
+    (times.get(x) ?? 1) === (times.get(y) ?? 1) && sameEnding(x, y) && !doc.measures[x].repEnd && !doc.measures[y].repStart && doc.measures[x].brk !== "section"
+  const sameSpan = (x: number, y: number) => {
+    for (let k = x; k < y; k++) if (!sameStep(k, k + 1)) return false
+    return true
+  }
+  const joined = (x: number, y: number) => comp[x].size > 0 && comp[y].size > 0 && sameStep(x, y) && [...comp[y]].some((k) => comp[x].has(k))
+  /** Ноти зі словами кожного голосу по порядку (at — такт і місце в ньому): для сусідів ноти й «хвоста» групи тактів. */
+  type Sung = { note: NoteEvent; mi: number; at: number; rows: number[] }
+  const voices: Sung[][] = []
+  const sungIn: Sung[][] = doc.measures.map(() => [])
+  const ctx = measureContexts(doc)
+  doc.measures[0]?.s.forEach((_, si) => {
+    for (let vi = 0; vi < 8; vi++) {
+      const seq: Sung[] = []
+      doc.measures.forEach((m, mi) => {
+        const voice = m.s[si]?.v[vi]
+        if (!voice) return
+        for (const f of flattenVoice(voice, ctx[mi].length, { m: mi, s: si, v: vi })) {
+          if (!("n" in f.ev)) continue
+          const rows = linesAt(f.ev)
+          if (!rows.length) continue
+          const x = { note: f.ev, mi, at: mi * 1000 + toNum(f.onset), rows }
+          seq.push(x)
+          sungIn[mi].push(x)
+        }
+      })
+      if (seq.length) voices.push(seq)
+    }
+  })
+  /** Рядки куплетів для такту: спільні для суміжних тактів однієї будови, чиї рядки перетинаються. */
+  const rowsAt: number[][] = new Array(n)
+  // Затакт до НАСТУПНОГО куплету в кінці повторюваного відтинку (під вольтою «1, 2»: останній склад 1-го й 2-го
+  // куплетів, а далі — затакти 2-го й 3-го): на таких нотах рядки зсунуті на один. Лише там, де такт звучить
+  // кілька разів за прохід: у п'єсі без повторів нота без першого рядка в кінці — це розспів у першому куплеті.
+  const shifted = new Set<NoteEvent>()
+  for (let from = 0, mi = 1; mi <= n; mi++) {
+    if (mi < n && joined(mi - 1, mi)) continue
+    const rows = new Set<number>()
+    for (let k = from; k < mi; k++) for (const r of comp[k]) rows.add(r)
+    const list = [...rows].sort((x, y) => x - y)
+    for (let k = from; k < mi; k++) rowsAt[k] = list
+    if (list.length) {
+      // «Хвіст» — після останньої ноти з першим рядком у БУДЬ-ЯКОМУ голосі (у другого голосу слова можуть
+      // скінчитись раніше — це не кінець відтинку).
+      const inside = sungIn.slice(from, mi).flat()
+      const lastFirst = Math.max(-1, ...inside.filter((x) => x.rows.includes(list[0])).map((x) => x.at))
+      for (const x of inside) {
+        if (lastFirst >= 0 && x.at > lastFirst + 1e-9 && (times.get(x.mi) ?? 1) > 1 && x.rows.length < list.length && x.rows.every((r) => rows.has(r))) shifted.add(x.note)
+      }
+    }
+    from = mi
+  }
+  // Одинокий рядок на ноті — або спільний текст (приспів, затакт до нього, слова вольти): звучить щоразу; або
+  // склади, що є лише в одному куплеті (в інших тут розспів чи пауза): звучать лише у своєму. Свої — це:
+  // • склади, зв'язані переносом із сусідньою нотою, де цей рядок стоїть серед куплетів («Е-ди-|но-» першого
+  //   куплету; затакт «Хва-» перед «|ли», коли інші куплети починаються без затакту);
+  // • одинока нота поруч із нотою з куплетами;
+  // • у такті з куплетами — будь-який рядок, крім першого з них (спільний текст друкують у першому).
+  const specific = new Map<NoteEvent, number[]>()
+  const hyphen = (x: Sung, row: number) => /[-\u2010]$/.test(x.note.l?.[row] ?? "")
+  for (const seq of voices)
+    for (let i = 0; i < seq.length; ) {
+      let j = i
+      while (j + 1 < seq.length && seq[j + 1].rows.length === 1 && seq[i].rows.length === 1 && seq[j + 1].rows[0] === seq[i].rows[0]) j++
+      if (seq[i].rows.length === 1) {
+        const row = seq[i].rows[0]
+        const prev = i > 0 && seq[i - 1].rows.length > 1 ? seq[i - 1] : null
+        const next = j + 1 < seq.length && seq[j + 1].rows.length > 1 ? seq[j + 1] : null
+        // Перенос зв'язує лише в межах одного відтинку: слово з вольти продовжується вже в іншому рядку (приспів).
+        const linkNext = !!next && next.rows.includes(row) && hyphen(seq[j], row) && sameSpan(seq[j].mi, next.mi)
+        const linkPrev = !!prev && prev.rows.includes(row) && hyphen(prev, row) && sameSpan(prev.mi, seq[i].mi)
+        const lone = j === i && (!!prev || !!next)
+        for (let k = i; k <= j; k++) {
+          const own = rowsAt[seq[k].mi]
+          const list = own.length ? own : linkNext ? rowsAt[next!.mi] : linkPrev ? rowsAt[prev!.mi] : own
+          if (!list.includes(row)) continue
+          if (linkNext || linkPrev || (own.length > 0 && (lone || row !== list[0]))) specific.set(seq[k].note, list)
+        }
+      }
+      i = j + 1
+    }
+  // Куплет, виписаний окремо після спільних рядків (свій номер, своя музика): хвіст п'єси, де всі слова —
+  // у рядках, яких раніше не було й які йдуть далі за куплети. Він звучить раз — в останньому проході.
+  const lastOnly = new Set<number>()
+  const lateRows = new Set<number>()
+  if (passes > 1) {
+    const rowsOf = (mi: number) => {
+      const out = new Set<number>()
+      for (const sm of doc.measures[mi].s) for (const v of sm.v) for (const note of notesOf(v)) for (const k of linesAt(note)) out.add(k)
+      return out
+    }
+    const per = doc.measures.map((_, mi) => rowsOf(mi))
+    let last = n - 1
+    while (last >= 0 && !comp[last].size) last--
+    const body = new Set<number>()
+    for (let mi = 0; mi <= last; mi++) for (const k of comp[mi]) body.add(k)
+    const top = Math.max(-1, ...body)
+    // Хвіст — такти до кінця п'єси, де немає жодного складу з рядків куплетів. Новий рядок може початись на такт
+    // раніше (затакт окремого куплету в останньому такті спільних); якщо ж він почався ще раніше, а далі знову
+    // йдуть рядки куплетів — це не окремий куплет, а щось складніше: тоді нічого не чіпаємо.
+    let tail = n
+    for (let mi = n - 1; mi > last; mi--) {
+      if ([...per[mi]].some((k) => k <= top)) break
+      tail = mi
+    }
+    let firstLate = n
+    for (let mi = n - 1; mi >= 0; mi--) if ([...per[mi]].some((k) => k > top)) firstLate = mi
+    const late = new Set<number>()
+    for (let mi = tail; mi < n; mi++) for (const k of per[mi]) late.add(k)
+    if (late.size === 1 && last >= 0 && tail - firstLate <= 1) {
+      for (let mi = tail; mi < n; mi++) lastOnly.add(mi)
+      for (const k of late) lateRows.add(k)
+    }
+  }
+  // Затакт цього куплету — у кінці останнього спільного такту: усі його ноти зі словами — лише з рядка окремого
+  // куплету й стоять після останньої ноти зі словами куплетів. У попередніх проходах він не звучить (раніше перед
+  // другим куплетом звучали два затакти поспіль — чужий і свій). Довжина затакту початку п'єси та сама — такт
+  // обривається на ньому; ні — ноти мовчать, а такт лишається повним (лік не збивається).
+  let lateLead: VersePlan["lateLead"] = null
+  if (lastOnly.size) {
+    const mi = Math.min(...lastOnly) - 1
+    if (mi >= 0) {
+      const isLate = (x: Sung) => x.rows.every((r) => lateRows.has(r))
+      const lates = sungIn[mi].filter(isLate).map((x) => x.at - mi * 1000)
+      const lastOther = Math.max(-1, ...sungIn[mi].filter((x) => !isLate(x)).map((x) => x.at - mi * 1000))
+      if (lates.length && lates.every((t) => t > lastOther + 1e-9) && sungIn[mi].some((x) => !isLate(x))) {
+        const from = Math.min(...lates)
+        const first = one[0]
+        const cut = first !== undefined && first !== mi && Math.abs(toNum(ctx[first].length) - (toNum(ctx[mi].length) - from)) < 1e-9
+        lateLead = { mi, from, cut }
+      }
+    }
+  }
+  // «Приспів — куплети — D.C. al Fine»: гра кінчається поверненням на початок і приспівом до Fine. Якби кожен
+  // прохід починався з початку, приспів між куплетами звучав би двічі поспіль (кінець одного проходу й початок
+  // наступного). Тому дальші проходи починаються після першого Fine. Лише коли повернена частина — спільний
+  // текст (у ній немає рядків куплетів): де куплети стоять і в ній, порядок інший, і ми його не чіпаємо.
+  let head = 0
+  if (passes > 1 && one.length > 1) {
+    const end = one[one.length - 1]
+    let back = one.length - 1
+    while (back > 0 && one[back - 1] < one[back]) back--
+    const first = one.indexOf(end)
+    const jumped = back > 0 && !!measureNavigation(doc.measures[one[back - 1]]).jump && one[back] === one[0]
+    if (jumped && first >= 0 && first < back && one.slice(0, first + 1).every((mi) => !comp[mi].size)) head = first + 1
+  }
+  // «Приспів … Fine — куплети» без знака повернення. Слово Fine посеред п'єси каже, де кінець, а «D.C.» не
+  // надруковано: музикант після останнього куплету грає з початку до Fine. MuseScore такого Fine не виконує,
+  // тому це не в playOrder, а лише в грі з куплетами. Тільки найпростіший випадок: один розділ, одне Fine не
+  // в останньому такті, жодного переходу чи знака (D.C., D.S., сеньо, кода), а до Fine — спільний текст.
+  let tail: number[] = []
+  let tailCut: number | null = null
+  if (repeats && n > 1 && !doc.measures.some((m, mi) => m.brk === "section" && mi < n - 1)) {
+    const navs = doc.measures.map((m) => measureNavigation(m))
+    const fines = navs.flatMap((nav, mi) => (nav.fine ? [mi] : []))
+    if (fines.length === 1 && fines[0] < n - 1 && !navs.some((nav) => nav.jump || nav.segno || nav.coda || nav.toCoda)) {
+      const f = fines[0]
+      const fm = doc.measures[f]
+      // Fine над нотою посеред такту: кінець — де кінчається ця нота (далі в такті — затакт до куплету).
+      let cut: number | null = null
+      if (!fm.fine && !navigationOf(fm.text)?.fine) {
+        let end = 0
+        fm.s.forEach((sm, si) =>
+          sm.v.forEach((voice, vi) => {
+            for (const x of flattenVoice(voice, ctx[f].length, { m: f, s: si, v: vi }))
+              if ("txt" in x.ev && navigationOf(x.ev.txt)?.fine) end = Math.max(end, toNum(x.onset) + toNum(x.dur))
+          }),
+        )
+        if (end > 0 && end < toNum(ctx[f].length) - 1e-9) cut = end
+      }
+      const before = (x: Sung) => x.mi < f || (x.mi === f && (cut === null || x.at - f * 1000 < cut - 1e-9))
+      if (voices.every((seq) => seq.every((x) => !before(x) || x.rows.length <= 1))) {
+        const measures = doc.measures.map((m, mi) => (mi === n - 1 ? { ...m, jump: "D.C. al Fine" as const } : m))
+        const sim = playOrder({ ...doc, measures }, true)
+        if (sim.length > one.length && one.every((mi, k) => sim[k] === mi) && sim[sim.length - 1] === f) {
+          tail = sim.slice(one.length)
+          tailCut = cut
+        }
+      }
+    }
+  }
+  // Рядки, яких у такті немає «відтинком»: рядок куплету лежить між рядками такту, але його немає ні тут, ні
+  // в сусідніх тактах (хоча б у трьох поспіль) — приспів із двома текстами, а не розспів в одному такті.
+  const gapRows: Set<number>[] = doc.measures.map(() => new Set<number>())
+  for (let mi = 0; mi < n; mi++) {
+    if (comp[mi].size < 2) continue
+    const lo = Math.min(...comp[mi])
+    const hi = Math.max(...comp[mi])
+    for (const r of rowsAt[mi]) {
+      if (comp[mi].has(r) || r < lo || r > hi) continue
+      let from = mi
+      let to = mi
+      while (from > 0 && comp[from - 1].size > 0 && !comp[from - 1].has(r) && sameStep(from - 1, from)) from--
+      while (to + 1 < n && comp[to + 1].size > 0 && !comp[to + 1].has(r) && sameStep(to, to + 1)) to++
+      if (to - from + 1 >= 3) gapRows[mi].add(r)
+    }
+  }
+  // Рядки куплетів усієї п'єси (коли проходів стільки, скільки куплетів поза повторами): найповніший набір рядків
+  // серед тактів, що звучать раз за прохід. За ним у місцях, де рядків менше, рядок зберігає свій номер.
+  let verseSlots: number[] = []
+  if (outside >= 2) for (let mi = 0; mi < n; mi++) if ((times.get(mi) ?? 1) === 1 && rowsAt[mi].length > verseSlots.length) verseSlots = rowsAt[mi]
+  // Останній куплет лише під другою частиною нот: під першою половиною пісні — рядки куплетів 1…k−1, під другою —
+  // ще й k-й («Мы с тобой даны друг другу Богом…» четвертим рядком під приспівною половиною). Це заключний текст:
+  // його співають одразу після попереднього куплету. Раніше останній прохід грав усю першу половину без слів.
+  // Лише в п'єсі без повторів і переходів, де проходи — це куплети, і не для куплету, виписаного окремо (lastOnly).
+  let lastFrom = 0
+  if (passes > 1 && outside >= 2 && !lastOnly.size && verseSlots.length === passes && one.length === n && one.every((mi, k) => mi === k)) {
+    const row = verseSlots[passes - 1]
+    const has = (mi: number) => sungIn[mi].some((x) => x.rows.includes(row))
+    let first = 0
+    while (first < n && !has(first)) first++
+    if (first > 0 && first < n && comp.slice(0, first).some((c) => c.size > 0)) lastFrom = first
+  }
+  const lineFor = (note: NoteEvent, mi: number, pass: number, occ: number, total = passes): number | null => {
+    const here = linesAt(note)
+    if (!here.length) return null
+    if (here.length === 1 && !specific.has(note)) return lateRows.has(here[0]) && pass < total - 1 ? null : here[0]
+    const rows = specific.get(note) ?? (rowsAt[mi]?.length ? rowsAt[mi] : here)
+    // Місце, де рядків менше, ніж куплетів (такт звучить раз за прохід): звучить рядок СВОГО куплету, а не
+    // «котрий за ліком». Приспів із двома текстами — «після 1-го й 2-го куплету» та «після 3-го» (набрані на
+    // висоті рядків 1 і 3) — у другому куплеті співає перший текст: діє той, що почався раніше.
+    if (total > 1 && (times.get(mi) ?? 1) === 1 && rows.length < verseSlots.length && rows.every((r) => verseSlots.includes(r))) {
+      const v = verseSlots[pass]
+      if (v === undefined) return null
+      const row = rows.includes(v) ? v : v > rows[0] && v < rows[rows.length - 1] ? [...rows].reverse().find((r) => r < v) : undefined
+      return row !== undefined && here.includes(row) ? row : null
+    }
+    // Рядок зберігає свій номер серед куплетів цього місця: де в якомусь куплеті складу немає (розспів), нота
+    // в його проході мовчить. Затакти наступних куплетів (у кінці відтинку) — на один рядок далі.
+    const v = verseFor(rows.length, pass, occ, times.get(mi) ?? 1, total)
+    if (v === null) return null
+    let row: number | undefined = rows[v + (shifted.has(note) ? 1 : 0)]
+    // Рядка цього куплету немає в усьому відтинку (а не лише на цій ноті) — діє текст, що почався раніше.
+    if (row !== undefined && !here.includes(row) && gapRows[mi].has(row)) row = [...comp[mi]].filter((r) => r < row!).sort((x, y) => y - x)[0]
+    return row !== undefined && here.includes(row) ? row : null
+  }
+  return { passes, verses, times, linesAt, lineFor, lastOnly, head, tail, tailCut, lastFrom, lateLead }
+}
+
+/**
+ * Котрий рядок слів звучить на ноті: прохід pass (з 0), occ — котрий раз за прохід звучить
+ * її такт (повтор), times — скільки разів він звучить за прохід, lines — рядків на ноті.
+ * null — у цьому проході нота без слів.
+ */
+export function verseFor(lines: number, pass: number, occ: number, times: number, passes: number): number | null {
+  if (lines <= 1) return lines ? 0 : null
+  // Один прохід: куплети розбирає повтор — по рядку на звучання; звучань більше, ніж рядків (повернення
+  // D.S., реприза всередині репризи) — рядки йдуть по колу.
+  if (passes <= 1) return times > 1 ? occ % lines : 0
+  const k = pass * times + occ
+  // Рядків стільки, скільки звучань за всі проходи (чи більше): по рядку на звучання.
+  if (lines >= passes * times) return k < lines ? k : null
+  // Рядків стільки, скільки проходів: кожен прохід — свій куплет, на повторі ті самі слова.
+  if (lines === passes) return pass
+  // Рядків стільки, скільки разів звучить такт: «перший раз — другий раз», у кожному проході однаково.
+  if (lines === times) return occ
+  // Рядків більше, ніж проходів, але не на всі звучання (три рядки під повтором у два проходи): підряд, решта — без слів.
+  if (lines > passes) return k < lines ? k : null
+  return pass < lines ? pass : null
+}
+
+// ── Запис MIDI ───────────────────────────────────────────────────────────────
+
+type MidiEv = { tick: number; order: number; bytes: number[] }
+
+function vlq(n: number): number[] {
+  const out = [n & 0x7f]
+  n >>= 7
+  while (n > 0) {
+    out.unshift((n & 0x7f) | 0x80)
+    n >>= 7
+  }
+  return out
+}
+
+function textBytes(s: string): number[] {
+  return [...new TextEncoder().encode(s)]
+}
+
+function trackChunk(events: MidiEv[]): number[] {
+  // Тіки бувають дробові: «виконавець» зсуває ноти на мілісекунди. Округлюємо кожну подію окремо —
+  // дельта з дробом у vlq втрачала частку тіку, втрати накопичувались, і за твір партії
+  // розходились на долі й такти (у кожної доріжки — своя кількість подій, тож і своє відставання).
+  for (const e of events) e.tick = Math.max(0, Math.round(e.tick))
+  events.sort((a, b) => a.tick - b.tick || a.order - b.order)
+  const body: number[] = []
+  let last = 0
+  for (const e of events) {
+    body.push(...vlq(e.tick - last), ...e.bytes)
+    last = e.tick
+  }
+  body.push(0, 0xff, 0x2f, 0)
+  const len = body.length
+  return [0x4d, 0x54, 0x72, 0x6b, (len >>> 24) & 0xff, (len >>> 16) & 0xff, (len >>> 8) & 0xff, len & 0xff, ...body]
+}
+
+function meta(type: number, data: number[]): number[] {
+  return [0xff, type, ...vlq(data.length), ...data]
+}
+
+/** Тривалість долі темпу в чвертях: "4." → 1,5. */
+function beatQuarters(beat: string | undefined): number {
+  const d = parseDur(beat ?? "4")
+  if (!d) return 1
+  return (d.base === 0 ? 8 : 4 / d.base) * (2 - 1 / 2 ** d.dots)
+}
+
+function tempoQpm(t: Tempo | undefined): number | null {
+  if (!t) return null
+  // Лише слово («Andante», «Умеренно») — темп за словом (lib/nota/directions.ts); раніше 96.
+  if (!t.bpm) return wordTempo(t.text)
+  return t.bpm * beatQuarters(t.beat)
+}
+
+/** Слово темпу в першому такті, записане вказівкою над нотою, а не темпом («Moderate», «Напевно»). */
+function firstWordTempo(doc: NotaDoc): number | null {
+  const first = doc.measures[0]
+  if (!first) return null
+  for (const sm of first.s) {
+    for (const v of sm.v) {
+      for (const e of v) {
+        const txt = "tup" in e ? undefined : e.txt
+        const q = wordTempo(txt)
+        if (q) return q
+      }
+    }
+  }
+  return null
+}
+
+/** Невеликий детермінований «шум» для гучності. */
+function jitter(seed: number): number {
+  const x = Math.sin(seed * 12.9898) * 43758.5453
+  return (x - Math.floor(x)) * 2 - 1
+}
+
+/**
+ * Смичкові, духові й голоси на довгій ноті не стоять рівно, як електроорган: звук трохи
+ * розквітає й під кінець сходить. Тут — легка «дуга» гучності (CC11) на нотах від чверті:
+ * початок трохи тихіше, найгучніше на третині, під кінець знову тихіше. Клавішні, орган,
+ * арфа й ударні звучать як є; акордеон, баян і губна гармоніка — дихають (міх, подих).
+ */
+function breathes(program: number): boolean {
+  program = baseProgram(program)
+  // 21–23 — акордеон, губна гармоніка, баян: міх і подих ведуть фразу так само, як смичок (04.10).
+  return (program >= 21 && program <= 23) || (program >= 40 && program <= 44) || (program >= 48 && program <= 54) || (program >= 56 && program <= 79) || program === 85
+}
+
+/**
+ * Джазові прийоми (п. 67, етап 3) — вигином висоти каналу (pitch bend, типово ±2 півтони):
+ * scoop — під'їзд знизу (з −1 півтону за 120 мс), plop — падіння згори (з +1 за 100 мс), doit —
+ * злет наприкінці (до +2 за 150 мс), falloff — спад наприкінці (до −2 за 200 мс). Після ноти — назад.
+ */
+function bends(played: Played[], ch: number, tempos: { tick: number; qpm: number }[]): MidiEv[] {
+  const out: MidiEv[] = []
+  const pb = (tick: number, cents: number) => {
+    const v = Math.max(0, Math.min(16383, 8192 + Math.round((cents / 200) * 8192)))
+    out.push({ tick: Math.max(0, Math.round(tick)), order: 8, bytes: [0xe0 | ch, v & 0x7f, (v >> 7) & 0x7f] })
+  }
+  const ms = (tick: number, m: number) => (m / 60000) * tempoAt(tempos, tick) * PPQ
+  for (const p of played) {
+    // Підтяжка й вібрато (гітарні знаки на будь-якому інструменті): у межах ±2 півтонів каналу.
+    if (p.gbend || p.vib) {
+      for (const pt of bendShape(p, ms)) pb(pt.tick, Math.max(-200, Math.min(200, pt.semis * 100)))
+      pb(p.end + 1, 0)
+      continue
+    }
+    if (!p.bend) continue
+    const steps = 6
+    if (p.bend === "scoop" || p.bend === "plop") {
+      const from = p.bend === "scoop" ? -100 : 100
+      const span = ms(p.start, p.bend === "scoop" ? 120 : 100)
+      for (let k = 0; k <= steps; k++) pb(p.start + (span * k) / steps - (k === 0 ? 1 : 0), from * (1 - k / steps))
+    } else {
+      const to = p.bend === "doit" ? 200 : -200
+      const span = Math.min(ms(p.end, p.bend === "doit" ? 150 : 200), (p.end - p.start) / 2)
+      for (let k = 0; k <= steps; k++) pb(p.end - span + (span * k) / steps, (to * k) / steps)
+    }
+    pb(p.end + 1, 0)
+  }
+  return out
+}
+
+/**
+ * Підтяжка струни й вібрато ноти (п. 70) — точки вигину висоти в півтонах від записаної ноти.
+ * Підтяжка: після удару (≈40 мс) за третину ноти (60–250 мс) звук піднімається на bend; з поверненням —
+ * в останній третині опускається назад; pre-bend — підтягнуто ще до удару (перша точка — на самому
+ * ударі, раніше за ноту). Вібрато: після п'ятої частини ноти — ±¼ тону, 5,5 разу на секунду.
+ */
+function bendShape(n: Played, ms: (tick: number, m: number) => number): { tick: number; semis: number }[] {
+  const len = Math.max(1, n.end - n.start)
+  const g = n.gbend
+  const amount = g ? g.amount : 0
+  const up0 = n.start + Math.min(ms(n.start, 40), len * 0.1)
+  const upSpan = Math.max(1, Math.min(ms(n.start, 250), Math.max(ms(n.start, 60), len * 0.3)))
+  const relFrom = n.start + len * 0.6
+  const relSpan = Math.max(1, len * 0.3)
+  const off = (t: number): number => {
+    if (!g) return 0
+    const released = (v: number) => (!g.rel || t < relFrom ? v : t < relFrom + relSpan ? v * (1 - (t - relFrom) / relSpan) : 0)
+    if (g.pre) return released(amount)
+    return released(t < up0 ? 0 : t < up0 + upSpan ? amount * ((t - up0) / upSpan) : amount)
+  }
+  // Слайд на струні без сусідньої ноти (у табулатурі — риска до ноти чи від неї; у нотах — scoop / plop / doit /
+  // falloff): в'їзд — із двох ладів нижче чи вище за 110 мс, з'їзд — наприкінці ноти на два лади вгору чи три вниз.
+  const inSpan = Math.max(1, Math.min(ms(n.start, 110), len * 0.5))
+  const outSpan = Math.max(1, Math.min(ms(n.end, 160), len * 0.4))
+  const slide = (t: number): number => {
+    if (n.bend === "scoop" || n.bend === "plop") return t < n.start + inSpan ? (n.bend === "scoop" ? -2 : 2) * (1 - (t - n.start) / inSpan) : 0
+    if (n.bend === "doit" || n.bend === "falloff") return t > n.end - outSpan ? (n.bend === "doit" ? 2 : -3) * ((t - (n.end - outSpan)) / outSpan) : 0
+    return 0
+  }
+  const vibFrom = n.start + Math.max(ms(n.start, 80), len * 0.2)
+  const period = Math.max(2, ms(n.start, 1000 / 5.5))
+  const step = Math.max(1, Math.round(ms(n.start, 20)))
+  const out: { tick: number; semis: number }[] = [{ tick: n.start, semis: off(n.start) + slide(n.start) }]
+  for (let t = n.start + step; t < n.end; t += step) out.push({ tick: Math.round(t), semis: off(t) + slide(t) + (n.vib && t >= vibFrom ? 0.25 * Math.sin((2 * Math.PI * (t - vibFrom)) / period) : 0) })
+  return out
+}
+
+function swells(played: Played[], ch: number, phrases = false): MidiEv[] {
+  const out: MidiEv[] = []
+  const cc = (tick: number, value: number) => out.push({ tick: Math.round(tick), order: 6, bytes: [0xb0 | ch, 11, value] })
+  // Акорд у голосі — одна дуга на найдовшу ноту з тих, що починаються разом.
+  const byStart = new Map<number, Played>()
+  for (const p of played) {
+    const cur = byStart.get(p.start)
+    if (!cur || p.end > cur.end) byStart.set(p.start, p)
+  }
+  const starts = [...byStart.keys()].sort((a, b) => a - b)
+  if (phrases) {
+    // Зв'язна фраза — ноти, що доходять одна до одної (щілина менша за 1/16 чверті): одна дуга на
+    // всю фразу — 104 → 120 (на двох п'ятих) → 108. Окрема нота — своєю дугою, як раніше.
+    const groups: number[][] = []
+    for (const start of starts) {
+      const g = groups[groups.length - 1]
+      const prev = g ? byStart.get(g[g.length - 1])! : null
+      const cur = byStart.get(start)!
+      // Нота з м'яким акцентом чи з вилкою над нею самою — окремо: у неї своя дуга всередині.
+      if (g && prev && !prev.soft && !prev.fade && !cur.soft && !cur.fade && prev.end >= start - PPQ / 16) g.push(start)
+      else groups.push([start])
+    }
+    const single: number[] = []
+    for (const g of groups) {
+      if (g.length === 1) {
+        single.push(g[0])
+        continue
+      }
+      const from = g[0]
+      const to = byStart.get(g[g.length - 1])!.end
+      const span = to - from
+      const steps = Math.min(96, Math.max(6, Math.round(span / (PPQ / 4))))
+      for (let k = 0; k <= steps; k++) {
+        const t = k / steps
+        const v = t < 0.4 ? 104 + (16 * t) / 0.4 : 120 - (12 * (t - 0.4)) / 0.6
+        cc(from + t * span * 0.98, Math.round(v))
+      }
+    }
+    starts.splice(0, starts.length, ...single)
+  }
+  starts.forEach((start, i) => {
+    const p = byStart.get(start)!
+    const end = Math.min(p.end, starts[i + 1] ?? p.end)
+    const len = end - start
+    if (len < PPQ && !p.soft) return void cc(start, 112)
+    const steps = Math.min(p.fade ? 24 : 12, Math.max(4, Math.round(len / (PPQ / 4))))
+    // Швидко вгору до третини, повільно вниз: 100 → 120 → 102. М'який акцент <> — 92 → 124 → 92 посередині.
+    // Вилка над самою нотою: затихання — 114 і рівно вниз до 56; наростання — 84 → 124.
+    const arc = (t: number): number => {
+      if (p.fade === ">") return t < 0.12 ? 114 : 114 - (58 * (t - 0.12)) / 0.88
+      if (p.fade === "<") return 84 + 40 * t
+      if (p.soft) return t < 0.5 ? 92 + (32 * t) / 0.5 : 124 - (32 * (t - 0.5)) / 0.5
+      return t < 0.33 ? 100 + (20 * t) / 0.33 : 120 - (18 * (t - 0.33)) / 0.67
+    }
+    for (let k = 0; k <= steps; k++) {
+      const t = k / steps
+      cc(start + t * len * 0.98, Math.round(arc(t)))
+    }
+  })
+  return out
+}
+
+/**
+ * Вібрато духових (docs/nota/ИНСТРУМЕНТЫ.md, 30.09). Записи VSCO гобоя, фагота й кларнета —
+ * рівним звуком: вібрато помітне (від ±8 центів) у 0–22 % нот. Живі музиканти в церквах і на
+ * концертах ведуть витримані ноти з вібрато: гобой — у 30–68 % нот (±8…±10 ц), фагот — у 76–100 %
+ * (±12…±16 ц), кларнет — у 17–81 % (±4…±14 ц), 4–6 Гц. Тут — колесо модуляції (CC 1, до 50 центів
+ * на 127) на кожну витриману ноту: початок рівний, за 0,1–0,4 с вібрато розгортається до своєї
+ * глибини (довша нота — глибше), наступна нота — знову з рівного. Частота — з банку.
+ */
+/** Глибина (центи на піку) і найкоротша нота з вібрато (с). Замір згладжує пік (~0,8). */
+const VIBRATO: Record<number, { cents: number; min: number }> = {
+  68: { cents: 14, min: 0.3 }, // гобой
+  70: { cents: 20, min: 0.3 }, // фагот
+  71: { cents: 11, min: 0.4 }, // кларнет
+  // Блокфлейта (записи VCSL — рівним звуком): жива (Телеман, соната для блокфлейти, Commons) — вібрато на
+  // витриманих нотах, 4 Гц; тут скромніше й лише на довгих нотах.
+  74: { cents: 10, min: 0.6 },
+  // Саксофони (03.10; записи MTG — рівним звуком): живі саксофоністи (Commons: Вітореса — сопрано, альт, тенор;
+  // Ґранґаньяж — тенор, джаз) ведуть витримані ноти з вібрато в 40–60 % нот, ±8…±13 ц, 4–6 Гц.
+  // min 0,6 с: з 0,45 вібрато виходило в 93 % витриманих нот — рівніше, ніж у живих (40–60 %).
+  64: { cents: 11, min: 0.6 },
+  65: { cents: 13, min: 0.6 },
+  66: { cents: 13, min: 0.6 },
+  67: { cents: 13, min: 0.65 },
+}
+
+function vibratos(played: Played[], ch: number, program: number, tempos: { tick: number; qpm: number }[], toSec: (tick: number) => number): MidiEv[] {
+  const v = bankOfProgram(program) === 0 ? VIBRATO[baseProgram(program)] : undefined
+  if (!v) return []
+  const out: MidiEv[] = []
+  const cc = (tick: number, value: number) => out.push({ tick: Math.round(tick), order: 6, bytes: [0xb0 | ch, 1, value] })
+  const byStart = new Map<number, Played>()
+  for (const p of played) {
+    const cur = byStart.get(p.start)
+    if (!cur || p.end > cur.end) byStart.set(p.start, p)
+  }
+  const starts = [...byStart.keys()].sort((a, b) => a - b)
+  let on = false
+  starts.forEach((start, i) => {
+    const p = byStart.get(start)!
+    const end = Math.min(p.end, starts[i + 1] ?? p.end)
+    const sec = toSec(end) - toSec(start)
+    if (sec < v.min || p.novib) {
+      if (on) cc(start, 0)
+      on = false
+      return
+    }
+    const perSec = (tempoAt(tempos, start) / 60) * PPQ
+    const depth = v.cents * Math.min(1, 0.85 + (0.15 * (sec - v.min)) / 0.6) * (1 + 0.15 * jitter(start * 0.37 + p.pitch))
+    const target = Math.max(1, Math.min(127, Math.round((depth / 50) * 127)))
+    const delay = Math.min(0.12, sec * 0.15) * perSec
+    const ramp = Math.min(0.25, sec * 0.3) * perSec
+    cc(start, 0)
+    for (let k = 1; k <= 4; k++) cc(start + delay + (ramp * k) / 4, Math.round((target * k) / 4))
+    on = true
+  })
+  return out
+}
+
+/** Сусідня нота за ладом (з ключовими знаками): вгору (+1) чи вниз (−1) на ступінь. */
+function neighbor(p: Pitch, dir: 1 | -1, key: number): Pitch {
+  let step = p.step + dir
+  let octave = p.octave
+  if (step > 6) {
+    step = 0
+    octave++
+  } else if (step < 0) {
+    step = 6
+    octave--
+  }
+  return { step, alter: keyAlter(key, step), octave }
+}
+
+/**
+ * Прикраси (lib/nota/types.ts, Articulation) — як їх грає музикант: відрізки звучання однієї
+ * ноти. offset і length — у тіках від початку ноти; seg — скільки коротеньких нот (piece).
+ * - трель: нота й верхня сусідня по черзі тридцять другими (не швидше за 60 мс), закінчується нотою;
+ * - мордент: нота — нижня — нота; пральтриллер: нота — верхня — нота (перші дві — по 65 мс);
+ * - групето: верхня — нота — нижня — нота; обернене — навпаки (перші три — до 90 мс).
+ */
+function ornament(kind: string, p: Pitch, key: number, len: number, msTicks: (ms: number) => number, trillAlter?: number): { offset: number; length: number; pitch: Pitch }[] | null {
+  if (len < 4) return null
+  const up0 = neighbor(p, 1, key)
+  // Знак над треллю — допоміжна нота з ним (♯, ♭, ♮), а не за тональністю.
+  const up = trillAlter !== undefined && (kind === "trill" || kind === "shake") ? { ...up0, alter: trillAlter } : up0
+  const down = neighbor(p, -1, key)
+  if (kind === "trill" || kind === "shake") {
+    // Шейк — удвічі швидша трель.
+    const step = kind === "shake" ? Math.max(WHOLE / 64, msTicks(35)) : Math.max(WHOLE / 32, msTicks(60))
+    const count = Math.max(3, Math.floor(len / step) | 1)
+    const each = len / count
+    return Array.from({ length: count }, (_, i) => ({ offset: Math.round(i * each), length: Math.round(each), pitch: i % 2 ? up : p }))
+  }
+  if (kind === "mordent" || kind === "prall") {
+    const q = Math.min(len / 4, msTicks(65))
+    const other = kind === "mordent" ? down : up
+    return [
+      { offset: 0, length: Math.round(q), pitch: p },
+      { offset: Math.round(q), length: Math.round(q), pitch: other },
+      { offset: Math.round(2 * q), length: Math.round(len - 2 * q), pitch: p },
+    ]
+  }
+  if (kind === "prallprall" || kind === "mordentLong") {
+    // Два обертання: нота — сусідня — нота — сусідня — нота.
+    const q = Math.min(len / 6, msTicks(60))
+    const other = kind === "mordentLong" ? down : up
+    return [0, 1, 2, 3].map((i) => ({ offset: Math.round(i * q), length: Math.round(q), pitch: i % 2 ? other : p })).concat([{ offset: Math.round(4 * q), length: Math.round(len - 4 * q), pitch: p }])
+  }
+  if (kind === "schleifer") {
+    // Дві ноти знизу (на терцію й на секунду нижче) на долю, потім основна.
+    const q = Math.min(len / 4, msTicks(70))
+    const low = neighbor(down, -1, key)
+    return [
+      { offset: 0, length: Math.round(q), pitch: low },
+      { offset: Math.round(q), length: Math.round(q), pitch: down },
+      { offset: Math.round(2 * q), length: Math.round(len - 2 * q), pitch: p },
+    ]
+  }
+  if (kind === "delayedTurn") {
+    // Нота звучить, а в останній чверті — групето: верхня, нота, нижня, нота.
+    const q = Math.min(len / 8, msTicks(80))
+    const from = Math.round(len - 4 * q)
+    return [
+      { offset: 0, length: from, pitch: p },
+      { offset: from, length: Math.round(q), pitch: up },
+      { offset: Math.round(from + q), length: Math.round(q), pitch: p },
+      { offset: Math.round(from + 2 * q), length: Math.round(q), pitch: down },
+      { offset: Math.round(from + 3 * q), length: Math.round(len - from - 3 * q), pitch: p },
+    ]
+  }
+  if (kind === "turn" || kind === "iturn") {
+    const q = Math.min(len / 6, msTicks(90))
+    const [a, b] = kind === "turn" ? [up, down] : [down, up]
+    return [
+      { offset: 0, length: Math.round(q), pitch: a },
+      { offset: Math.round(q), length: Math.round(q), pitch: p },
+      { offset: Math.round(2 * q), length: Math.round(q), pitch: b },
+      { offset: Math.round(3 * q), length: Math.round(len - 3 * q), pitch: p },
+    ]
+  }
+  return null
+}
+
+type Played = {
+  line: SoundLine
+  pitch: number
+  start: number
+  end: number
+  /** Кінець за нотами (без «повітря» й артикуляції) — для меж фраз (lib/nota/perform.ts). */
+  due: number
+  velocity: number
+  id: string
+  measure: number
+  /** Прохід (куплет), з 0. */
+  pass: number
+  /** Склад куплету, що звучить у цьому проході. */
+  syl?: string
+  /** Під фразувальною лігою. */
+  legato?: boolean
+  /** Звичайна нота співу чи смичка: тягнеться до наступної (п. 66). */
+  connect?: boolean
+  /** Після ноти — навмисна перерва (цезура, знак вдиху): педаль фортепіано знімається разом із нотою. */
+  stop?: boolean
+  /** М'який акцент <>: своя дуга гучності всередині ноти. */
+  soft?: boolean
+  /** Вилка над одним цим звуком: гучність іде вгору чи вниз усередині ноти (дуга CC 11), а не від ноти до ноти. */
+  fade?: "<" | ">"
+  /** Джаз: під'їзд/падіння на початку, злет/спад у кінці — вигином висоти (pitch bend). */
+  bend?: "scoop" | "plop" | "doit" | "falloff"
+  lyric?: string
+  /** Гітара по струнах (п. 70): струна з табулатури (1 — найтонша); немає — вибере guitarTracks. */
+  string?: number
+  /** Бій: «down» — від баса до тонких (⊓), «up» — навпаки (V). */
+  strum?: "down" | "up"
+  /** Приглушення долонею (P.M.). */
+  muted?: boolean
+  /** Флажолет (art «harmonic» чи ромбоподібна голівка): у банку з флажолетами по струнах — їхнім пресетом. */
+  harm?: boolean
+  /** «Мертва» нота гітари (голівка-хрестик): на каналі приглушених, коротко. */
+  dead?: boolean
+  /** Прийом гри, що має свій запис у цього інструмента: нота звучить його пресетом на каналі прийому. */
+  tech?: Technique
+  /** Проміжна нота пробіжки глісандо — у гітари по струнах замість неї слайд (вигин висоти). */
+  glissRun?: boolean
+  /** Нота, до якої з'їхали слайдом з попередньої (гітара по струнах): без нового щипка. */
+  slideFrom?: Played
+  /** Фразувальна ліга (не «legato» словом): «start» — перша нота ліги, «in» — наступні під нею. */
+  slur?: "start" | "in"
+  /** Нота, з якої сюди прийшли легато лівою рукою (hammer-on / pull-off): без нового щипка. */
+  hopoFrom?: Played
+  /** Лад (з табулатури): 0 — відкрита струна (дзвенить, поки її не зачеплять знову). */
+  fret?: number
+  /** Нота на сітці бою (strumGrid: вісімки — сітка чвертей, шістнадцяті — восьмих) — бій униз; між ними — угору. */
+  onGrid?: boolean
+  /** Коротко (стакато, приглушено) — струна глушиться одразу, не дзвенить далі. */
+  damped?: boolean
+  /** Після ноти в голосі — пауза (тиша в нотах): струну глушать на ній. */
+  restAt?: number
+  /** Расгеадо: акорд — дріб'ю ударів пальцями (гра по струнах, guitarTracks). */
+  rasg?: boolean
+  /** Бій у іспанській манері (на нотоносці є расгеадо): повторені короткі акорди — суцільною дріб'ю. */
+  rasgCtx?: boolean
+  /** Підтяжка струни (NoteEvent.bend): на скільки півтонів, з поверненням, заздалегідь. */
+  gbend?: { amount: number; rel?: boolean; pre?: boolean }
+  /** Вібрато: висота дрібно коливається (після початку ноти). */
+  vib?: boolean
+  /** «senza vibrato»: рівний звук — без колеса модуляції й без записаного вібрато витриманих нот. */
+  novib?: boolean
+  /** Новий рух смичка (⊓ чи V над нотою): попередня нота не заходить на цю, і ця вступає з атакою (lib/nota/perform.ts). */
+  bow?: boolean
+}
+
+/**
+ * Як тягнуть ноту без знаків (п. 66, «перетікання з ноти в ноту, як у живій грі й хорі»): голос і
+ * смичок — зв'язно, до наступної ноти (вдихи, паузи, повторена нота — окремо, lib/nota/perform.ts);
+ * духові — язиком: коротка щілина, а не 8 % довжини; решта (клавішні, щипкові, ударні — звук і так
+ * згасає) — як раніше.
+ */
+// Власник 30.09 на демо: «стало трохи краще» (А), потім «звук став кращим», «варіант В теж дуже непогано звучить».
+export const CONNECTED_PLAY = true
+
+export function articulationOf(program: number): "connect" | "tongue" | "plain" {
+  const p = baseProgram(program)
+  if ((p >= 52 && p <= 54) || p === 85) return "connect"
+  if ((p >= 40 && p <= 44) || (p >= 48 && p <= 51)) return "connect"
+  if (p >= 56 && p <= 79) return "tongue"
+  return "plain"
+}
+
+export function toMidi(input: NotaDoc, opts: MidiOptions = {}): {
+  bytes: Uint8Array
+  timeline: Timeline
+  /** Клавіші, що звучать у кожному рядку (timeline.lines[i]), по порядку нот: для проби інструмента. */
+  sounding: number[][]
+} {
+  // Повтор такту (%) звучить нотами тактів, які він повторює.
+  const doc = resolveMeasureRepeats(input)
+  const ctx = measureContexts(doc)
+  const lines = soundLines(doc, opts.programs, opts.guitarStrings, opts.techniques ?? true)
+  /** Рядок буквених акордів (якщо в нотах є букви) і самі букви в порядку звучання — граються після тактів. */
+  const chordLine = lines.find((l) => l.chords)
+  const chordMarks: ChordMark[] = []
+  const chordStops: number[] = []
+  const one = playOrder(doc, opts.repeats !== false)
+  const plan = versePlan(doc, opts.repeats !== false)
+  const passes = Math.max(1, Math.min(8, opts.passes ?? (opts.verses === false ? 1 : plan.passes)))
+  // Кожен такт звучання: прохід (куплет) і котрий раз за прохід звучить цей такт.
+  const order = soundingOrder(one, plan, passes)
+
+  // Темп: початковий і зміни (за тіками).
+  // Складні розміри (6/8, 12/8): слово темпу — про долю з крапкою, тож чверть трохи швидша.
+  const compound = !!ctx[0] && ctx[0].time.unit >= 8 && ctx[0].time.beats % 3 === 0 && ctx[0].time.beats > 3
+  const firstTempo = tempoQpm(doc.measures[0]?.tempo) ?? firstWordTempo(doc)
+  let qpm = firstTempo ? (doc.measures[0]?.tempo?.bpm || !compound ? firstTempo : firstTempo * 1.15) : defaultQpm(ctx[0])
+  /** Темп твору на початку — для «Tempo I», «темп 1». */
+  const primoQpm = qpm
+  /** Поступові зміни темпу словами (rit., accel.): звідки, до якої частки й у котрому проході. */
+  const ramps: { from: number; to: number; pass: number }[] = []
+  /** Де вказівки міняють темп (a tempo, meno mosso…) — там закінчується попереднє rit./accel. */
+  const tempoMarks: number[] = []
+  /** Темпові ремарки, що вже подіяли («тік:вид»): та сама на іншому нотоносці вдруге не діє. */
+  const tempoSaid = new Set<string>()
+  /**
+   * Позначення темпу над тактом чи нотою. Число — новий темп. Лише слово: на початку твору — темп за словом; далі
+   * відносна вказівка («Più mosso», «Meno mosso», «Animato», «a tempo», «Tempo I») діє щодо записаного темпу — так
+   * само, як ремарка над нотою. Раніше слово завжди давало темп «за словом»: «mosso» — 108 чвертей і для «più»,
+   * і для «meno mosso» (той самий темп, хоч одне — швидше, друге — повільніше), а «a tempo» не діяло зовсім.
+   */
+  const sayTempo = (t: Tempo | undefined, at: number, opening: boolean): void => {
+    if (!t) return
+    // «♩ = ♩.» при зміні розміру: попередня частка дорівнює новій — чверті стають у factor разів швидші, і це
+    // новий темп твору (далі «più mosso» рахується вже від нього). Без знака сайт тримає швидкість вісімок, і
+    // приспів у 12/8 після куплета в 4/4 звучав би в півтора раза повільніше, ніж надруковано.
+    const eq = !t.bpm ? directionsOf(t.text).find((d) => d.kind === "tempo-eq") : undefined
+    if (eq?.kind === "tempo-eq") {
+      qpm = qpm * eq.factor
+      tempos.push({ tick: at, qpm })
+      tempoMarks.push(at)
+    }
+    const rel = !t.bpm && !opening ? directionsOf(t.text).find((d) => d.kind === "tempo-mod" || d.kind === "a-tempo") : undefined
+    if (rel?.kind === "tempo-mod") {
+      tempos.push({ tick: at, qpm: qpm * rel.factor })
+      tempoMarks.push(at)
+      return
+    }
+    if (rel?.kind === "a-tempo") {
+      if (rel.primo) qpm = primoQpm
+      tempos.push({ tick: at, qpm })
+      tempoMarks.push(at)
+      return
+    }
+    if (eq) return
+    const q = tempoQpm(t)
+    if (!q) return
+    qpm = q
+    tempos.push({ tick: at, qpm })
+    tempoMarks.push(at)
+  }
+  /** Характер гри нотоносця за словом (legato, staccato, dolce, pesante…) — до наступної вказівки. */
+  const character = new Map<number, "legato" | "detached" | "light" | "normal" | "dolce" | "heavy" | "nonlegato">()
+  /** Нотоносці, де сказано «senza vibrato» (до «vibrato», «ord.»): рівний звук, без колеса модуляції й записаного вібрато. */
+  const noVib = new Set<number>()
+  /** Тембр смичком словом (sul tasto, sul pont.) — свій у кожного нотоносця; зміни — подіями яскравості (CC 74). */
+  const timbre = new Map<number, "tasto" | "pont" | "ord">()
+  const brightness: { tick: number; staff: number; value: number }[] = []
+  const setTimbre = (s: number, mode: "tasto" | "pont" | "ord", at: number) => {
+    const was = timbre.get(s) ?? "ord"
+    timbre.set(s, mode)
+    // Над грифом — темніший звук (зріз верхів фільтром синтезатора); біля підставки й звичайно — як записано.
+    const value = mode === "tasto" ? 40 : 64
+    if ((was === "tasto") !== (mode === "tasto")) brightness.push({ tick: at, staff: s, value })
+  }
+  /**
+   * Темпові слова — один на всіх: та сама вказівка в ту саму мить (над кількома нотоносцями, над тактом і над нотою)
+   * діє раз. rit./accel. — поступово (ramps), решта — новий темп з цієї миті.
+   */
+  const sayWords = (d: Direction, at: number) => {
+    if (d.kind !== "rit" && d.kind !== "accel" && d.kind !== "tempo-mod" && d.kind !== "a-tempo" && d.kind !== "tempo-eq") return
+    const told = `${at}:${d.kind}`
+    if (tempoSaid.has(told)) return
+    tempoSaid.add(told)
+    if (d.kind === "rit" || d.kind === "accel") ramps.push({ from: at, to: d.to, pass: passNow })
+    else if (d.kind === "tempo-mod") {
+      tempos.push({ tick: at, qpm: qpm * d.factor })
+      tempoMarks.push(at)
+    } else if (d.kind === "tempo-eq") {
+      qpm = qpm * d.factor
+      tempos.push({ tick: at, qpm })
+      tempoMarks.push(at)
+    } else if (d.kind === "a-tempo") {
+      if (d.primo) qpm = primoQpm
+      tempos.push({ tick: at, qpm })
+      tempoMarks.push(at)
+    }
+  }
+  /** Прохід (куплет), що звучить зараз, — для rit. (сповільнення діє до кінця свого куплету). */
+  let passNow = 0
+  // Прийом словом до наступної вказівки, у кожного нотоносця свій: «pizz.» … «arco», «con sord.» … «senza sord.».
+  const techState = new Map<number, { pizz?: boolean; mute?: boolean }>()
+  const useTech = opts.techniques ?? true
+  // Приглушення долонею словом («P.M.» над нотою): до кінця такту, на своєму нотоносці (гітара по струнах).
+  const palmMute = new Set<number>()
+  /** Вилки, початі словом (cresc., dim.): закінчуються на наступній динаміці. */
+  /** Форшлаги голосу, що чекають на свою ноту: висоти й ідентифікатор події. */
+  const pendingGrace = new Map<string, { n: string[]; dk?: (number | null)[]; id: string; long: boolean; hopo?: boolean }[]>()
+  /** Глісандо, що чекає на наступну ноту голосу: звідки й хто грає. */
+  const pendingGliss = new Map<string, { from: number; played: Played[]; at: number }>()
+  /** Легато лівою рукою (hopo), що чекає на наступну ноту голосу: остання нота кожного, хто грає. */
+  const pendingHopo = new Map<string, Map<SoundLine, Played>>()
+  /** Де на грифі кожна нота (гітара по струнах, lib/nota/guitar.ts) — та сама розкладка, що в табулатурі. */
+  const tabPos = new Map<number, Map<string, TabPos>>()
+  const posOf = (s: number, id: string, k: number): TabPos | undefined => {
+    let map = tabPos.get(s)
+    if (!map) {
+      map = tabPositions(doc, s)
+      tabPos.set(s, map)
+    }
+    return map.get(tabKey(id, k))
+  }
+  /** Останні ноти кожного голосу гітари по струнах — щоб пауза після них заглушила струни. */
+  const lastInVoice = new Map<string, Played[]>()
+  /**
+   * Нотоносці гітари в іспанській манері бою: є короткий акорд (від 4 звуків, до восьмої) з хвилястою
+   * лінією — расгеадо. Там повторені короткі акорди грають суцільною дріб'ю (як у «Ночі в Гранаді» в
+   * Теслова), а звичайний бій (без расгеадо в нотах) лишається окремими ударами.
+   */
+  const rasgStaves = new Set<number>()
+  doc.measures.forEach((m, mi) =>
+    m.s.forEach((sm, s) =>
+      sm?.v.forEach((v) => {
+        for (const f of flattenVoice(v, ctx[mi].length, { m: mi, s, v: 0 }))
+          if ("n" in f.ev && f.ev.n.length >= 4 && f.ev.art?.includes("arpeggio") && toNum(f.dur) <= 1 / 8 + 1e-9) rasgStaves.add(s)
+      }),
+    ),
+  )
+  /** Педаль фортепіано: де, що зробити й чия партія. */
+  const pedals: { tick: number; kind: "d" | "u" | "c"; part: number }[] = []
+  /** Середня (sostenuto, CC 66) і ліва (una corda, CC 67) педалі. */
+  const pedals2: { tick: number; cc: 66 | 67; down: boolean; part: number }[] = []
+  // Гра за правилами інструментів (п. 60) — лише з «виконавцем».
+  const rules = (opts.instrumentRules ?? true) && (opts.perform ?? opts.humanize !== false)
+  const tempos: { tick: number; qpm: number }[] = []
+  const notes: Played[] = []
+  const measureTicks: { index: number; start: number; end: number; pass: number }[] = []
+  const countInTicks = opts.countIn && ctx[0] ? Math.round(toNum(measureLength(ctx[0].time)) * WHOLE) : 0
+  let tick = countInTicks
+  tempos.push({ tick: 0, qpm })
+
+  // Динаміка — своя в кожної партії, тягнеться через такти. Партія на одному нотоносці (голос хору) — свій рівень
+  // у нотоносця; партія на кількох (рояль, орган) — спільний: «mp» між станами рояля — обом рукам. Раніше рівень
+  // був суто нотоносця, і рука, біля якої динаміку не записано, грала на звичайній гучності.
+  const level = new Map<number, number>()
+  // Рівень окремого голосу нотоносця («нотоносець:голос»): коли двом голосам в одну мить надруковано РІЗНУ динаміку
+  // (тенорові «p» над станом, басові «mp» під ним — бас веде мелодію), кожен тримає свою до наступної динаміки.
+  const voiceLevel = new Map<string, number>()
+  // Обсяг динаміки й вилок нотоносця — його партія: перший нотоносець партії.
+  const scopeOfStaff: number[] = []
+  for (const part of doc.parts) {
+    const first = scopeOfStaff.length
+    for (let k = 0; k < part.staves.length; k++) scopeOfStaff.push(first)
+  }
+  const scopeOf = (s: number): number => scopeOfStaff[s] ?? s
+  const stavesOf = (scope: number): number[] => {
+    const out = [scope]
+    for (let s = scope + 1; s < scopeOfStaff.length && scopeOfStaff[s] === scope; s++) out.push(s)
+    return out
+  }
+  // Вилки. Позначки нотоносця (початок, кінець, динаміка, cresc./dim. словом) і його ноти збираємо під час гри,
+  // а гучність розводимо потім, за часом (applyHairpins): початок вилки буває в одному голосі, кінець — в іншому,
+  // а голоси такту йдуть тут один за одним. Раніше вилка «бачила» лише ноти, зіграні між її позначками в порядку
+  // голосів: кінець у першому голосі, початок у другому — і вона тяглася до наступної вилки через кілька тактів.
+  const hairpinMarks = new Map<number, HairpinMark[]>()
+  const hairpinNotes = new Map<number, Played[]>()
+  const markHairpin = (s: number, m: HairpinMark) => {
+    const list = hairpinMarks.get(s)
+    if (list) list.push(m)
+    else hairpinMarks.set(s, [m])
+  }
+  // Ліги між нотами: по голосах — висоти, що тягнуться.
+  const tieOpen = new Map<string, Map<number, Played[]>>()
+  // Які з цих ліг — пунктирні (tieDash: «лише для частини куплетів»), по голосах.
+  const dashOpen = new Map<string, Set<number>>()
+  const slurDepth = new Map<string, number>()
+  const fermatas: { tick: number; len: number; factor?: number }[] = []
+  /** Фермати з усіх нотоносців і голосів: після розгортання зводяться в спільні зупинки (fermatas). */
+  const fermataMarks: { tick: number; len: number; factor?: number }[] = []
+  // Провідний голос такту — перший згори нотоносець і голос, де в цьому такті є ноти: його паузи — межі фраз для
+  // «виконавця». Раніше це завжди був перший голос першого нотоносця: коли той мовчить цілими тактами (стан соліста
+  // над хором, голос над вступом фортепіано), «фраза» кінчалась у кожному такті — темп і гучність гойдались потактно.
+  const sounds = (list: NotaEvent[]): boolean => list.some((e) => ("tup" in e ? sounds(e.e) : "n" in e && !e.cue && !e.grace))
+  const leadOf = doc.measures.map((m) => {
+    for (let s = 0; s < m.s.length; s++) for (let v = 0; v < (m.s[s]?.v.length ?? 0); v++) if (sounds(m.s[s].v[v])) return { s, v }
+    return { s: 0, v: 0 }
+  })
+  // Паузи провідного голосу (перший нотоносець, перший голос) — межі фраз для «виконавця».
+  const rests: { tick: number; len: number }[] = []
+  // Голоси без своїх слів на нотоносцях, що співають (другий голос під спільним рядком тексту; тенори з басами,
+  // коли текст надруковано лише між станами): лігу «для частини куплетів» вони рвуть разом із голосом тексту —
+  // там, де той у цьому куплеті бере СВОЮ заліговану ноту заново. У друці така ліга — пунктирна, над і під кожною
+  // парою нот; раніше в куплеті зі складом ноту заново брав лише голос, у якого записано слова, решта тягнула.
+  // Лігу, якої в голосі тексту немає, голос без слів тримає в усіх куплетах: витримана нота під рухомим голосом
+  // (сопрано тягне, альт співає слова) — не «ліга для куплету». textStaff: за яким нотоносцем іде голос без слів
+  // (свій; коли слів на ньому немає — найближчий вище зі словами, далі нижче).
+  const wordless = new Set<string>()
+  const textStaff = new Map<number, number>()
+  {
+    const worded = new Set<string>()
+    const hasWords = (list: NotaEvent[]): boolean => list.some((e) => ("tup" in e ? hasWords(e.e) : "n" in e && !!e.l?.some((x) => sung(x))))
+    doc.measures.forEach((m) => m.s.forEach((sm, s) => sm?.v.forEach((v, vi) => {
+      if (hasWords(v)) worded.add(`${s}:${vi}`)
+    })))
+    const withWords = new Set([...worded].map((k) => Number(k.split(":")[0])))
+    const sings = (s: number) => withWords.has(s) || lines.some((l) => l.staff === s && !l.kit && [52, 53, 54].includes(l.program % 1000))
+    const count = Math.max(0, ...doc.measures.map((m) => m.s.length))
+    for (let s = 0; s < count; s++) {
+      if (!sings(s)) continue
+      let src = withWords.has(s) ? s : -1
+      for (let k = s - 1; src < 0 && k >= 0; k--) if (withWords.has(k)) src = k
+      for (let k = s + 1; src < 0 && k < count; k++) if (withWords.has(k)) src = k
+      if (src >= 0) textStaff.set(s, src)
+    }
+    doc.measures.forEach((m) => m.s.forEach((sm, s) => sm?.v.forEach((_, vi) => {
+      if (!worded.has(`${s}:${vi}`) && textStaff.has(s)) wordless.add(`${s}:${vi}`)
+    })))
+  }
+
+  for (const { mi, pass, occ, cut, mute } of order) {
+    const measure = doc.measures[mi]
+    const mc = ctx[mi]
+    const mStart = tick
+    passNow = pass
+    palmMute.clear()
+    // Кінець на Fine посеред такту (VersePlan.tailCut) чи перед затактом окремого куплету (lateLead): такт
+    // звучить лише до нього. muteLen — те саме, але такт лишається повним: ноти від цього місця мовчать.
+    const cutLen = cut === undefined ? undefined : Math.round(cut * WHOLE)
+    const muteLen = mute === undefined ? undefined : Math.round(mute * WHOLE)
+    const mLen = cutLen ?? Math.round(toNum(mc.length) * WHOLE)
+    // Ноти такту від цього місця мовчать (окремий затакт куплету) — і акорди теж.
+    if (muteLen !== undefined && chordLine) chordStops.push(mStart + muteLen)
+    sayTempo(measure.tempo, mStart, mi === 0)
+    // Динаміка належить партії й діє з миті, де стоїть, — у якому б голосі (і на якому зі станів рояля) її не
+    // записано. Голоси такту обходяться по черзі, тож рівень, виставлений просто «на ходу», діяв не за часом: «f»
+    // у другого голосу з першої долі перший голос чув лише з наступного такту, а «f» першого голосу з третьої
+    // долі другий голос грав уже з першої. Тому позначки динаміки всіх голосів партії в такті збираємо наперед
+    // і шукаємо за часом.
+    const flatsOf = measure.s.map((sm, s) => (sm?.v ?? []).map((voice, vi) => flattenVoice(voice, mc.length, { m: mi, s, v: vi })))
+    const dynOf = new Map<number, { at: number; s: number; vi: number; value: number; steps?: number }[]>()
+    const pushDyn = (s: number, vi: number, at: number, value: number, steps?: number) => {
+      const list = dynOf.get(scopeOf(s))
+      const mark = { at, s, vi, value, ...(steps ? { steps } : {}) }
+      if (list) list.push(mark)
+      else dynOf.set(scopeOf(s), [mark])
+    }
+    // Напис над тактом (measure.text) — для всієї системи: «rit.», «cresc.», «p subito», «dolce» над тактом діють,
+    // як ремарка над нотою, на всіх нотоносцях (досі він міг бути лише переходом: «D.C.», «Fine», «Кода»).
+    const mWords = directionsOf(measure.text)
+    const mWordsAt = mStart + (measure.textAt && mc ? Math.round(((measure.textAt - 1) * WHOLE) / mc.time.unit) : 0)
+    {
+      const d = mWords.find((x) => x.kind === "dynamic" || x.kind === "dyn-step")
+      if (d) for (const scope of new Set(measure.s.map((_, s) => scopeOf(s)))) pushDyn(scope, 0, mWordsAt, d.kind === "dynamic" ? (DYN_VELOCITY[d.value] ?? NaN) : NaN, d.kind === "dyn-step" ? d.steps : undefined)
+    }
+    flatsOf.forEach((flats, s) =>
+      flats.forEach((flat, vi) => {
+        for (const f of flat) {
+          // Динаміка під нотою, а без неї — словами в ремарці над нею («p subito», «sotto voce», «più f»).
+          const word = f.ev.dyn ? undefined : directionsOf(f.ev.txt).find((x) => x.kind === "dynamic" || x.kind === "dyn-step")
+          const value = f.ev.dyn ? DYN_VELOCITY[f.ev.dyn] : word?.kind === "dynamic" ? DYN_VELOCITY[word.value] : undefined
+          const steps = word?.kind === "dyn-step" ? word.steps : undefined
+          if (value === undefined && !steps) continue
+          const at = mStart + Math.round(toNum(f.onset) * WHOLE)
+          if ((cutLen !== undefined && at >= mStart + cutLen) || (muteLen !== undefined && at >= mStart + muteLen)) continue
+          pushDyn(s, vi, at, value ?? NaN, steps)
+        }
+      }),
+    )
+    for (const list of dynOf.values()) {
+      list.sort((a, b) => a.at - b.at || a.s - b.s || a.vi - b.vi)
+      // «più f», «meno p» — на ступінь (14) від рівня, що діяв перед ними.
+      let prev = level.get(list[0]?.s ?? 0) ?? DEFAULT_VELOCITY
+      for (const m of list) {
+        if (m.steps) m.value = Math.max(20, Math.min(118, prev + 14 * m.steps))
+        if (!Number.isFinite(m.value)) m.value = prev
+        prev = m.value
+      }
+    }
+    /** Рівень, заданий у цю мить голосу (знаком чи словом) — для вилок (markHairpin «dyn»). */
+    const dynHere = (s: number, vi: number, at: number): number | undefined => dynOf.get(scopeOf(s))?.find((m) => m.at === at && m.s === s && m.vi === vi)?.value
+    // Напис над тактом: темп (один раз), характер, тембр, вібрато — усім нотоносцям; cresc./dim. — кожній партії.
+    for (const d of mWords) {
+      if (d.kind === "character") for (let k = 0; k < measure.s.length; k++) character.set(k, d.mode)
+      else if (d.kind === "vibrato") for (let k = 0; k < measure.s.length; k++) noVib[d.on ? "delete" : "add"](k)
+      else if (d.kind === "timbre") for (let k = 0; k < measure.s.length; k++) setTimbre(k, d.mode, mWordsAt)
+      else if (d.kind === "hairpin") for (const scope of new Set(measure.s.map((_, k) => scopeOf(k)))) markHairpin(scope, { tick: mWordsAt, kind: "word", form: d.form, from: level.get(scope) ?? DEFAULT_VELOCITY })
+      else if (d.kind === "technique")
+        for (let k = 0; k < measure.s.length; k++) {
+          const st = techState.get(k) ?? techState.set(k, {}).get(k)!
+          if (d.mode === "pizz" || d.mode === "arco") st.pizz = d.mode === "pizz"
+          else st.mute = d.mode === "mute"
+        }
+      else if (d.kind === "una-corda") for (const part of new Set(measure.s.map((_, k) => staffOwner(doc, k).part))) pedals2.push({ tick: mWordsAt, cc: 67, down: d.down, part })
+      else sayWords(d, mWordsAt)
+    }
+    for (const scope of new Set(measure.s.map((_, k) => scopeOf(k)))) {
+      const v = dynOf.get(scope)?.find((m) => m.at === mWordsAt && m.vi === 0 && m.s === scope)
+      if (v && mWords.some((x) => x.kind === "dynamic" || x.kind === "dyn-step")) markHairpin(scope, { tick: mWordsAt, kind: "dyn", value: v.value })
+    }
+    // Рівень голосу в цю мить: остання динаміка партії не пізніше за неї; коли їх тоді кілька й різні — своя
+    // (свого голосу, далі — свого нотоносця: правій руці «mf», лівій «p»).
+    const levelAt = (s: number, vi: number, at: number): number => {
+      const marks = dynOf.get(scopeOf(s)) ?? []
+      let last = -1
+      for (let k = 0; k < marks.length && marks[k].at <= at; k++) last = k
+      if (last < 0) return voiceLevel.get(`${s}:${vi}`) ?? level.get(s) ?? DEFAULT_VELOCITY
+      const group = marks.filter((m) => m.at === marks[last].at)
+      return (group.find((m) => m.s === s && m.vi === vi) ?? group.find((m) => m.s === s) ?? group[0]).value
+    }
+    // Миті, де голос зі словами в цьому проході бере заліговану ноту заново (на ній — склад куплету), — за нотоносцями.
+    const brokeAt = new Map<number, Set<number>>()
+    // Миті, де голос зі словами в цьому проході починає склад (на будь-якій ноті): там голос без слів бере заново
+    // ноту, що прийшла ПУНКТИРНОЮ лігою, — і тоді, коли в голосу тексту в цю мить інша нота («дар_ни_ми» двома
+    // нотами, а в третьому куплеті розспів: тенори з басами в ньому тягнуть, у перших двох — беруть заново).
+    const sylAt = new Map<number, Set<number>>()
+    if (wordless.size)
+      flatsOf.forEach((flats, s) =>
+        flats.forEach((flat, vi) => {
+          if (wordless.has(`${s}:${vi}`)) return
+          let open = new Set<number>((tieOpen.get(`${s}:${vi}`) ?? new Map<number, Played[]>()).keys())
+          for (const f of flat) {
+            if (!("n" in f.ev)) {
+              open = new Set()
+              continue
+            }
+            const ps = f.ev.n.map((t) => parsePitch(t)).filter((p): p is NonNullable<typeof p> => !!p)
+            const verse = plan.lineFor(f.ev, mi, pass, occ, passes)
+            if (verse !== null && sung(f.ev.l?.[verse])) {
+              const here = mStart + Math.round(toNum(f.onset) * WHOLE)
+              ;(sylAt.get(s) ?? sylAt.set(s, new Set()).get(s)!).add(here)
+              if (ps.some((p) => open.has(midiOf(p)))) (brokeAt.get(s) ?? brokeAt.set(s, new Set()).get(s)!).add(here)
+            }
+            open = new Set(ps.filter((p) => p.tie).map((p) => midiOf(p)))
+          }
+        }),
+      )
+    measure.s.forEach((sm, s) => {
+      const voices = sm?.v ?? []
+      const staffLines = lines.filter((l) => l.staff === s)
+      const scope = scopeOf(s)
+      voices.forEach((voice, vi) => {
+        const flat = flatsOf[s][vi]
+        const vkey = `${s}:${vi}`
+        /**
+         * Сітка бою гітари (власник 26.11: знаки й ритм — як грав би живий гітарист): удар на ній — униз, між ними —
+         * угору. Гітарист рахує за найдрібнішою тривалістю акордів у такті: вісімки — униз на долю, угору на «і»
+         * (сітка — чверть); шістнадцяті — униз на вісімки (сітка — восьма); чверті — усі вниз. Досі сітка була завжди
+         * восьма, і бій вісімками звучав увесь униз (угору — лише кнопкою «удар угору»). Складені розміри (6/8, 12/8) —
+         * як раніше: сітка — восьма.
+         */
+        const strumGrid = (() => {
+          const time = mc.time
+          if (time.unit >= 8 && time.beats % 3 === 0 && time.beats > 3) return 1 / 8
+          let shortest = Infinity
+          for (const g of flat) if ("n" in g.ev && g.ev.n.length >= 3 && !g.ev.grace) shortest = Math.min(shortest, toNum(g.dur))
+          return Number.isFinite(shortest) ? Math.min(1 / 4, Math.max(1 / 32, shortest * 2)) : 1 / 8
+        })()
+        for (const f of flat) {
+          const ev = f.ev
+          const at = mStart + Math.round(toNum(f.onset) * WHOLE)
+          if (cutLen !== undefined && at >= mStart + cutLen) continue
+          if (muteLen !== undefined && at >= mStart + muteLen) continue
+          const len = cutLen === undefined ? Math.round(toNum(f.dur) * WHOLE) : Math.min(Math.round(toNum(f.dur) * WHOLE), mStart + cutLen - at)
+          {
+            const dv = dynHere(s, vi, at)
+            if (dv !== undefined) markHairpin(scope, { tick: at, kind: "dyn", value: dv })
+          }
+          sayTempo(ev.tempo, at, false)
+          // Буква акорду (над нотою чи паузою) — для рядка «Акорди»: звучить від цієї миті.
+          if (chordLine && ev.h?.trim()) chordMarks.push({ tick: at, len, text: ev.h, scope, id: eventId(f.path), measure: mi, pass })
+          // Словесні вказівки над нотою (lib/nota/directions.ts). Темп — один на всіх, тож
+          // з першого нотоносця й першого голосу; характер і вилки — свої в кожного нотоносця.
+          const said = "txt" in ev ? directionsOf(ev.txt) : []
+          if ("txt" in ev && ev.txt && /^\s*p\.?\s?m\.?(\s|$|-)/i.test(ev.txt)) palmMute.add(s)
+          for (const d of said) {
+            if (d.kind === "character") character.set(s, d.mode)
+            if (d.kind === "technique") {
+              const st = techState.get(s) ?? techState.set(s, {}).get(s)!
+              if (d.mode === "pizz" || d.mode === "arco") st.pizz = d.mode === "pizz"
+              else st.mute = d.mode === "mute"
+            }
+            if (d.kind === "vibrato") noVib[d.on ? "delete" : "add"](s)
+            if (d.kind === "timbre") setTimbre(s, d.mode, at)
+            if (d.kind === "una-corda") pedals2.push({ tick: at, cc: 67, down: d.down, part: staffOwner(doc, s).part })
+            // Темп — один на всіх: ремарка діє, на якому б нотоносці й у якому голосі вона не стояла. У хоровій
+            // партитурі «rit.» часто надруковано над нижнім станом чи над другим голосом — раніше бралися лише
+            // перший нотоносець і перший голос, і така ремарка не звучала зовсім. Та сама ремарка в ту саму мить
+            // на кількох нотоносцях — один раз.
+            sayWords(d, at)
+          }
+          // «lunga» над ферматою — дуже довга зупинка (як фермата «дуже довга»).
+          if (ev.art?.includes("fermata")) fermataMarks.push({ tick: at, len, factor: FERMATA_FACTOR[said.some((d) => d.kind === "lunga") ? "vlong" : (ev.fermataKind ?? "normal")] })
+          // Цезура: звук обривається, і перед наступною нотою — перерва (як коротка фермата в кінці ноти).
+          if (ev.art?.includes("caesura") && vi === 0 && s === 0) fermatas.push({ tick: at + Math.round(len * 0.7), len: Math.round(len * 0.3) })
+          if ("r" in ev && vi === leadOf[mi].v && s === leadOf[mi].s) rests.push({ tick: at, len })
+          if (ev.ped) pedals.push({ tick: at, kind: ev.ped, part: staffOwner(doc, s).part })
+          if (ev.sost) pedals2.push({ tick: at, cc: 66, down: ev.sost === "d", part: staffOwner(doc, s).part })
+          if (ev.uc) pedals2.push({ tick: at, cc: 67, down: ev.uc === "d", part: staffOwner(doc, s).part })
+          if ("n" in ev && ev.grace) {
+            // Форшлаг грається разом зі своєю нотою (на її долю, коротко) — див. нижче.
+            const list = pendingGrace.get(vkey) ?? []
+            list.push({ n: ev.n, dk: ev.dk, id: eventId(f.path), long: ev.grace === "long", hopo: ev.hopo })
+            pendingGrace.set(vkey, list)
+            continue
+          }
+          // Ноти-підказки й ритмічні риски (голівка «slash») лише малюються — звучать, як пауза.
+          if (!("n" in ev) || ev.cue || (ev.head === "slash" && !staffLines[0]?.kit)) {
+            // Вилка над однією нотою кінчається на паузі за нею: без цього вона тяглася б на всі дальші ноти.
+            if (ev.hp === "!") markHairpin(scope, { tick: at, kind: "end" })
+            tieOpen.set(vkey, new Map())
+            dashOpen.delete(vkey)
+            pendingGrace.delete(vkey)
+            pendingGliss.delete(vkey)
+            pendingHopo.delete(vkey)
+            // Пауза в голосі гітари — тиша: струни попередніх нот глушать тут (не дзвенять далі).
+            if ("r" in ev && !ev.hide) for (const q of lastInVoice.get(vkey) ?? []) q.restAt ??= at
+            lastInVoice.delete(vkey)
+            continue
+          }
+          const note = ev as NoteEvent
+          let velocity = levelAt(s, vi, at)
+          const dynWord = ev.dyn ?? said.find((d): d is Extract<Direction, { kind: "dynamic" }> => d.kind === "dynamic")?.value
+          if (dynWord && DYN_ACCENT[dynWord]) velocity = Math.min(124, velocity + DYN_ACCENT[dynWord])
+          if (note.art?.includes("accent")) velocity = Math.min(124, velocity + 14)
+          if (note.art?.includes("marcato")) velocity = Math.min(126, velocity + 20)
+          if (note.art?.includes("stress")) velocity = Math.min(124, velocity + 8)
+          if (note.art?.includes("unstress")) velocity = Math.max(1, velocity - 8)
+          if (note.art?.includes("spiccato")) velocity = Math.max(1, velocity - 4)
+          if (note.art?.includes("softAccent")) velocity = Math.min(124, velocity + 4)
+          // Прийоми (етап 4): флажолет — тихіше; піцикато Бартока — різко; мідь закрито (+) — приглушено.
+          if (note.art?.includes("harmonic")) velocity = Math.max(1, velocity - 10)
+          if (note.art?.includes("snapPizz")) velocity = Math.min(124, velocity + 12)
+          if (note.art?.includes("stopped")) velocity = Math.max(1, velocity - 8)
+          // Смичок (⊓ — униз від колодки, V — угору від кінчика): нота — новим рухом смичка, униз удар вагоміший,
+          // угору легший (досі лише малювалися). У гітари це напрям удару (бій, guitarTracks) — сила там та сама.
+          const bowVel = note.art?.includes("downBow") ? 5 : note.art?.includes("upBow") ? -3 : 0
+          // Голівка: хрестик — приглушено, ромб (флажолет) і в дужках — тихіше (ударних не стосується).
+          const shaped = staffLines[0]?.kit ? undefined : note.head
+          if (shaped) velocity = Math.max(1, velocity - headSoft(shaped))
+          // Ударні: хрестик і кружечок — це сам ударний, а дужки — «примарна» нота (ghost): ледь чутний удар.
+          if (staffLines[0]?.kit && note.head === "paren") velocity = Math.max(1, velocity - 30)
+          if (opts.humanize !== false) velocity = Math.round(velocity + jitter(at + s * 7 + vi) * 3)
+
+          // Довжина звучання: лига — зв'язно, стакато — коротко, решта — з маленьким повітрям.
+          const depth = slurDepth.get(vkey) ?? 0
+          if (note.sl === "(" || note.sl === ")(") slurDepth.set(vkey, depth + (note.sl === "(" ? 1 : 0))
+          if (note.sl === ")") slurDepth.set(vkey, Math.max(0, depth - 1))
+          const legato = depth > 0 || note.sl === "("
+          // Орган (за правилами інструментів) — легато: органіст з'єднує ноти; повторена нота все одно
+          // відділена (lib/nota/perform.ts, 35 мс).
+          const organLegato = rules && !staffLines[0]?.kit && staffLines.length > 0 && staffLines.every((l) => organInstrument(l.program))
+          let factor = legato || organLegato ? 1 : 0.92
+          if (note.art?.includes("staccato")) factor = 0.5
+          if (note.art?.includes("staccatissimo")) factor = 0.3
+          if (note.art?.includes("spiccato")) factor = 0.45
+          if (note.art?.includes("snapPizz")) factor = Math.min(factor, 0.3)
+          if (note.art?.includes("tenuto")) factor = 1
+          if (note.art?.includes("breath")) factor = Math.min(factor, 0.8)
+          if (note.art?.includes("portato")) factor = Math.min(factor, 0.75)
+          if (note.art?.includes("caesura")) factor = Math.min(factor, 0.7)
+          // Подвійне й потрійне стакато язиком: кожна нота береться язиком окремо (досі лише малювалися).
+          if (note.art?.some((a) => a === "doubleTongue" || a === "tripleTongue")) factor = Math.min(factor, 0.82)
+          if (shaped === "x") factor = Math.min(factor, 0.6)
+          // Характер словом (cantabile, staccato, leggiero…) — для нот без власних знаків.
+          const mood = character.get(s)
+          const marked = note.art?.some((a) => a === "staccato" || a === "staccatissimo" || a === "spiccato" || a === "tenuto") || note.sl
+          if (mood && !marked) {
+            if (mood === "legato") factor = 1
+            else if (mood === "dolce") {
+              // Ніжно: зв'язно й м'якше.
+              factor = 1
+              velocity = Math.max(1, velocity - 4)
+            } else if (mood === "detached") {
+              factor = Math.min(factor, 0.6)
+              velocity = Math.min(124, velocity + 6)
+            } else if (mood === "light") {
+              factor = Math.min(factor, 0.7)
+              velocity = Math.max(1, velocity - 6)
+            } else if (mood === "heavy") {
+              // Pesante: кожна нота вагома й трохи окремо.
+              factor = Math.min(factor, 0.88)
+              velocity = Math.min(124, velocity + 6)
+            } else if (mood === "nonlegato") factor = Math.min(factor, 0.82)
+          }
+          // «ten.» словом — як знак тенуто: нота повністю й трохи вагоміша.
+          if (said.some((d) => d.kind === "tenuto") && !note.art?.some((a) => a === "staccato" || a === "staccatissimo" || a === "spiccato")) {
+            factor = 1
+            velocity = Math.min(124, velocity + 4)
+          }
+          // Тембр смичком: над грифом — тихіше (і темніше — brightness), біля підставки — трохи тихіше.
+          const tone = timbre.get(s)
+          if (tone === "tasto") velocity = Math.max(1, velocity - 6)
+          else if (tone === "pont") velocity = Math.max(1, velocity - 4)
+          const soundLen = Math.max(10, Math.round(len * factor))
+          // Нота без знаків (не стакато, не ліга, не «характер» словом) — тягнеться, як у свого
+          // інструмента (п. 66); з правилами інструментів.
+          const plainNote = rules && factor === 0.92 && (opts.connected ?? CONNECTED_PLAY)
+
+          /** Скільки звучить нота в рядку: за артикуляцією інструмента, якщо в нотах нічого не сказано. */
+          const lengthFor = (line: SoundLine): number => {
+            // l.v. — звук не глушиться до кінця такту.
+            if (note.lv) return Math.max(len, mStart + mLen - at)
+            if (!plainNote || line.kit) return soundLen
+            const kind = articulationOf(line.program)
+            if (kind === "connect") return len
+            // Язик: щілина до 30 мс, на коротких нотах — не більше 10 % (швидкі пасажі не «рвуться»).
+            if (kind === "tongue") return Math.max(10, len - Math.round(Math.min(msTicks(30), len * 0.1)))
+            return soundLen
+          }
+          // Хто співає ноти: у хорі — верхня нота акорду першому голосу, нижні — другому.
+          // Склад куплету, що звучить у цьому проході (для вдиху на розділових знаках і слів у MIDI).
+          const verse = plan.lineFor(note, mi, pass, occ, passes)
+          const sungNow = verse === null ? null : (note.l?.[verse] ?? null)
+          const pitches = note.n.map((t) => parsePitch(t)).filter((p): p is NonNullable<typeof p> => !!p)
+          const targets = assign(pitches.length, vi, voices.length, staffLines)
+          const prevTies = tieOpen.get(vkey) ?? new Map<number, Played[]>()
+          const nextTies = new Map<number, Played[]>()
+          const added: Played[] = []
+          const kit = !!staffLines[0]?.kit
+          /** Мілісекунди → тіки за поточного темпу. */
+          const msTicks = (ms: number) => (ms / 1000) * (qpm / 60) * PPQ
+          // Октавна лінія (8va, 8vb, 15ma): звучить на стільки октав вище записаного.
+          const ottava = (note.ott ?? 0) * 12
+          // Форшлаги: на долю ноти, по 70 мс (не довше чверті ноти кожен); нота — після них. Довгий
+          // (аподжатура, одиночний) — половина основної ноти, у крапкової — дві третини; він трохи
+          // вагоміший, а основна (розв'язання) — м'якша.
+          const graces = pendingGrace.get(vkey) ?? []
+          pendingGrace.delete(vkey)
+          let lead = 0
+          const appoggiatura = graces.length === 1 && graces[0].long
+          if (graces.length && !prevTies.size) {
+            const dotted = (parseDur(note.d)?.dots ?? 0) > 0
+            const g = appoggiatura ? Math.round(len * (dotted ? 2 / 3 : 1 / 2)) : Math.min(msTicks(70), len / (4 * graces.length))
+            graces.forEach((gr, gi) => {
+              const mine = new Map<SoundLine, Played>()
+              gr.n.forEach((t, gk) => {
+                const gp = parsePitch(t)
+                if (!gp) return
+                const gm = kit ? kitKey(drumKey(t, gr.dk?.[gk]), staffLines[0]?.program ?? 0) : midiOf(gp) + ottava
+                for (const line of staffLines.slice(0, Math.max(1, staffLines.length))) {
+                  if (targets.flat().length && !targets.flat().includes(line)) continue
+                  const sounding = line.kit ? gm : Math.max(0, Math.min(127, gm + (line.sounds ?? 0) * 12))
+                  const start = at + Math.round(gi * g)
+                  const gv = appoggiatura ? Math.min(124, velocity + 4) : Math.max(1, velocity - 10)
+                  const q: Played = { line, pitch: sounding, start, end: start + Math.round(g * 1.05), due: start + Math.round(g), velocity: gv, id: gr.id, measure: mi, pass }
+                  if (line.stringChannels) {
+                    const gp = posOf(s, gr.id, gk)
+                    q.string = gp?.string
+                    q.fret = gp?.fret
+                    // Форшлаг — легато лівою рукою з попереднього (hopo): без щипка.
+                    const from = pendingHopo.get(vkey)?.get(line)
+                    if (from && gk === 0) q.hopoFrom = from
+                  }
+                  notes.push(q)
+                  if (gk === 0) mine.set(line, q)
+                }
+              })
+              if (gr.hopo) pendingHopo.set(vkey, mine)
+              else pendingHopo.delete(vkey)
+            })
+            lead = Math.round(graces.length * g)
+            if (appoggiatura) velocity = Math.max(1, velocity - 6)
+          }
+          // Прикраса на одноголосній ноті (трель, мордент, групето) — кілька коротких відрізків.
+          const orn = pitches.length === 1 && !kit ? note.art?.find((a) => ORNAMENT_KINDS.has(a)) : undefined
+          const arpeggioDown = pitches.length > 1 && !!note.art?.includes("arpeggioDown")
+          const arpeggio = pitches.length > 1 && (note.art?.includes("arpeggio") || arpeggioDown || said.some((d) => d.kind === "arpeggio"))
+          // Гітара по струнах: короткий акорд (до восьмої) з хвилястою лінією в бою, чи «rasg.» над ним, — не
+          // перебір, а расгеадо: дріб ударів пальцями (у живому записі «Ночі в Гранаді» — 5–6 ударів через
+          // 25–35 мс, guitarTracks).
+          const rasg =
+            pitches.length >= 4 &&
+            staffLines.some((l) => l.stringChannels) &&
+            ((arpeggio && !arpeggioDown && len <= WHOLE / 8 + 1) || /(^|\s)rasg/i.test(note.txt ?? ""))
+          // Тремоло: нота (акорд) дрібно повторюється — 1 риска восьмими, 2 — шістнадцятими, 3 — тридцять другими.
+          const flutter = !note.trem && !!note.art?.includes("flutter")
+          const tremStep = note.trem ? WHOLE / 2 ** (Math.min(4, Math.max(1, note.trem)) + 2) : flutter ? Math.max(WHOLE / 64, msTicks(45)) : 0
+          // Прийом гри цієї ноти: щипком (словом), тремоло від трьох рисок, коротко (крапка стакато, спікато), із
+          // сурдиною (словом). Має інструмент рядка запис прийому й канал — нота звучить ним (pl.tech).
+          const said2 = techState.get(s)
+          const wanted: Technique | undefined = said2?.pizz
+            ? "pizz"
+            : (note.trem ?? 0) >= 3
+              ? "trem"
+              : note.art?.some((a) => a === "staccato" || a === "staccatissimo" || a === "spiccato")
+                ? "short"
+                : said2?.mute
+                  ? "mute"
+                  : undefined
+          const techFor = (line: SoundLine): Technique | undefined =>
+            useTech && wanted && !line.kit && line.techChannels?.[wanted] !== undefined && techniqueProgram(line.program, wanted) !== undefined ? wanted : undefined
+          pitches.forEach((p, k) => {
+            // Ударні: тремоло від трьох рисок — дріб; у наборі із записаним дробом (оркестрові) звучить ним — одна
+            // нота на всю тривалість замість частих повторів удару (lib/nota/drums.ts ROLL_KEYS).
+            const kitProgram = staffLines[0]?.program ?? 0
+            const struck = kit ? drumKey(note.n[k], note.dk?.[k]) : 0
+            const roll = kit && useTech && (note.trem ?? 0) >= 3 ? rollKey(struck, kitProgram) : undefined
+            const midi = kit ? kitKey(roll ?? struck, kitProgram) : midiOf(p) + ottava
+            const receivers = targets[k] ?? staffLines.slice(0, 1)
+            // Голівка окремої ноти акорду (heads — з Guitar Pro: «примарна» чи мертва лише одна струна) — і сила своя.
+            const ownHead = staffLines[0]?.kit ? undefined : (note.heads?.[k] ?? note.head)
+            const noteVel = ownHead === shaped ? velocity : Math.max(1, velocity + headSoft(shaped) - headSoft(ownHead))
+            // Ліга «лише для частини куплетів»: у куплеті, де на залігованій ноті стоїть свій склад, ноту беруть
+            // заново (у друці — пунктирна ліга або склад під другою нотою лише в деяких рядках). Раніше ліга діяла
+            // в усіх куплетах, і склад припадав на ноту, що не звучить окремо.
+            // Голос без слів: ноту, що прийшла лігою, бере заново разом із голосом тексту (той бере заново СВОЮ
+            // заліговану) — а пунктирну лігу рве й там, де голос тексту в цю мить просто починає склад.
+            const textFrom = textStaff.get(s) ?? -1
+            const again = wordless.has(vkey) && (brokeAt.get(textFrom)?.has(at) || (dashOpen.get(vkey)?.has(midi) && sylAt.get(textFrom)?.has(at)))
+            const tied = sung(sungNow) || again ? undefined : prevTies.get(midi)
+            if (tied) {
+              // продовження ліги — лише подовжуємо вже звучну ноту
+              for (const pl of tied) {
+                pl.end = at + lengthFor(pl.line)
+                pl.due = at + len
+              }
+              if (p.tie) nextTies.set(midi, tied)
+              return
+            }
+            // Прикраса, арпеджіо, тремоло: кілька відрізків замість однієї ноти (lib/nota/types.ts).
+            // Арпеджіо: знизу вгору, «згори вниз» — від верхнього звуку.
+            const order = arpeggioDown ? pitches.length - 1 - k : k
+            const start0 = at + lead + (arpeggio && !rasg ? Math.round(Math.min(msTicks(40) * order, len / 2)) : 0)
+            const body = Math.max(1, (p.tie ? len : soundLen) - lead - (start0 - at - lead))
+            const pieces: { offset: number; length: number; key: number; soft: number }[] = []
+            const segs = orn && !p.tie ? ornament(orn, p, mc.key, body, msTicks, note.trillAlter) : null
+            if (segs) for (const sg of segs) pieces.push({ offset: sg.offset, length: sg.length, key: midiOf(sg.pitch) + ottava, soft: sg.offset ? 6 : 0 })
+            else if (tremStep && len - lead >= 2 * tremStep && !p.tie && roll === undefined) {
+              // Тремоло заповнює всю тривалість ноти (без «повітря» звичайної ноти).
+              for (let o = 0; o + tremStep / 2 <= len - lead; o += tremStep) pieces.push({ offset: Math.round(o), length: Math.round(tremStep * 0.85), key: midi, soft: 0 })
+            }
+            // Відрізки — від тремоло (не прикраси): інструмент із записаним тремоло грає одну тягнуту ноту ним.
+            const tremPieces = !segs && pieces.length > 0
+            const played: Played[] = receivers.map((line) => {
+              // Партія може звучати нижче, ніж записана (контрабас, туба, бас-гітара).
+              const shift = line.kit ? 0 : (line.sounds ?? 0) * 12
+              const sounding = line.kit ? midi : Math.max(0, Math.min(127, midi + shift))
+              const tech = techFor(line)
+              if (pieces.length && !(tremPieces && tech === "trem")) {
+                // Перший відрізок — «нота» (для ліг, слів, вилок); решта — лише звук.
+                const list = pieces.map((pc) => {
+                  const q: Played = { line, pitch: Math.max(0, Math.min(127, pc.key + shift)), start: start0 + pc.offset, end: start0 + pc.offset + pc.length, due: start0 + pc.offset + pc.length, velocity: Math.max(1, noteVel - pc.soft), id: eventId(f.path), measure: mi, pass }
+                  notes.push(q)
+                  added.push(q)
+                  return q
+                })
+                list[list.length - 1].due = at + len
+                return list[0]
+              }
+              // Записане тремоло тягнеться всю ноту (без «повітря» звичайної ноти), як і повтори, що воно замінює.
+              const own = p.tie ? body : Math.max(1, (tech === "trem" || roll !== undefined ? len : lengthFor(line)) - lead - (start0 - at - lead))
+              const pl: Played = { line, pitch: sounding, start: start0, end: start0 + own, due: at + len, velocity: noteVel, id: eventId(f.path), measure: mi, pass }
+              if (tech) pl.tech = tech
+              if (legato || ((mood === "legato" || mood === "dolce") && !marked)) pl.legato = true
+              if (noVib.has(s)) pl.novib = true
+              if (legato) pl.slur = note.sl === "(" || note.sl === ")(" ? "start" : "in"
+              else if (!tech && plainNote && !line.kit && articulationOf(line.program) === "connect") pl.connect = true
+              if (note.art?.includes("softAccent")) pl.soft = true
+              if (bowVel && !line.stringChannels && !line.kit) {
+                pl.velocity = Math.max(1, Math.min(124, pl.velocity + bowVel))
+                pl.bow = true
+              }
+              if (note.art?.some((a) => a === "caesura" || a === "breath")) pl.stop = true
+              if (line.stringChannels) {
+                // Струна — та сама, що в табулатурі (lib/nota/guitar.ts: задана в нотах чи вибрана).
+                const pos = posOf(s, eventId(f.path), k)
+                pl.string = pos?.string
+                pl.fret = pos?.fret
+                // Сітка бою (strumGrid): удар на ній — униз, між ними — угору (бій, расгеадо).
+                pl.onGrid = Math.abs(toNum(f.onset) / strumGrid - Math.round(toNum(f.onset) / strumGrid)) < 1e-6
+                if (note.art?.some((a) => a === "staccato" || a === "staccatissimo" || a === "spiccato")) pl.damped = true
+                if (rasg) pl.rasg = true
+                if (rasgStaves.has(s) && pitches.length >= 4 && len <= WHOLE / 8 + 1) pl.rasgCtx = true
+                if (note.art?.includes("upBow")) pl.strum = "up"
+                else if (note.art?.includes("downBow")) pl.strum = "down"
+                if (note.art?.includes("palmMute") || palmMute.has(s)) pl.muted = true
+                // «Мертва» нота (хрестик у табулатурі): струна притиснута без ладу — глухий короткий удар без
+                // тривалого тону. Звучить пресетом приглушення, 70 мс (досі — звичайною нотою, лише тихіше).
+                if (ownHead === "x") pl.muted = pl.dead = true
+                if (note.art?.includes("harmonic") || ownHead === "diamond") pl.harm = true
+                const from = pendingHopo.get(vkey)?.get(line)
+                if (from && k === 0) pl.hopoFrom = from
+              }
+              if (note.bend && !line.kit) pl.gbend = { amount: note.bend, rel: note.bendRel, pre: note.bendPre }
+              if (note.art?.includes("vibrato") && !line.kit) pl.vib = true
+              const jazz = note.art?.find((a) => a === "scoop" || a === "plop" || a === "doit" || a === "falloff")
+              if (jazz && !line.kit) pl.bend = jazz as Played["bend"]
+              if (k === 0 && sungNow && sungNow !== "_") {
+                pl.syl = sungNow
+                // Слова свого куплету: у другому проході — другий рядок (приспів — той самий).
+                if (opts.lyrics) pl.lyric = sungNow
+              }
+              notes.push(pl)
+              added.push(pl)
+              return pl
+            })
+            if (p.tie) nextTies.set(midi, played)
+          })
+          tieOpen.set(vkey, nextTies)
+          if (note.tieDash && nextTies.size) dashOpen.set(vkey, new Set(nextTies.keys()))
+          else dashOpen.delete(vkey)
+          if (added.some((q) => q.line.stringChannels)) lastInVoice.set(vkey, added.filter((q) => q.line.stringChannels))
+
+          // Глісандо з попередньої ноти голосу до цієї: у другій половині попередньої — пробіжка
+          // проміжними звуками (клавішні й арфа — по білих клавішах, решта — хроматично).
+          const gl = pendingGliss.get(vkey)
+          pendingGliss.delete(vkey)
+          const target = pitches[0] ? midiOf(pitches[0]) + ottava : null
+          if (gl && target !== null && gl.played.length && Math.abs(target - gl.from) > 1) {
+            // Гітара по струнах: слайд — та сама струна їде до цієї ноти вигином висоти (guitarTracks).
+            for (const q of gl.played) {
+              if (!q.line.stringChannels) continue
+              const to = added.find((a) => a.line === q.line)
+              if (to) to.slideFrom = q
+            }
+          }
+          if (gl && target !== null && gl.played.length && Math.abs(target - gl.from) > 1 && !gl.played[0].line.stringChannels) {
+            const line = gl.played[0].line
+            const keys = line.program <= 8 || line.program === 46
+            const dir = target > gl.from ? 1 : -1
+            const run: number[] = []
+            for (let m = gl.from + dir; dir > 0 ? m < target : m > target; m += dir) if (!keys || [0, 2, 4, 5, 7, 9, 11].includes(((m % 12) + 12) % 12)) run.push(m)
+            const from = gl.played[0]
+            const span = Math.max(1, at - Math.round((from.start + at) / 2))
+            const startRun = at - span
+            for (const q of gl.played) q.end = Math.min(q.end, startRun + 1)
+            run.forEach((m, i) => {
+              for (const q of gl.played) {
+                const shift = q.line.kit ? 0 : (q.line.sounds ?? 0) * 12
+                const st = startRun + Math.round((i * span) / run.length)
+                notes.push({ ...q, pitch: Math.max(0, Math.min(127, m + shift)), start: st, end: st + Math.max(1, Math.round(span / run.length)), due: st + Math.round(span / run.length), velocity: Math.max(1, q.velocity - 8), syl: undefined, lyric: undefined })
+              }
+            })
+          }
+          // Легато лівою рукою до наступної ноти голосу (hopo): хто й чим закінчив цю ноту.
+          if (note.hopo && added.length) {
+            const last = new Map<SoundLine, Played>()
+            for (const q of added) {
+              const cur = last.get(q.line)
+              if (!cur || q.start >= cur.start) last.set(q.line, q)
+            }
+            pendingHopo.set(vkey, last)
+          } else if (!prevTies.size || added.length) pendingHopo.delete(vkey)
+          if ((note.gl || said.some((d) => d.kind === "gliss")) && pitches[0] && added.length) {
+            // Звідки ковзати: останній відрізок цієї ноти в кожного, хто її грає.
+            const last = new Map<SoundLine, Played>()
+            for (const q of added) {
+              const cur = last.get(q.line)
+              if (!cur || q.start >= cur.start) last.set(q.line, q)
+            }
+            pendingGliss.set(vkey, { from: midiOf(pitches[0]) + ottava, played: [...last.values()], at })
+          }
+
+          // Вилки: позначки й ноти нотоносця — на потім (applyHairpins).
+          // "<!" і ">!" — вилка над однією цією подією: початок і кінець разом.
+          const hpForm = note.hp === "<" || note.hp === "<!" ? "<" : note.hp === ">" || note.hp === ">!" ? ">" : null
+          if (hpForm) markHairpin(scope, { tick: at, kind: "start", form: hpForm, from: velocity, single: note.hp === "<!" || note.hp === ">!" })
+          else {
+            const word = said.find((d) => d.kind === "hairpin")
+            if (word && word.kind === "hairpin") markHairpin(scope, { tick: at, kind: "word", form: word.form, from: velocity })
+          }
+          if (note.hp === "!") markHairpin(scope, { tick: at, kind: "end" })
+          const heard = hairpinNotes.get(scope)
+          if (heard) heard.push(...added)
+          else hairpinNotes.set(scope, [...added])
+        }
+      })
+    })
+    // Далі, у наступні такти, йде остання динаміка такту: одна — усій партії; різні в одну мить — кожному нотоносцю
+    // (і голосу) своя.
+    for (const [scope, marks] of dynOf) {
+      const group = marks.filter((m) => m.at === marks[marks.length - 1].at)
+      for (const s of stavesOf(scope)) {
+        for (const key of [...voiceLevel.keys()]) if (key.startsWith(`${s}:`)) voiceLevel.delete(key)
+        const own = group.filter((m) => m.s === s)
+        level.set(s, (own[0] ?? group[0]).value)
+        if (own.some((m) => m.value !== own[0].value)) for (const m of own) voiceLevel.set(`${s}:${m.vi}`, m.value)
+      }
+    }
+    measureTicks.push({ index: mi, start: mStart, end: mStart + mLen, pass })
+    tick = mStart + mLen
+  }
+  // Буквені акорди — гітарою за долями (їхня гучність іде за динамікою й вилками свого нотоносця окремо від мелодії).
+  if (chordLine && chordMarks.length && opts.chords !== false)
+    notes.push(...chordAccompaniment({ marks: chordMarks, stops: chordStops, bars: measureTicks, ctx, doc, line: chordLine, end: tick, hairpins: hairpinMarks, tempos, humanize: opts.humanize !== false }))
+  // Вилки без кінця — до кінця п'єси.
+  for (const [s, marks] of hairpinMarks) applyHairpins(marks, hairpinNotes.get(s) ?? [])
+
+  // rit. / accel. словами: поступово до частки темпу — до наступної вказівки темпу (a tempo…)
+  // чи до кінця куплету; після — знову записаний темп.
+  if (ramps.length) {
+    const passEnd = new Map<number, number>()
+    for (const m of measureTicks) passEnd.set(m.pass, Math.max(passEnd.get(m.pass) ?? 0, m.end))
+    tempos.sort((a, b) => a.tick - b.tick)
+    const base = [...tempos]
+    for (const r of ramps) {
+      const end = Math.min(passEnd.get(r.pass) ?? tick, ...tempoMarks.filter((t) => t > r.from))
+      if (end - r.from < PPQ / 2) continue
+      const step = Math.max(1, Math.round(PPQ / 4))
+      for (let t = r.from; t < end; t += step) tempos.push({ tick: t, qpm: tempoAt(base, t) * (1 + (r.to - 1) * ((t - r.from) / (end - r.from))) })
+      if (!tempoMarks.includes(end)) tempos.push({ tick: end, qpm: tempoAt(base, end) })
+    }
+  }
+
+  // Фермата — одна на всіх, над яким би нотоносцем і голосом вона не стояла: у партитурі її часто надруковано
+  // лише там, де в цю мить є нота (перший нотоносець мовчить чи тягне довшу ноту) — раніше така не звучала.
+  // Фермати, що накладаються в часі (та сама на кількох нотоносцях; довга нота й кінець фрази над нею), — одна
+  // зупинка, і стоять на ній там, де фермати збігаються: довга нота з ферматою в одному голосі й фермата на
+  // останній чверті в іншому — це зупинка на останній чверті, а не сповільнення всього такту (раніше бралось
+  // об'єднання, і рухомий голос розтягувався від початку довгої ноти).
+  fermataMarks.sort((a, b) => a.tick - b.tick || b.len - a.len)
+  const held: typeof fermataMarks = []
+  for (const f of fermataMarks) {
+    const last = held[held.length - 1]
+    if (last && f.tick < last.tick + last.len) {
+      const end = Math.min(last.tick + last.len, f.tick + f.len)
+      last.tick = Math.max(last.tick, f.tick)
+      last.len = end - last.tick
+    } else held.push({ ...f })
+  }
+  fermatas.push(...held)
+  fermatas.sort((a, b) => a.tick - b.tick)
+
+  // Фермати: темп сповільнюється на час ферматної ноти (усі голоси разом).
+  for (const f of fermatas) {
+    const before = tempoAt(tempos, f.tick)
+    tempos.push({ tick: f.tick, qpm: before / (f.factor ?? 1.8) })
+    tempos.push({ tick: f.tick + f.len, qpm: before })
+  }
+  tempos.sort((a, b) => a.tick - b.tick)
+
+  const totalTicks = tick
+  // «Виконавець» (lib/nota/perform.ts): фраза дихає, вдих на розділових знаках, легато й
+  // повторені ноти, наприкінці сповільнення. Лише для гри й файлів «як музиканти»
+  // (humanize); перевірки й проба інструмента — рівно по сітці.
+  if ((opts.perform ?? opts.humanize !== false) && notes.length) {
+    const passTicks: { start: number; end: number }[] = []
+    for (const m of measureTicks) {
+      const last = passTicks[m.pass]
+      if (last) last.end = Math.max(last.end, m.end)
+      else passTicks[m.pass] = { start: m.start, end: m.end }
+    }
+    const beatTicks = ctx[0] ? Math.round(toNum(beatValue(ctx[0].time)) * WHOLE) : PPQ
+    const performed = perform({
+      notes,
+      tempos,
+      ppq: PPQ,
+      beat: beatTicks,
+      passes: passTicks.filter(Boolean),
+      fermatas,
+      rests,
+      total: totalTicks,
+      rubato: !opts.metronome && !countInTicks,
+      legatoLine: opts.legatoLine ?? CONNECTED_PLAY,
+      legatoOverlapMs: opts.legatoOverlapMs,
+    })
+    tempos.length = 0
+    tempos.push(...performed)
+  }
+  const toSec = secondsFor(tempos)
+
+  // Педаль фортепіано сама (п. 60), коли в нотах її не позначено, — лише ввімкнена вручну (кнопка «Педаль», власник
+  // 25.11). Одна на всі фортепіанні партії: у піаніста педаль одна, а розпізнавання часто ділить обидві руки на дві партії.
+  const autoPedals = new Map<number, { tick: number; kind: "d" | "u" }[]>()
+  if (rules && (opts.pedal ?? opts.autoPedal ?? false) && notes.length) {
+    const beatTicks = ctx[0] ? Math.round(toNum(beatValue(ctx[0].time)) * WHOLE) : PPQ
+    const marked = new Set(pedals.map((p) => p.part))
+    const parts = new Set(lines.filter((l) => !l.kit && pedalInstrument(l.program) && !marked.has(l.part)).map((l) => l.part))
+    const own = notes.filter((n) => parts.has(n.line.part) && !n.line.kit && pedalInstrument(n.line.program))
+    // Поки фортепіано мовчить у паузі, акорд під педаллю звучить, доки інша партія не заграє інший звук.
+    const mine = new Set(own)
+    const others = notes.filter((n) => !n.line.kit && !mine.has(n))
+    const events = parts.size ? autoPedal(own, tempos, PPQ, beatTicks, { others, bars: measureTicks, rests: opts.pedalRests }) : []
+    if (events.length) for (const part of parts) autoPedals.set(part, events)
+  }
+
+  // ── Файл ──
+  const conductor: MidiEv[] = []
+  let ord = 0
+  const title = doc.meta.title
+  conductor.push({ tick: 0, order: ord++, bytes: meta(0x03, textBytes(title)) })
+  for (const t of dedupeTempos(tempos)) {
+    const us = Math.round(60_000_000 / Math.max(10, t.qpm))
+    conductor.push({ tick: t.tick, order: ord++, bytes: meta(0x51, [(us >> 16) & 0xff, (us >> 8) & 0xff, us & 0xff]) })
+  }
+  let lastTime = ""
+  let lastKey: number | null = null
+  const firstTick = new Map<number, number>()
+  for (const mt of measureTicks) if (!firstTick.has(mt.index)) firstTick.set(mt.index, mt.start)
+  for (const mt of measureTicks) {
+    const c = ctx[mt.index]
+    if (c.timeText !== lastTime) {
+      const den = Math.round(Math.log2(c.time.unit))
+      conductor.push({ tick: mt.start, order: ord++, bytes: meta(0x58, [c.time.beats, den, 24, 8]) })
+      lastTime = c.timeText
+    }
+    if (c.key !== lastKey) {
+      conductor.push({ tick: mt.start, order: ord++, bytes: meta(0x59, [c.key & 0xff, c.mode === "minor" ? 1 : 0]) })
+      lastKey = c.key
+    }
+  }
+
+  const tracks: number[][] = [trackChunk(conductor)]
+  // Панорама: хор трохи розведений у просторі, як стоять співаки.
+  const PAN: Record<string, number> = { S: 50, A: 76, T: 56, B: 72, S1: 44, S2: 54, A1: 72, A2: 82, T1: 52, T2: 60, B1: 68, B2: 78 }
+  // Легато-двійники (п. 66): ноти всередині зв'язних фраз — на канал двійника (soundLines).
+  const useTwins = opts.legatoTwins ?? CONNECTED_PLAY
+  // Є канали прийомів — є порти MIDI. Синтезатор (SpessaSynth) нумерує порти за порядком появи в доріжках: перший
+  // названий порт дістає канали 0–15, наступний — 16–31; доріжки без порту беруть найменший названий. Тож основні
+  // доріжки рядків самі називають порт 0 — інакше єдиний названий порт 1 став би «першим», і прийоми лягли б на
+  // ті самі канали, що й партії.
+  const ported = useTech && lines.some((l) => l.techChannels || (l.mutedChannel ?? 0) > 15)
+  // Випередження (lib/nota/onset-lead.ts): нота записаного інструмента береться раніше на стільки, скільки її запис
+  // розгортається до половини гучності, — тоді вона звучить у долю разом із роялем і сусідніми нотами своєї партії.
+  // Не більше MAX_LEAD_MS: довший розгін — уже характер звуку (струнні «повільні»), а не запізнення.
+  const useLead = (opts.onsetLead ?? true) && opts.humanize !== false
+  const MAX_LEAD_MS = 120
+  /** Ноти каналу: натискання — з випередженням; попередня нота тієї самої клавіші відпускається до нового натискання. */
+  const pushNotes = (out: MidiEv[], list: Played[], c: number, preset: number) => {
+    const last = new Map<number, { on: number; off: MidiEv }>()
+    for (const pl of [...list].sort((a, b) => a.start - b.start)) {
+      const v = Math.max(1, Math.min(127, Math.round(pl.velocity)))
+      const ms = useLead && preset >= 0 ? Math.min(MAX_LEAD_MS, onsetLeadMs(preset, pl.pitch, v)) : 0
+      const on = ms ? Math.max(0, pl.start - Math.round((ms / 1000) * (tempoAt(tempos, pl.start) / 60) * PPQ)) : pl.start
+      const prev = last.get(pl.pitch)
+      // (унісон двох голосів рядка — ті самі клавіша й мить — лишається як був)
+      if (prev && prev.on < on && prev.off.tick >= on) prev.off.tick = Math.max(prev.on + 1, on - 1)
+      out.push({ tick: on, order: 10, bytes: [0x90 | c, pl.pitch & 0x7f, v] })
+      const off: MidiEv = { tick: Math.max(on + 1, pl.end), order: 5, bytes: [0x80 | c, pl.pitch & 0x7f, 0] }
+      out.push(off)
+      last.set(pl.pitch, { on, off })
+    }
+  }
+  for (const line of lines) {
+    const own = notes.filter((n) => n.line === line)
+    // Гучність і місце в стерео партії з нот (NotaPart.volume / pan; Guitar Pro зводить доріжки сам): гучність
+    // каналу CC 7 — 100 × √(частка амплітуди) (крива гучності GM: амплітуда ~ квадрат значення), не вище 127.
+    const part = doc.parts[line.part]
+    const lineVolume = (base: number) => Math.max(1, Math.min(127, Math.round(base * Math.sqrt(Math.max(0, part?.volume ?? 1)))))
+    const linePan = part?.pan !== undefined ? Math.max(0, Math.min(127, Math.round(64 + part.pan * 63))) : (PAN[line.role] ?? 64)
+    // Гітара по струнах (п. 70): кожна струна — свій канал, легато й слайд — вигином висоти.
+    const gcfg = line.stringChannels ? GUITAR_STRINGS[line.program] : undefined
+    if (gcfg) {
+      tracks.push(...guitarTracks(line, own, gcfg, linePan, (tick, ms) => Math.round((ms / 1000) * (tempoAt(tempos, tick) / 60) * PPQ), ported, lineVolume(100)))
+      continue
+    }
+    // Тембр смичком словом (sul tasto — темніший звук): яскравість каналів рядка (CC 74) з миті вказівки.
+    const bright = brightness.filter((b) => b.staff === line.staff)
+    // Нота вступає, поки ще звучить сусідня іншої висоти, — всередині зв'язної фрази: її грає двійник.
+    // Ноти з прийомом гри — на каналах прийомів (своя доріжка з портом); двійник і основний канал — решта.
+    const byTech = new Map<Technique, Played[]>()
+    for (const pl of own) if (pl.tech) (byTech.get(pl.tech) ?? byTech.set(pl.tech, []).get(pl.tech)!).push(pl)
+    const plain = byTech.size ? own.filter((pl) => !pl.tech) : own
+    const twinProgram = useTwins && !line.kit ? LEGATO_TWIN[line.program] : undefined
+    const glide = new Set<Played>()
+    if (twinProgram !== undefined) {
+      const sorted = [...plain].sort((a, b) => a.start - b.start)
+      let active: Played[] = []
+      for (const n of sorted) {
+        active = active.filter((p) => p.end >= n.start - 2)
+        if (active.some((p) => p.start < n.start && p.pitch !== n.pitch)) glide.add(n)
+        active.push(n)
+      }
+    }
+    // Записане вібрато (AUTO_TECHNIQUES): витримана нота без позначеного прийому — пресетом із живим вібрато музиканта,
+    // а всередині зв'язної фрази — його двійником без атаки (якщо такий записано; інакше нота лишається двійникові).
+    const vibMin = useTech && (opts.vibrato ?? true) && opts.humanize !== false && !line.kit && line.techChannels?.vib !== undefined && techniqueProgram(line.program, "vib") !== undefined ? RECORDED_VIBRATO_MIN[line.program] : undefined
+    if (vibMin !== undefined) {
+      const smooth = line.techChannels?.vibleg !== undefined && techniqueProgram(line.program, "vibleg") !== undefined
+      for (const pl of plain) {
+        if (pl.novib || toSec(pl.end) - toSec(pl.start) < vibMin) continue
+        const inPhrase = glide.has(pl)
+        if (inPhrase && !smooth) continue
+        if (inPhrase) glide.delete(pl)
+        pl.tech = inPhrase ? "vibleg" : "vib"
+        ;(byTech.get(pl.tech) ?? byTech.set(pl.tech, []).get(pl.tech)!).push(pl)
+      }
+    }
+    // Ноти основного каналу й двійника — без тих, що пішли на канали прийомів.
+    const sung = vibMin !== undefined ? plain.filter((pl) => !pl.tech) : plain
+    const twinCh = glide.size ? (line.twinChannel ?? -1) : -1
+    let twinTrack: number[] | null = null
+    if (twinCh >= 0 && twinProgram !== undefined) {
+      const tev: MidiEv[] = []
+      if (ported) tev.push({ tick: 0, order: -1, bytes: meta(0x21, [0]) })
+      tev.push({ tick: 0, order: 0, bytes: meta(0x03, textBytes(`${line.label} (легато)`)) })
+      tev.push({ tick: 0, order: 1, bytes: [0xb0 | twinCh, 0, bankOfProgram(twinProgram)] })
+      tev.push({ tick: 0, order: 1, bytes: [0xc0 | twinCh, baseProgram(twinProgram) & 0x7f] })
+      tev.push({ tick: 0, order: 2, bytes: [0xb0 | twinCh, 7, lineVolume(100)] })
+      tev.push({ tick: 0, order: 3, bytes: [0xb0 | twinCh, 10, linePan] })
+      tev.push({ tick: 0, order: 4, bytes: [0xb0 | twinCh, 91, 48] })
+      for (const b of bright) tev.push({ tick: b.tick, order: 6, bytes: [0xb0 | twinCh, 74, b.value] })
+      if (opts.humanize !== false && breathes(line.program)) tev.push(...swells(own, twinCh, opts.legatoLine ?? CONNECTED_PLAY))
+      // Колесо модуляції — лише нотам, що лишились без записаного вібрато (де запис є, витримані ноти вже на його каналах).
+      if ((opts.vibrato ?? true) && opts.humanize !== false) tev.push(...vibratos(vibMin !== undefined ? sung : own, twinCh, line.program, tempos, toSec))
+      tev.push(...bends([...glide], twinCh, tempos))
+      pushNotes(tev, [...glide], twinCh, twinProgram)
+      twinTrack = trackChunk(tev)
+    }
+    const evs: MidiEv[] = []
+    const ch = line.channel
+    if (ported) evs.push({ tick: 0, order: -1, bytes: meta(0x21, [0]) })
+    evs.push({ tick: 0, order: 0, bytes: meta(0x03, textBytes(line.label)) })
+    // Банк (CC 0), потім програма: попередні звуки (1000 + програма) — банк 1 (п. 62).
+    if (!line.kit) evs.push({ tick: 0, order: 1, bytes: [0xb0 | ch, 0, bankOfProgram(line.program)] })
+    evs.push({ tick: 0, order: 1, bytes: [0xc0 | ch, (line.kit ? line.program : baseProgram(line.program)) & 0x7f] })
+    const ensemble = lines.filter((l) => !l.chords && !l.kit).length > 1
+    evs.push({ tick: 0, order: 2, bytes: [0xb0 | ch, 7, lineVolume(line.chords ? (ensemble ? CHORD_VOLUME_ENSEMBLE : CHORD_VOLUME) : 100)] })
+    evs.push({ tick: 0, order: 3, bytes: [0xb0 | ch, 10, linePan] })
+    evs.push({ tick: 0, order: 4, bytes: [0xb0 | ch, 91, 48] }) // реверберація — простір зали
+    for (const b of bright) evs.push({ tick: b.tick, order: 6, bytes: [0xb0 | ch, 74, b.value] })
+    if (opts.humanize !== false && breathes(line.program)) evs.push(...swells(own, ch, opts.legatoLine ?? CONNECTED_PLAY))
+    if ((opts.vibrato ?? true) && opts.humanize !== false) evs.push(...vibratos(vibMin !== undefined ? sung : own, ch, line.program, tempos, toSec))
+    evs.push(...bends(twinCh >= 0 ? sung.filter((pl) => !glide.has(pl)) : sung, ch, tempos))
+    // Педаль фортепіано (CC 64) — для всієї партії, де вона позначена; «перебрати» — відпустити й
+    // одразу (за 30 мс) натиснути знову.
+    if (!line.kit && pedalInstrument(line.program)) {
+      for (const pd of autoPedals.get(line.part) ?? []) evs.push({ tick: pd.tick, order: pd.kind === "d" ? 7 : 4, bytes: [0xb0 | ch, 64, pd.kind === "d" ? 127 : 0] })
+    }
+    if (!line.kit) {
+      for (const pd of pedals2) if (pd.part === line.part) evs.push({ tick: pd.tick, order: pd.down ? 7 : 4, bytes: [0xb0 | ch, pd.cc, pd.down ? 127 : 0] })
+      for (const pd of pedals) {
+        if (pd.part !== line.part) continue
+        if (pd.kind === "d") evs.push({ tick: pd.tick, order: 7, bytes: [0xb0 | ch, 64, 127] })
+        else if (pd.kind === "u") evs.push({ tick: pd.tick, order: 4, bytes: [0xb0 | ch, 64, 0] })
+        else {
+          evs.push({ tick: pd.tick, order: 4, bytes: [0xb0 | ch, 64, 0] })
+          evs.push({ tick: pd.tick + Math.round(PPQ / 16), order: 7, bytes: [0xb0 | ch, 64, 127] })
+        }
+      }
+    }
+    for (const pl of own) if (pl.lyric) evs.push({ tick: pl.start, order: 5, bytes: meta(0x05, textBytes(pl.lyric.replace(/[-_\u2010]$/, ""))) })
+    // Нота двійника — на його каналі (слова лишаються тут: на основній доріжці рядка); нота з прийомом — на своєму.
+    pushNotes(evs, own.filter((pl) => !(twinCh >= 0 && glide.has(pl)) && !pl.tech), ch, line.kit ? -1 : line.program)
+    tracks.push(trackChunk(evs))
+    if (twinTrack) tracks.push(twinTrack)
+    for (const [tech, list] of byTech) {
+      const full = line.techChannels?.[tech]
+      const program = techniqueProgram(line.program, tech)
+      if (full === undefined || program === undefined) continue
+      // Канал прийому — на порту full / 16 (мета-подія 0x21 на початку доріжки), у байтах подій — full % 16.
+      const c = full & 15
+      const tev: MidiEv[] = []
+      tev.push({ tick: 0, order: -1, bytes: meta(0x21, [full >> 4]) })
+      tev.push({ tick: 0, order: 0, bytes: meta(0x03, textBytes(`${line.label} (${TECHNIQUE_LABEL[tech]})`)) })
+      tev.push({ tick: 0, order: 1, bytes: [0xb0 | c, 0, bankOfProgram(program)] })
+      tev.push({ tick: 0, order: 1, bytes: [0xc0 | c, baseProgram(program) & 0x7f] })
+      tev.push({ tick: 0, order: 2, bytes: [0xb0 | c, 7, lineVolume(techniqueVolume(line.program, tech))] })
+      tev.push({ tick: 0, order: 3, bytes: [0xb0 | c, 10, linePan] })
+      tev.push({ tick: 0, order: 4, bytes: [0xb0 | c, 91, 48] })
+      for (const b of bright) tev.push({ tick: b.tick, order: 6, bytes: [0xb0 | c, 74, b.value] })
+      // Дихання фрази — тягнутим прийомам (тремоло, сурдина); короткі й щипок звучать, як записані.
+      if (opts.humanize !== false && breathes(line.program) && (tech === "trem" || tech === "mute")) tev.push(...swells(list, c, opts.legatoLine ?? CONNECTED_PLAY))
+      // Записане вібрато — частина тієї самої фрази: дуга гучності всього рядка, щоб витримана нота не випадала з неї.
+      if (opts.humanize !== false && breathes(line.program) && (tech === "vib" || tech === "vibleg")) tev.push(...swells(own, c, opts.legatoLine ?? CONNECTED_PLAY))
+      pushNotes(tev, list, c, program)
+      tracks.push(trackChunk(tev))
+    }
+  }
+  if (opts.metronome || countInTicks) {
+    const evs: MidiEv[] = []
+    const clickTicks = (from: number, c: MeasureContext, len: number, countOnly: boolean) => {
+      const beat = Math.round(toNum(beatValue(c.time)) * WHOLE)
+      for (let t = 0, k = 0; t < len; t += beat, k++) {
+        const note = k === 0 ? 76 : 77
+        evs.push({ tick: from + t, order: 10, bytes: [0x99, note, k === 0 ? 110 : 84] })
+        evs.push({ tick: from + t + 60, order: 5, bytes: [0x89, note, 0] })
+      }
+      void countOnly
+    }
+    if (countInTicks && ctx[0]) clickTicks(0, ctx[0], countInTicks, true)
+    if (opts.metronome) for (const mt of measureTicks) clickTicks(mt.start, ctx[mt.index], mt.end - mt.start, false)
+    tracks.push(trackChunk(evs))
+  }
+
+  const header = [0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 1, 0, tracks.length, (PPQ >> 8) & 0xff, PPQ & 0xff]
+  const bytes = new Uint8Array([...header, ...tracks.flat()])
+
+  // ── Часова шкала для підсвічування (ноти) і клавіатури (клавіші кожної партії) ──
+  const lineIndex = new Map(lines.map((l, i) => [l, i]))
+  const timelineEvents: TimelineEvent[] = []
+  const seen = new Map<string, TimelineEvent>()
+  for (const pl of notes) {
+    const li = lineIndex.get(pl.line) ?? 0
+    const key = `${pl.id}@${pl.start}@${li}`
+    const had = seen.get(key)
+    if (had) {
+      if (!had.keys.includes(pl.pitch)) had.keys.push(pl.pitch)
+      had.end = Math.max(had.end, toSec(Math.max(pl.end, pl.start + 1)))
+      continue
+    }
+    const ev: TimelineEvent = { id: pl.id, start: toSec(pl.start), end: toSec(Math.max(pl.end, pl.start + 1)), measure: pl.measure, line: li, keys: [pl.pitch] }
+    seen.set(key, ev)
+    timelineEvents.push(ev)
+  }
+  timelineEvents.sort((a, b) => a.start - b.start)
+  const sounding: number[][] = lines.map(() => [])
+  for (const pl of notes) sounding[lineIndex.get(pl.line) ?? 0]?.push(pl.pitch)
+  return {
+    bytes,
+    sounding,
+    timeline: {
+      events: timelineEvents,
+      measures: measureTicks.map((m) => ({ index: m.index, start: toSec(m.start), end: toSec(m.end), pass: m.pass })),
+      passes,
+      duration: toSec(totalTicks),
+      lines,
+      qpm: tempos[0]?.qpm ?? qpm,
+    },
+  }
+}
+
+function defaultQpm(c: MeasureContext | undefined): number {
+  if (!c) return 96
+  // Складні розміри (6/8, 12/8) — доля з крапкою ~ 60 на хвилину.
+  if (c.time.unit >= 8 && c.time.beats % 3 === 0 && c.time.beats > 3) return 90
+  return 96
+}
+
+/** Роздати ноти акорду голосам хору: верхня — першому, решта — другому. */
+function assign(count: number, voice: number, voiceCount: number, staffLines: SoundLine[]): SoundLine[][] {
+  if (staffLines.length <= 1) return Array.from({ length: count }, () => staffLines)
+  if (voiceCount > 1) {
+    const line = staffLines[Math.min(voice, staffLines.length - 1)]
+    return Array.from({ length: count }, () => [line])
+  }
+  if (count === 1) return [staffLines] // унісон: співають усі голоси нотоносця
+  // Акорд: ноти записані від нижньої до верхньої.
+  const out: SoundLine[][] = []
+  for (let k = 0; k < count; k++) {
+    const fromTop = count - 1 - k
+    out.push([staffLines[Math.min(fromTop, staffLines.length - 1)]])
+  }
+  return out
+}
+
+/** Буква над подією, як її зібрав toMidi: де (тік), скільки триває подія, чий нотоносець (динаміка) і хто. */
+type ChordMark = { tick: number; len: number; text: string; scope: number; id: string; measure: number; pass: number }
+
+/**
+ * Акомпанемент за буквами (власник 26.11; розбір і розкладка — lib/nota/chord-play.ts): гітарист б'є акорд униз на
+ * кожну долю, бас — на першу, а в 4/4, 6/4, 12/8 ще й на середину такту — квінтою («перемінний бас»). Акорд звучить
+ * від своєї букви до наступної, до «N.C.» чи до кінця п'єси; буква не на долі (синкопа) — удар там, де вона стоїть,
+ * із басом. Кілька букв в одному записі («C G») ділять подію порівну. Сила — динаміка нотоносця, де стоїть буква,
+ * разом із його вилками, але тихіше за мелодію (акомпанемент): верх — на 12–18, бас — на 6–9 нижче рівня.
+ * Струни — униз від баса, по 9 мс; верх дзвенить до наступного удару, бас — до наступного баса.
+ */
+function chordAccompaniment(a: {
+  marks: ChordMark[]
+  stops: number[]
+  bars: { index: number; start: number; end: number; pass: number }[]
+  ctx: MeasureContext[]
+  doc: NotaDoc
+  line: SoundLine
+  end: number
+  hairpins: Map<number, HairpinMark[]>
+  tempos: { tick: number; qpm: number }[]
+  humanize: boolean
+}): Played[] {
+  // Букви по черзі; та сама мить на кількох нотоносцях — одна (згори).
+  type Span = { tick: number; chord: ChordSymbol | null; scope: number; id: string; measure: number; pass: number }
+  const spans: Span[] = []
+  const sorted = [...a.marks].sort((x, y) => x.tick - y.tick)
+  for (const m of sorted) {
+    if (spans.length && spans[spans.length - 1].tick === m.tick) continue
+    const list = chordsOf(m.text)
+    list.forEach((c, i) => {
+      const tick = m.tick + Math.round((m.len * i) / list.length)
+      if (i > 0 && spans[spans.length - 1]?.tick === tick) return
+      spans.push({ tick, chord: c === "nc" ? null : c, scope: m.scope, id: m.id, measure: m.measure, pass: m.pass })
+    })
+  }
+  for (const st of a.stops) spans.push({ tick: st, chord: null, scope: 0, id: "", measure: 0, pass: 0 })
+  spans.sort((x, y) => x.tick - y.tick)
+  if (!spans.length) return []
+  // Сітка долей кожного такту (у порядку звучання): удари й де бас.
+  type Beat = { tick: number; bass: boolean; mid: boolean; measure: number; pass: number }
+  const beats: Beat[] = []
+  for (const bar of a.bars) {
+    const c = a.ctx[bar.index]
+    if (!c) continue
+    const full = Math.round(toNum(measureLength(c.time)) * WHOLE)
+    const beat = Math.max(1, Math.round(toNum(beatValue(c.time)) * WHOLE))
+    // Долі такту від його початку: складений розмір (3+2/8) — за групами, 5/8 і 7/8 — по дві-три восьмі.
+    const at: number[] = []
+    if (c.time.parts?.length) {
+      let t = 0
+      for (const g of c.time.parts) {
+        at.push(t)
+        t += Math.round((g * WHOLE) / c.time.unit)
+      }
+    } else if (c.time.unit >= 8 && !(c.time.beats % 3 === 0 && c.time.beats > 3) && c.time.beats > 4) {
+      const unit = Math.round(WHOLE / c.time.unit)
+      for (let k = 0; k + 1 < c.time.beats; k += 2) at.push(k * unit)
+      if (c.time.beats % 2) at.pop(), at.push((c.time.beats - 3) * unit)
+    } else for (let t = 0; t < full - 1; t += beat) at.push(t)
+    const n = at.length
+    // Затакт — останні долі повного такту.
+    const offset = a.doc.measures[bar.index]?.pickup ? Math.max(0, full - (bar.end - bar.start)) : 0
+    at.forEach((t, k) => {
+      const tick = bar.start + t - offset
+      if (tick < bar.start || tick >= bar.end) return
+      const mid = n >= 4 && n % 2 === 0 && k === n / 2
+      beats.push({ tick, bass: k === 0 || mid, mid, measure: bar.index, pass: bar.pass })
+    })
+  }
+  // Рівень гучності нотоносця в мить удару: остання динаміка до неї, далі — його вилки (на «пробних» нотах ударів).
+  const levelAt = (scope: number, tick: number): number => {
+    let v = DEFAULT_VELOCITY
+    for (const m of a.hairpins.get(scope) ?? []) if (m.kind === "dyn" && m.tick <= tick) v = m.value
+    return v
+  }
+  /**
+   * Удар: коли, до коли дзвенить верх і бас, чи є бас (і чи квінтою — «перемінний»), вага: 0 — перша доля (чи вступ
+   * акорду не на долі, синкопа), 1 — середина такту чи новий акорд на іншій долі, 2 — решта долей.
+   */
+  type Hit = { tick: number; end: number; bassEnd: number; chord: ChordSymbol; bass: boolean; fifth: boolean; weight: 0 | 1 | 2; span: Span; probe: Played }
+  const hits: Hit[] = []
+  spans.forEach((sp, i) => {
+    if (!sp.chord) return
+    const until = i + 1 < spans.length ? spans[i + 1].tick : a.end
+    if (until <= sp.tick) return
+    const first = beats.find((b) => b.tick === sp.tick)
+    const down = !first || (first.bass && !first.mid)
+    const list: { tick: number; bass: boolean; fifth: boolean; weight: 0 | 1 | 2; measure: number; pass: number }[] = [
+      { tick: sp.tick, bass: true, fifth: false, weight: down ? 0 : 1, measure: first?.measure ?? sp.measure, pass: first?.pass ?? sp.pass },
+      ...beats
+        .filter((b) => b.tick > sp.tick && b.tick < until)
+        .map((b) => ({ tick: b.tick, bass: b.bass, fifth: b.mid, weight: (b.mid ? 1 : b.bass ? 0 : 2) as 0 | 1 | 2, measure: b.measure, pass: b.pass })),
+    ]
+    list.forEach((b, k) => {
+      const next = list[k + 1]?.tick ?? until
+      const nextBass = list.slice(k + 1).find((x) => x.bass)?.tick ?? until
+      const probe: Played = { line: a.line, pitch: 0, start: b.tick, end: next, due: next, velocity: levelAt(sp.scope, b.tick), id: "", measure: b.measure, pass: b.pass }
+      hits.push({ tick: b.tick, end: next, bassEnd: nextBass, chord: sp.chord!, bass: b.bass, fifth: b.fifth, weight: b.weight, span: sp, probe })
+    })
+  })
+  // Вилки нотоносця — на пробних нотах ударів (окремо від мелодії: її гучність лишається, як була).
+  const byScope = new Map<number, Played[]>()
+  for (const h of hits) (byScope.get(h.span.scope) ?? byScope.set(h.span.scope, []).get(h.span.scope)!).push(h.probe)
+  for (const [scope, probes] of byScope) applyHairpins(a.hairpins.get(scope) ?? [], probes)
+  const out: Played[] = []
+  let prev: number[] | undefined
+  let last: ChordSymbol | null = null
+  let voiced: { bass: number; upper: number[] } | null = null
+  for (const h of hits) {
+    if (h.chord !== last) {
+      voiced = voiceChord(h.chord, prev)
+      prev = voiced.upper
+      last = h.chord
+    }
+    const v = voiced!
+    const level = h.probe.velocity
+    const jit = (k: number) => (a.humanize ? jitter(h.tick + k * 13) * 2 : 0)
+    const msTicks = (ms: number) => Math.round((ms / 1000) * (tempoAt(a.tempos, h.tick) / 60) * PPQ)
+    const id = `Zharm-${h.span.id}`
+    let k = 0
+    if (h.bass) {
+      // Бас — основа чи нота після риски; на середині такту — квінта (у тій самій нижній октаві гітари).
+      const f = h.fifth && h.chord.bass === h.chord.root ? fifthOf(h.chord) : h.chord.bass
+      const bass = h.fifth ? 40 + ((((f - 40) % 12) + 12) % 12) : v.bass
+      const vel = Math.max(10, Math.min(110, Math.round(level - (h.weight === 0 ? 6 : 9) + jit(0))))
+      out.push({ line: a.line, pitch: bass, start: h.tick, end: Math.max(h.tick + 1, h.bassEnd - 1), due: h.bassEnd, velocity: vel, id, measure: h.probe.measure, pass: h.probe.pass })
+      k++
+    }
+    const up = Math.max(10, Math.min(110, Math.round(level - (h.weight === 0 ? 12 : h.weight === 1 ? 15 : 18))))
+    v.upper.forEach((pitch, i) => {
+      const start = h.tick + msTicks(9 * (k + i))
+      out.push({ line: a.line, pitch, start, end: Math.max(start + 1, h.end - 1), due: h.end, velocity: Math.max(10, Math.round(up - i + jit(i + 1))), id, measure: h.probe.measure, pass: h.probe.pass })
+    })
+  }
+  return out
+}
+
+type Hairpin = { form: "<" | ">"; from: number; to: number | null; notes: Played[] }
+
+/** Позначка нотоносця, від якої залежить вилка: її початок (знаком чи словом), кінець, динаміка. */
+type HairpinMark =
+  | { tick: number; kind: "start" | "word"; form: "<" | ">"; from: number; single?: boolean }
+  | { tick: number; kind: "end" }
+  | { tick: number; kind: "dyn"; value: number }
+
+/**
+ * Вилки нотоносця за часом. marks — позначки (у довільному порядку), notes — усі ноти нотоносця.
+ *  • Вилка знаком охоплює ноти від свого початку до події з «!» включно або до початку наступної вилки
+ *    включно (нота, на якій сходяться «< >», — вершина).
+ *  • Вилки поспіль: друга починає з гучності, до якої дійшла перша; протилежна за напрямом повертає до тієї,
+ *    з якої перша почалась. Окрема вилка — на рівень (±18) і назад до рівня динаміки.
+ *  • Динаміка всередині вилки — її мета; вилка словом (cresc., dim.) на цій динаміці кінчається.
+ *  • Кінець і початок в один мить: коли вилка вже відкрита, кінець — її, а початок — наступної; інакше це
+ *    вилка над однією вертикаллю (початок і кінець — на нотах двох голосів). Так само — початок із single
+ *    ("<!", ">!"): вилка над однією подією, гучність іде всередині ноти, наступна нота — на своєму рівні.
+ *  • Динаміка не в напрямку вилки («>», а далі f чи той самий рівень; «<», а далі p) — не її мета, а новий
+ *    рівень із цієї ноти (subito): вилка кінчається перед нею. Раніше затихання з f на кінці звучало
+ *    наростанням до f. Другий голос стану, що вступає посеред вилки зі своїм рівнем і своєю вилкою, починає
+ *    її заново — з цієї ноти.
+ */
+function applyHairpins(marks: HairpinMark[], notes: Played[]) {
+  type Open = Hairpin & { tick: number; text: boolean }
+  type Done = { goal: number; base: number; form: "<" | ">"; end: number }
+  const rank = { dyn: 0, start: 1, word: 1, end: 2 }
+  const sorted = [...marks].sort((a, b) => a.tick - b.tick || rank[a.kind] - rank[b.kind])
+  // Стан — в об'єкті: замикання close міняє його, а звужень типів змінних TypeScript через замикання не веде.
+  const state: { open: Open | null; last: Done | null } = { open: null, last: null }
+  const inside = (from: number, to: number) => notes.filter((pl) => pl.start >= from && pl.start <= to)
+  const close = (tick: number, inclusive: boolean) => {
+    const hp = state.open
+    if (!hp) return
+    hp.notes = inside(hp.tick, inclusive ? tick : tick - 1)
+    const goal = finishHairpin(hp)
+    state.last = goal === null ? null : { goal, base: hp.from, form: hp.form, end: Math.max(...hp.notes.map((pl) => pl.end)) }
+    state.open = null
+  }
+  for (let i = 0; i < sorted.length; ) {
+    let j = i
+    while (j < sorted.length && sorted[j].tick === sorted[i].tick) j++
+    const group = sorted.slice(i, j)
+    const tick = sorted[i].tick
+    i = j
+    // Кінець раніше за початок — коли є що закривати; інакше це вилка над однією вертикаллю: початок, тоді кінець.
+    const wasOpen = !!state.open
+    for (const m of group) {
+      if (m.kind !== "dyn") continue
+      state.last = null
+      const hp = state.open
+      if (!hp) continue
+      if (hp.text) close(tick, false)
+      else if (inside(hp.tick, tick - 1).length) {
+        if (hp.form === "<" ? m.value > hp.from : m.value < hp.from) hp.to = m.value
+        else {
+          close(tick, false)
+          state.last = null
+        }
+      }
+    }
+    const ends = group.some((m) => m.kind === "end")
+    if (ends && wasOpen) close(tick, true)
+    // Два початки в один мить (вилка над станом і під ним — у двох голосів) — одна вилка: діє перший, знаком.
+    const begin = group.find((m) => m.kind === "start") ?? group.find((m) => m.kind === "word")
+    for (const m of begin ? [begin] : []) {
+      if (m.kind !== "start" && m.kind !== "word") continue
+      if (state.open) close(tick, m.kind === "start")
+      const prev = state.last
+      const chained = m.kind === "start" && !!prev && tick <= prev.end + PPQ / 2
+      state.open = { form: m.form, from: chained && prev ? prev.goal : m.from, to: chained && prev && prev.form !== m.form ? prev.base : null, notes: [], tick, text: m.kind === "word" }
+      if (m.kind === "start" && m.single) close(tick, true)
+    }
+    if (ends && !wasOpen) close(tick, true)
+  }
+  close(Number.MAX_SAFE_INTEGER, true)
+}
+
+/**
+ * Вилка: гучність нот усередині плавно йде від початкової до наступної
+ * динаміки (якщо її поставлено), а без неї — на ±18 (приблизно на рівень).
+ */
+function finishHairpin(hp: Hairpin): number | null {
+  if (!hp.notes.length) return null
+  const goal = hp.to ?? hp.from + (hp.form === "<" ? 18 : -18)
+  const first = Math.min(...hp.notes.map((pl) => pl.start))
+  const last = Math.max(...hp.notes.map((pl) => pl.start))
+  // Вилка над одним звуком (затихання на останньому довгому акорді): від ноти до ноти вести нічого. Раніше такий
+  // звук просто брався на рівень тихіше (чи гучніше) — поштовхом. Тепер удар лишається, як був, а гучність іде
+  // всередині ноти (swells) — у голосів і інструментів, що тягнуть звук; у фортепіано нота згасає сама.
+  if (last === first) {
+    for (const pl of hp.notes) pl.fade = hp.form
+    return null
+  }
+  for (const pl of hp.notes) {
+    const k = last > first ? (pl.start - first) / (last - first) : 1
+    pl.velocity = hp.from + (goal - hp.from) * k
+  }
+  return goal
+}
+
+/** Діапазон вигину висоти на каналах струн (RPN 0): легато й слайд до 12 півтонів — без нового щипка. */
+const GUITAR_BEND = 12
+
+/**
+ * Гітара по струнах (п. 70): ноти партії — по шести каналах-струнах (у кожної свій запис і тембр,
+ * GUITAR_STRINGS). Струна — з табулатури (Played.string), для слайду — та, з якої їхали, для легато під
+ * лігою — та сама, що в попередньої ноти; решта — акорд за акордом у першій позиції (нижчий звук — на
+ * товщу струну). На струні звучить одна нота: наступна глушить попередню, а сусідні струни дзвенять.
+ * Hammer-on і pull-off (ліга між різними звуками на одній струні) — стрибок висоти без щипка; слайд —
+ * плавний вигин; акорд із трьох і більше звуків — бій: струни по черзі (⊓ — від баса, V — від тонких).
+ * Приглушені (P.M.) — окремим каналом зі звуком приглушення.
+ */
+/**
+ * Бій гітари по струнах (п. 70) — параметри, підібрані за живим записом (власник 30.09: «порівняй з
+ * еталоном», «Ніч у Гранаді» Шафранського, Д. Теслов; docs/nota/ЗАУВАЖЕННЯ.md).
+ */
+export const GUITAR_STRUM = {
+  /** Мілісекунд на струну: униз / угору (у еталона весь акорд — 0–16 мс). */
+  down: 3,
+  up: 2.5,
+  /** Наскільки сильніше за записане б'ють акорди (0 — як записано). */
+  boost: 0,
+  /** Шум нігтя по струнах: 0 — без нього (синтезований шум звучав шипінням — власник: «жахливо»). */
+  nail: 0,
+  /** Дріб расгеадо (коротка хвиляста лінія): мс між ударами (0 — просто удар), скільки ударів, сила першого. */
+  rollGap: 35,
+  rollStrokes: 4,
+  rollVel: 0.45,
+  /** Суцільне расгеадо на коротких акордах бою (іспанська манера): мс між дрібними ударами, їх сила (частка). */
+  tremolo: 55,
+  tremoloVel: 0.5,
+  /**
+   * Удари бою не глушать попередній звук струни (1) — накладаються; 0 — попередній згасає за 0,6 с (відпускання
+   * запису). Накладання збирало до 350 голосів (межа синтезатора — телефон не витягне), відпускання — 72.
+   */
+  overlap: 0,
+  /** Бас великим пальцем (окрема нота на 5–6-й струні): наскільки сильніше за записане. */
+  thumb: 30,
+}
+
+function guitarTracks(
+  line: SoundLine,
+  own: Played[],
+  cfg: { open: number[]; strings: number; muted: number; mutedStrings?: number; harmonicStrings?: number },
+  pan: number,
+  msTicks: (tick: number, ms: number) => number,
+  ported = false,
+  volume = 100,
+): number[][] {
+  const chans = line.stringChannels!
+  const program = line.program
+  const list = own.filter((n) => !n.glissRun).sort((a, b) => a.start - b.start || a.pitch - b.pitch)
+  const openOf = (s: number) => cfg.open[s - 1]
+  const firstPos = (pitch: number) => {
+    for (let s = 1; s <= 6; s++) if (pitch >= openOf(s)) return s
+    return 6
+  }
+  const playable = (s: number, pitch: number) => pitch >= openOf(s) && pitch - openOf(s) <= 15
+  // Записи кожної струни — від відкритої до 18-го ладу (шоста — донизу, перша — угору на всю клавіатуру):
+  // струна з табулатури, на якій цієї висоти не записано (інший строй, високий лад), мовчала б.
+  const sampled = (s: number, pitch: number) => pitch >= (s === 6 ? 21 : openOf(s)) && pitch <= (s === 1 ? 108 : openOf(s) + 18)
+  // Акорди: ноти, що почались майже разом (до 30 мс).
+  const groups: Played[][] = []
+  for (const n of list) {
+    const g = groups[groups.length - 1]
+    if (g && n.start - g[0].start <= msTicks(n.start, 30)) g.push(n)
+    else groups.push([n])
+  }
+  const stringOf = new Map<Played, number>()
+  /** Додаткові удари дробу расгеадо (ті самі струни) і удари нігтя (шум) — тік, клавіша, сила. */
+  const extra: Played[] = []
+  const nails: { tick: number; key: number; velocity: number }[] = []
+  let prev: Played | null = null
+  for (const g of groups) {
+    const used = new Set<number>()
+    for (const n of g) if (n.string && !sampled(n.string, n.pitch)) n.string = undefined
+    for (const n of g) if (n.string) used.add(n.string)
+    for (const n of [...g].sort((a, b) => a.pitch - b.pitch)) {
+      let s = n.string ?? (n.slideFrom ? stringOf.get(n.slideFrom) : n.hopoFrom ? stringOf.get(n.hopoFrom) : undefined)
+      // Легато під лігою (одноголосся): на струні попередньої ноти, якщо дотягнеться.
+      if (!s && g.length === 1 && n.slur === "in" && prev?.slur && stringOf.has(prev) && Math.abs(n.pitch - prev.pitch) <= 5 && playable(stringOf.get(prev)!, n.pitch)) s = stringOf.get(prev)
+      if (!s) {
+        s = firstPos(n.pitch)
+        while (s < 6 && (used.has(s) || !playable(s, n.pitch))) s++
+        if (used.has(s)) s = firstPos(n.pitch)
+      }
+      used.add(s)
+      stringOf.set(n, s)
+    }
+    // Бій: акорд із трьох і більше звуків, узятих разом (не арпеджіо), — струни по черзі, майже разом
+    // (GUITAR_STRUM: мс на струну). Напрям — як б'є гітарист: на сітці бою (toMidi strumGrid: вісімки — чверть,
+    // шістнадцяті — восьма) — униз (від баса), між ними — угору (від тонких); ⊓/V — як написано. Угору пальці чіпляють передусім тонкі струни: басові тихше.
+    // Расгеадо (коротка хвиляста лінія) — дріб ударів; суцільне расгеадо — дрібні удари на всю тривалість.
+    if (g.length >= 3 && g.every((n) => n.start === g[0].start)) {
+      const cfg2 = GUITAR_STRUM
+      const t0 = g[0].start
+      const up = !g.some((n) => n.rasg) && (g.some((n) => n.strum === "up") || (!g.some((n) => n.strum === "down") && g.every((n) => n.onGrid === false)))
+      const orderOf = (dirUp: boolean) => [...g].sort((a, b) => (dirUp ? stringOf.get(a)! - stringOf.get(b)! : stringOf.get(b)! - stringOf.get(a)!))
+      const order = orderOf(up)
+      const stepOf = (dirUp: boolean) => msTicks(t0, dirUp ? cfg2.up : cfg2.down)
+      const loud = (v: number) => Math.max(1, Math.min(127, v + cfg2.boost))
+      const top = Math.max(...g.map((n) => n.velocity))
+      /**
+       * Ще один удар по всіх струнах акорду (дріб, суцільне расгеадо): копії нот на тих самих струнах. Останній
+       * удар (ring) не глушиться: акорд дзвенить далі, як у живій грі (у еталона — і під басом наступного такту).
+       */
+      const stroke = (at: number, until: number, dirUp: boolean, scale: number, ring = false) => {
+        const st = stepOf(dirUp)
+        orderOf(dirUp).forEach((n, i) => {
+          const copy: Played = { ...n, start: at + i * st, end: Math.max(at + i * st + 1, until), due: until, velocity: Math.max(1, Math.round(loud(n.velocity) * scale - (dirUp && i >= 3 ? 10 * (i - 2) : 0))), rasg: false, damped: ring ? n.damped : true, fret: n.fret }
+          extra.push(copy)
+          stringOf.set(copy, stringOf.get(n)!)
+        })
+        if (cfg2.nail) nails.push({ tick: at, key: dirUp ? 2 : 1, velocity: Math.round(loud(top) * scale * cfg2.nail) })
+      }
+      let from = t0
+      if (g.some((n) => n.rasg) && cfg2.rollGap > 0) {
+        // Дріб: перші удари — тихіші, останній — повний; звук акорду тягнеться від останнього.
+        const gap = msTicks(t0, cfg2.rollGap)
+        for (let k = 0; k < cfg2.rollStrokes - 1; k++) stroke(t0 + k * gap, t0 + (k + 1) * gap + msTicks(t0, cfg2.overlap), false, cfg2.rollVel + ((1 - cfg2.rollVel) * k) / Math.max(1, cfg2.rollStrokes - 1))
+        from = t0 + (cfg2.rollStrokes - 1) * gap
+      }
+      const st = stepOf(up)
+      order.forEach((n, i) => {
+        n.start = from + i * st
+        n.end = Math.max(n.end, n.start + 1)
+        n.velocity = loud(n.velocity)
+        if (up && i >= 3) n.velocity = Math.max(1, n.velocity - 10 * (i - 2))
+      })
+      if (cfg2.nail) nails.push({ tick: from, key: up ? 2 : 1, velocity: Math.round(loud(top) * cfg2.nail) })
+      // Суцільне расгеадо: короткий акорд у бою в іспанській манері — дрібні удари (униз-угору) до наступного.
+      if (cfg2.tremolo > 0 && g.some((n) => n.rasgCtx) && g[0].due - t0 <= msTicks(t0, 320)) {
+        const gap = msTicks(t0, cfg2.tremolo)
+        let k = 1
+        for (let at = from + gap; at < g[0].due - gap * 0.5; at += gap, k++) stroke(at, at + gap + msTicks(t0, cfg2.overlap), k % 2 === 1 ? !up : up, cfg2.tremoloVel, at + gap >= g[0].due - gap * 0.5)
+      }
+    }
+    // Бас великим пальцем: окрема нота на 5–6-й струні — гучніше (у еталона бас лише на 3 дБ тихший за акорд
+    // бою, у нас був на 12: GUITAR_STRUM.thumb).
+    if (g.length === 1 && (stringOf.get(g[0]) ?? 0) >= 5) g[0].velocity = Math.min(127, g[0].velocity + GUITAR_STRUM.thumb)
+    prev = g[g.length - 1]
+  }
+  list.push(...extra)
+  list.sort((a, b) => a.start - b.start || a.pitch - b.pitch)
+  // full — номер каналу з портом (порт = full / 16); у байтах подій — full % 16. Є порти в файлі — кожна доріжка
+  // називає свій (і нульовий теж: неназвана доріжка дістає найменший названий порт).
+  const setup = (evs: MidiEv[], full: number, bank: number, label: string) => {
+    const ch = full & 15
+    if (ported) evs.push({ tick: 0, order: -1, bytes: meta(0x21, [full >> 4]) })
+    evs.push({ tick: 0, order: 0, bytes: meta(0x03, textBytes(label)) })
+    evs.push({ tick: 0, order: 1, bytes: [0xb0 | ch, 0, bank] })
+    evs.push({ tick: 0, order: 1, bytes: [0xc0 | ch, baseProgram(program) & 0x7f] })
+    evs.push({ tick: 0, order: 2, bytes: [0xb0 | ch, 7, volume] })
+    evs.push({ tick: 0, order: 3, bytes: [0xb0 | ch, 10, pan] })
+    evs.push({ tick: 0, order: 4, bytes: [0xb0 | ch, 91, 48] })
+    // Діапазон вигину висоти — 12 півтонів (RPN 0).
+    evs.push({ tick: 0, order: 4, bytes: [0xb0 | ch, 101, 0] }, { tick: 0, order: 4, bytes: [0xb0 | ch, 100, 0] })
+    evs.push({ tick: 0, order: 4, bytes: [0xb0 | ch, 6, GUITAR_BEND] }, { tick: 0, order: 4, bytes: [0xb0 | ch, 38, 0] })
+    evs.push({ tick: 0, order: 4, bytes: [0xb0 | ch, 101, 127] }, { tick: 0, order: 4, bytes: [0xb0 | ch, 100, 127] })
+  }
+  const bendBytes = (ch: number, semis: number) => {
+    const v = Math.max(0, Math.min(16383, Math.round(8192 + (semis / GUITAR_BEND) * 8191)))
+    return [0xe0 | ch, v & 0x7f, (v >> 7) & 0x7f]
+  }
+  /**
+   * Доки струна дзвенить після щипка (гітара не глушить ноту сама, як клавішні): відкрита — до наступного
+   * щипка тієї ж струни чи паузи в голосі (до 3 с довше за записане); притиснута — доки рука тримає лад:
+   * до першої ноти, для якої рука мусить відійти (лад далі ніж на 3 від цього), до щипка тієї ж струни,
+   * паузи в голосі — до 1,5 с довше за записане. Стакато й приглушене — як записано.
+   */
+  const byStart = [...list].sort((a, b) => a.start - b.start)
+  const ringUntil = (n: Played): number => {
+    if (n.damped || n.muted || n.fret === undefined) return n.end
+    let cut = n.end + msTicks(n.end, n.fret === 0 ? 3000 : 1500)
+    if (n.restAt !== undefined) cut = Math.min(cut, Math.max(n.end, n.restAt))
+    const s = stringOf.get(n)
+    let lo = 0
+    let hi = byStart.length
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1
+      if (byStart[mid].start <= n.start) lo = mid + 1
+      else hi = mid
+    }
+    for (let i = lo; i < byStart.length; i++) {
+      const m = byStart[i]
+      if (m.start >= cut) break
+      if (stringOf.get(m) === s) {
+        cut = m.start
+        break
+      }
+      if (n.fret > 0 && m.fret !== undefined && m.fret > 0 && Math.abs(m.fret - n.fret) > 3) {
+        cut = m.start
+        break
+      }
+    }
+    return Math.max(n.end, cut)
+  }
+  const tracks: number[][] = []
+  const mutedEvs: MidiEv[] = []
+  const mutedNotes: Played[] = []
+  const mutedCh = (line.mutedChannel ?? 0) & 15
+  // Приглушена долонею нота звучить до наступного приглушеного удару (але не довше ніж 250 мс після записаного
+  // кінця): долоня лежить на струнах, і гасить звук вона, а не відпускання ноти. Досі нота кінчалась на записаній
+  // довжині — у рифі восьмими перед кожним ударом звук провалювався на 13–17 дБ; у живого перевантаженого рифу з
+  // приглушенням між ударами лише −6…−8 дБ («Distorted guitar palm mute rythm», Commons). Скільки звучати — вирішує
+  // згасання самого пресета приглушення (чиста гітара стихає за чверть секунди, перевантажена тягне).
+  const allMuted = list.filter((n) => n.muted).sort((a, b) => a.start - b.start)
+  const mutedOff = (n: Played): number => {
+    if (n.dead) return n.start + Math.max(1, msTicks(n.start, 70))
+    let lo = 0
+    let hi = allMuted.length
+    const from = n.start + msTicks(n.start, 30)
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1
+      if (allMuted[mid].start <= from) lo = mid + 1
+      else hi = mid
+    }
+    const next = lo < allMuted.length ? allMuted[lo].start : Infinity
+    return Math.max(n.start + 1, n.end, Math.min(next, n.end + msTicks(n.end, 250)))
+  }
+  for (let s = 1; s <= 6; s++) {
+    const ch = chans[s - 1] & 15
+    const evs: MidiEv[] = []
+    setup(evs, chans[s - 1], cfg.strings + s, s === 1 ? line.label : `${line.label} — струна ${s}`)
+    const onString = list.filter((n) => stringOf.get(n) === s).sort((a, b) => a.start - b.start)
+    // Звучне: нота, що щипнули (pluck), і та, до якої дійшли легато/слайдом (cur).
+    let pluck: Played | null = null
+    let cur: Played | null = null
+    let bent = 0
+    let offAt = 0
+    const release = () => {
+      if (!pluck) return
+      evs.push({ tick: Math.max(pluck.start + 1, offAt), order: 5, bytes: [0x80 | ch, pluck.pitch & 0x7f, 0] })
+      pluck = null
+      cur = null
+    }
+    /** Підтяжка й вібрато ноти — навколо base (півтони від щипнутої); повертає, де висота наприкінці. */
+    const shaped = (n: Played, base: number): number => {
+      if (!n.gbend && !n.vib && !n.bend) return base
+      const pts = bendShape(n, msTicks)
+      for (const pt of pts) evs.push({ tick: pt.tick, order: pt.tick === n.start ? 7 : 6, bytes: bendBytes(ch, base + pt.semis) })
+      return base + pts[pts.length - 1].semis
+    }
+    // Пресет каналу струни зараз — звичайний (банк strings + s), приглушення долонею (mutedStrings + s) чи флажолет
+    // (harmonicStrings + s): перемикається перед нотою, коли їй потрібен інший.
+    let bankNow = cfg.strings + s
+    const use = (tick: number, bank: number) => {
+      if (bank === bankNow) return
+      evs.push({ tick, order: 8, bytes: [0xb0 | ch, 0, bank] }, { tick, order: 9, bytes: [0xc0 | ch, baseProgram(program) & 0x7f] })
+      bankNow = bank
+    }
+    for (let i = 0; i < onString.length; i++) {
+      const n = onString[i]
+      if (n.lyric) evs.push({ tick: n.start, order: 5, bytes: meta(0x05, textBytes(n.lyric.replace(/[-_\u2010]$/, ""))) })
+      if (n.muted) {
+        // Приглушена нота глушить струну.
+        if (pluck && offAt > n.start) offAt = n.start
+        release()
+        if (cfg.mutedStrings === undefined) {
+          // У банку приглушення не по струнах — окремим каналом (один пресет на всі струни).
+          mutedNotes.push(n)
+          continue
+        }
+        // Приглушення ЗАПИСАНЕ на кожному ладу кожної струни: нота звучить на каналі своєї струни пресетом
+        // приглушення (на струні одна нота за раз — пресет каналу міняється між нотами, звук попередньої дозвучує).
+        use(n.start, cfg.mutedStrings + s)
+        if (bent !== 0) {
+          evs.push({ tick: n.start, order: 7, bytes: bendBytes(ch, 0) })
+          bent = 0
+        }
+        const nextSame = onString[i + 1]?.start ?? Infinity
+        const off = Math.min(mutedOff(n), Math.max(n.start + 1, nextSame))
+        evs.push({ tick: n.start, order: 10, bytes: [0x90 | ch, n.pitch & 0x7f, Math.max(1, Math.min(127, Math.round(n.velocity)))] })
+        evs.push({ tick: off, order: 5, bytes: [0x80 | ch, n.pitch & 0x7f, 0] })
+        offAt = off
+        continue
+      }
+      const sounding = pluck && offAt > n.start - msTicks(n.start, 40)
+      // Слайд: палець не відпускає струну — «повітря» перед наступною нотою тут немає.
+      const legato = !!cur && !!pluck && (n.slideFrom === cur || n.hopoFrom === cur || (!!sounding && n.slur === "in" && !!cur.slur && n.pitch !== cur.pitch))
+      if (legato && pluck && Math.abs(n.pitch - pluck.pitch) <= GUITAR_BEND) {
+        const target = n.pitch - pluck.pitch
+        if (n.slideFrom === cur) {
+          // Слайд: плавно за ~120 мс (не довше половини попередньої ноти), кінець — на цій ноті.
+          const span = Math.min(msTicks(n.start, 120), Math.max(1, Math.round((n.start - cur!.start) / 2)))
+          const steps = 8
+          for (let i = 1; i <= steps; i++) evs.push({ tick: n.start - span + Math.round((span * i) / steps), order: 6, bytes: bendBytes(ch, bent + ((target - bent) * i) / steps) })
+        } else evs.push({ tick: n.start, order: 6, bytes: bendBytes(ch, target) })
+        bent = shaped(n, target)
+        cur = n
+        offAt = Math.max(offAt, ringUntil(n))
+        continue
+      }
+      // Новий щипок: попередня нота на цій струні замовкає. У суцільному бої (та сама висота, дрібні удари)
+      // — не глушимо: новий удар звучить поверх, як жива струна, яку б'ють знову (overlap).
+      const blend = GUITAR_STRUM.overlap > 0 && !!pluck && pluck.pitch === n.pitch && (n.damped === true || pluck.damped === true)
+      if (!blend) {
+        if (pluck && offAt > n.start) offAt = n.start
+        release()
+      }
+      if (bent !== 0) {
+        evs.push({ tick: n.start, order: 7, bytes: bendBytes(ch, 0) })
+        bent = 0
+      }
+      // Флажолет — записом флажолета цієї струни, коли він є в банку (інакше — звичайною нотою, лише тихіше).
+      use(n.start, n.harm && cfg.harmonicStrings !== undefined ? cfg.harmonicStrings + s : cfg.strings + s)
+      const v = Math.max(1, Math.min(127, Math.round(n.velocity)))
+      evs.push({ tick: n.start, order: 10, bytes: [0x90 | ch, n.pitch & 0x7f, v] })
+      pluck = n
+      cur = n
+      offAt = blend ? Math.max(offAt, ringUntil(n)) : ringUntil(n)
+      bent = shaped(n, 0)
+    }
+    release()
+    if (bent !== 0) evs.push({ tick: offAt + 1, order: 7, bytes: bendBytes(ch, 0) })
+    tracks.push(trackChunk(evs))
+  }
+  mutedNotes.sort((a, b) => a.start - b.start)
+  mutedNotes.forEach((n) => {
+    const off = mutedOff(n)
+    const v = Math.max(1, Math.min(127, Math.round(n.velocity)))
+    mutedEvs.push({ tick: n.start, order: 10, bytes: [0x90 | mutedCh, n.pitch & 0x7f, v] })
+    mutedEvs.push({ tick: off, order: 5, bytes: [0x80 | mutedCh, n.pitch & 0x7f, 0] })
+  })
+  // Шум нігтя по струнах (бій) — на каналі приглушених, клавіші 1–3 (банк гітари: guitar_strings.mjs --nail).
+  if (line.mutedChannel !== undefined)
+    for (const nl of nails) {
+      mutedEvs.push({ tick: nl.tick, order: 10, bytes: [0x90 | mutedCh, nl.key, Math.max(1, Math.min(127, nl.velocity))] })
+      mutedEvs.push({ tick: nl.tick + msTicks(nl.tick, 80), order: 5, bytes: [0x80 | mutedCh, nl.key, 0] })
+    }
+  if (mutedEvs.length && line.mutedChannel !== undefined) {
+    const evs: MidiEv[] = []
+    setup(evs, line.mutedChannel, cfg.muted, `${line.label} — приглушено`)
+    evs.push(...mutedEvs)
+    tracks.push(trackChunk(evs))
+  }
+  return tracks
+}
+
+function tempoAt(tempos: { tick: number; qpm: number }[], tick: number): number {
+  let q = tempos[0]?.qpm ?? 96
+  for (const t of tempos) if (t.tick <= tick) q = t.qpm
+  return q
+}
+
+function dedupeTempos(tempos: { tick: number; qpm: number }[]) {
+  const out: { tick: number; qpm: number }[] = []
+  for (const t of tempos) {
+    const last = out[out.length - 1]
+    if (last && last.tick === t.tick) last.qpm = t.qpm
+    else out.push({ ...t })
+  }
+  return out
+}
+
+/** Тік → секунди з урахуванням змін темпу. */
+function secondsFor(tempos: { tick: number; qpm: number }[]): (tick: number) => number {
+  const list = dedupeTempos([...tempos].sort((a, b) => a.tick - b.tick))
+  const starts: number[] = []
+  let sec = 0
+  for (let i = 0; i < list.length; i++) {
+    starts.push(sec)
+    const next = list[i + 1]
+    if (next) sec += ((next.tick - list[i].tick) / PPQ) * (60 / list[i].qpm)
+  }
+  return (tick: number) => {
+    let i = 0
+    while (i + 1 < list.length && list[i + 1].tick <= tick) i++
+    return starts[i] + ((tick - list[i].tick) / PPQ) * (60 / list[i].qpm)
+  }
+}

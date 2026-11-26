@@ -1,0 +1,125 @@
+# Установники Nota — три окремі: macOS 11+ для Apple M1 і новіших (arm64), macOS 11+ для
+# Intel (x64) і Windows 10+ (x64). Збирає .github/workflows/nota-desktop.yml, або вручну:
+#   npm run dist:mac-arm64 / npm run dist:mac-x64   (на Mac)
+#   npm run dist:win                               (на Windows)
+# Установник легкий: живі інструменти й розпізнавання без інтернету — доповнення, які людина
+# завантажує сама (src/main/addons.ts; модуль розпізнавання — scripts/recognition-module.mjs).
+appId: ua.com.baptist.nota
+productName: Nota
+copyright: © Церква «Відродження», Дніпро
+directories:
+  output: release
+  buildResources: build
+files:
+  - dist/**/*
+  - package.json
+  - "!**/*.map"
+asar: true
+# Точне читання PDF (src/main/scan.ts): фоновий потік і його словники — поза архівом app.asar, щоб потік читав їх
+# звичайним fs (у потоці Node архіву не видно).
+asarUnpack:
+  - dist/main/scan-worker.cjs
+  - dist/scan/**
+electronLanguages: [uk, ru, en, en-US, en-GB]
+fileAssociations:
+  - ext: nota
+    name: Nota
+    description: Ноти Nota
+    mimeType: application/x-nota+json
+    role: Editor
+    rank: Owner
+artifactName: Nota-${version}-${os}-${arch}.${ext}
+# Оновлення ставить сама програма (src/main/updater.ts): Squirrel/electron-updater без платного підпису не працюють.
+publish: null
+
+mac:
+  category: public.app-category.music
+  # Процесор — з командного рядка (--arm64 чи --x64): кожен образ лише під свій.
+  # dmg — для людей (класичний образ зі скриптом і інструкцією, див. нижче), для оновлень
+  # самою програмою (updater.ts) і команди в «Терміналі» (public/nota/install-mac.sh);
+  # pkg — запасний установник і оновлення Nota, яку ставив .pkg 1.0.8 від імені root.
+  target: [dmg, pkg]
+  minimumSystemVersion: "11.0"
+  icon: build/icon.png
+  # Без платного сертифіката Apple — підпис «для себе» (ad-hoc): інакше Mac на
+  # Apple Silicon каже, що програма «пошкоджена». Перший запуск: правою кнопкою
+  # → «Відкрити» (macOS 15: «Параметри → Безпека → Усе одно відкрити»).
+  identity: "-"
+  hardenedRuntime: false
+  gatekeeperAssess: false
+  darkModeSupport: true
+pkg:
+  artifactName: Nota-${version}-mac-${arch}.${ext}
+  installLocation: /Applications
+  # Ставити саме в «Програми», навіть якщо стара Nota лежить деінде; і не відмовлятись
+  # ставити, коли на диску «новіша» (повернення на попередню версію).
+  isRelocatable: false
+  isVersionChecked: false
+  overwriteAction: upgrade
+  # build/pkg-scripts/postinstall — віддає Nota.app людині, що за Mac: інакше вона
+  # належала б root і не могла б оновлювати сама себе.
+  scripts: pkg-scripts
+  allowAnywhere: false
+  allowCurrentUserHome: false
+dmg:
+  title: Nota ${version}
+  artifactName: Nota-${version}-mac-${arch}.${ext}
+  writeUpdateInfo: false
+  # Класичний образ (власник, 28.09): зверху — скрипт «Встановити Nota — Install» (ставить у
+  # «Програми» й знімає позначку карантину, говорить мовою системи) та інструкція трьома мовами
+  # (у ній і запасний шлях через «Термінал»: sh + перетягнути скрипт — працює на будь-якому
+  # Mac); знизу — Nota і «Програми» для тих, хто ставить вручну. Фон із підказками uk/ru/en:
+  # build/dmg-background.svg → dmg-background.tiff (1x і 2x; перемалювати — Chrome headless
+  # --window-size=540,440 --force-device-scale-factor 1 і 2, потім tiffutil -cathidpicheck).
+  # Розміри вікна беруться з фону (540×440, із запасом під рядки вкладок і шляху Finder);
+  # координати — центри значків.
+  background: build/dmg-background.tiff
+  iconSize: 72
+  iconTextSize: 12
+  contents:
+    - x: 150
+      y: 100
+      type: file
+      path: "build/Встановити Nota — Install.command"
+    - x: 390
+      y: 100
+      type: file
+      path: "build/Як встановити — How to install.txt"
+    - x: 150
+      y: 300
+      type: file
+    - x: 390
+      y: 300
+      type: link
+      path: /Applications
+
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  icon: build/icon.png
+  legalTrademarks: Nota
+  signAndEditExecutable: true
+nsis:
+  oneClick: false
+  perMachine: false
+  allowElevation: true
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  shortcutName: Nota
+  uninstallDisplayName: Nota — нотний редактор
+  artifactName: Nota-${version}-windows-setup.${ext}
+  installerLanguages: [uk_UA, ru_RU, en_US]
+  language: "1058"
+  multiLanguageInstaller: true
+  differentialPackage: false
+  # Своя перевірка «програма відкрита»: типова помилково спрацьовувала навіть
+  # там, де Nota ще не встановлювалась (див. build/installer.nsh).
+  include: build/installer.nsh
+
+linux:
+  target: [dir]
+  executableName: nota
+  icon: build/icon.png
+  category: AudioVideo

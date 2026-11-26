@@ -1,0 +1,186 @@
+# Nota: самоперевірка й установники.
+#
+# - Кожна правка — самоперевірка на Linux (дешево): програма відкривається, зберігає й вивантажує (npm run smoke);
+#   правки нотного редактора — сценарії й 40 000 випадкових правок (tools/nota-edit/edit-check.ts: такти цілі,
+#   виділення живе); кнопки й клавіші редактора в самій програмі (desktop/scripts/editor-check.mjs).
+# - «[installers]» в описі коміту — три установники: macOS 11+ для Apple M1 і новіших (.dmg і .pkg arm64), macOS 11+
+#   для Intel (.dmg і .pkg x64), Windows 10+ (.exe) — і до кожного доповнення «Розпізнавання без інтернету»
+#   (.tar.gz, desktop/scripts/recognition-module.mjs), як файли збирання (перевірити).
+# - «[release]» в описі коміту (або тег vX.Y.Z) — ті самі установники й випуск vX.Y.Z на GitHub: версія — з
+#   desktop/package.json, опис — перший розділ desktop/CHANGES.md; тег ставить сам GitHub. Сайт, з якого програма
+#   дізнається про оновлення, одразу бачить випуск (останній крок), а програми пропонують оновитися.
+#   В описі коміту випуску не має бути позначок пропуску («[skip ci]», «[ci skip]», «[no ci]», «[skip actions]»)
+#   навіть як цитати — GitHub шукає їх у всьому тексті й тоді не запускає збирання.
+name: Збирання й випуск Nota
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+    paths-ignore:
+      - "README*.md"
+      - "docs/**"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: nota-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Самоперевірка
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+      - name: Програма відкривається, зберігає, вивантажує, відновлює після збою
+        run: |
+          command -v xvfb-run >/dev/null || (sudo apt-get update && sudo apt-get install -y xvfb)
+          xvfb-run -a npm run smoke
+      # правки редактора: сценарії (паузи, ліги, форшлаги) і 40 000 випадкових правок — такти цілі, виділення живе
+      - name: Правки нотного редактора (без вікна)
+        run: |
+          node ../tools/scan-ts/run.mjs ../../scripts/check-nota-edit.mts
+          node ../tools/scan-ts/run.mjs ../nota-edit/edit-check.ts 40000 1
+      - name: Кнопки й клавіші редактора в програмі
+        run: xvfb-run -a node scripts/editor-check.mjs
+
+  installers:
+    name: Установник ${{ matrix.name }}
+    needs: check
+    if: >-
+      startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch' ||
+      contains(github.event.head_commit.message, '[installers]') || contains(github.event.head_commit.message, '[release]')
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Mac Apple M1+
+            id: mac-arm64
+            # macos-14 GitHub зняв (23.11.2026: «The configuration 'macos-14-arm64-us-xl' is not supported»);
+            # мінімальна macOS програми від цього не змінюється — її перевіряє scripts/macos-min-check.mjs
+            os: macos-15
+            script: dist:mac-arm64
+            app: release/mac-arm64/Nota.app/Contents/MacOS/Nota
+          # Справжній Mac з Intel: програма й Java для Intel перевіряються без емуляції
+          # (через Rosetta самоперевірка не встигала).
+          - name: Mac Intel
+            id: mac-x64
+            os: macos-15-intel
+            script: dist:mac-x64
+            app: release/mac/Nota.app/Contents/MacOS/Nota
+          - name: Windows
+            id: windows
+            os: windows-2022
+            script: dist:win
+            app: release/win-unpacked/Nota.exe
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: desktop
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci
+      - name: Номер версії з тегу
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: npm version --no-git-tag-version --allow-same-version "${GITHUB_REF_NAME#v}"
+      - run: npm run ${{ matrix.script }}
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      # Mac: ставимо справжнім установником macOS (.pkg) і перевіряємо саме встановлену програму.
+      - name: Установник .pkg ставить Nota в «Програми» (${{ matrix.name }})
+        if: runner.os == 'macOS'
+        run: |
+          sudo installer -pkg release/*.pkg -target /
+          test -x /Applications/Nota.app/Contents/MacOS/Nota
+          xattr -l /Applications/Nota.app | grep -q com.apple.quarantine && { echo "::error::Встановлена Nota має позначку карантину"; exit 1; } || true
+      - name: Зібрана програма працює (${{ matrix.name }})
+        run: npm run smoke
+        env:
+          NOTA_APP: ${{ runner.os == 'macOS' && '/Applications/Nota.app/Contents/MacOS/Nota' || matrix.app }}
+      - name: Програма працює на macOS 11 і новіших (${{ matrix.name }})
+        if: runner.os == 'macOS'
+        run: node scripts/macos-min-check.mjs "$(dirname "$(dirname "$(dirname "${{ matrix.app }}")")")"
+      - name: Доповнення «Розпізнавання без інтернету» (${{ matrix.name }})
+        run: npm run recognition-module -- ${{ matrix.id }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nota-${{ matrix.id }}
+          path: |
+            desktop/release/*.dmg
+            desktop/release/*.pkg
+            desktop/release/*-setup.exe
+            desktop/release/Nota-recognition-*.tar.gz
+            desktop/release/Nota-java-*.tar.gz
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    name: Реліз
+    needs: installers
+    if: startsWith(github.ref, 'refs/tags/v') || contains(github.event.head_commit.message, '[release]')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: Реліз на GitHub із установниками
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then TAG="$GITHUB_REF_NAME"; else TAG="v$(node -p "require('./desktop/package.json').version")"; fi
+          VERSION="${TAG#v}"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::Реліз $TAG уже є — підніміть version у desktop/package.json"
+            exit 1
+          fi
+          # Опис змін — перший розділ desktop/CHANGES.md (до наступного «## »).
+          awk '/^## /{n++} n==1 && !/^## /' desktop/CHANGES.md | sed '/./,$!d' > notes.md
+          [ -s notes.md ] || echo "Nota $VERSION." > notes.md
+          gh release create "$TAG" out/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Nota $VERSION" --notes-file notes.md
+      # Сайт одразу перепитує GitHub і готує заново сторінки з версією (lib/release-refresh.ts) — без цього
+      # новий випуск з'являвся на сайті й у програмах за 10–20 хвилин. Не вийшло — лише попередження: сайт
+      # однаково покаже випуск сам, а сам випуск уже готовий.
+      - name: Сайт одразу показує новий випуск
+        continue-on-error: true
+        run: |
+          VERSION="$(node -p "require('./desktop/package.json').version")"
+          SITE="${{ vars.SITE_URL || 'https://baptist.com.ua' }}"
+          UA="Mozilla/5.0 (X11; Linux x86_64) nota-release"
+          curl -fsS -m 60 -X POST -A "$UA" "$SITE/api/releases/refresh" || echo "::warning::Сайт не відповів на виклик"
+          echo
+          for i in $(seq 1 12); do
+            sleep 10
+            if curl -fsS -m 30 -A "$UA" "$SITE/api/nota-desktop/latest" | grep -q "\"version\":\"$VERSION\"" \
+              && curl -fsS -m 30 -A "$UA" "$SITE/notes/desktop" | grep -q "Nota-$VERSION-"; then
+              echo "Сайт показує Nota $VERSION (через $((i * 10)) с після виклику)"
+              exit 0
+            fi
+            # ще не видно — нагадати (сайт сам не перепитує GitHub частіше, ніж раз на 15 с)
+            [ $((i % 2)) -eq 0 ] && { curl -fsS -m 60 -X POST -A "$UA" "$SITE/api/releases/refresh" >/dev/null || true; }
+          done
+          echo "::warning::Сайт ще не показує Nota $VERSION — покаже сам протягом 10–20 хвилин"

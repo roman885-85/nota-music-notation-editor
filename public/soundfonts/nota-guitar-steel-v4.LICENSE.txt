@@ -1,0 +1,33 @@
+nota-guitar-steel-v4.sf3 — steel-string acoustic guitar and 12-string guitar for the Nota score player
+
+Source
+------
+AG-PT-set — Acoustic Guitar Playing Technique dataset
+by Domenico Stefani and Luca Turchet (Creative, Intelligent, and Multisensory Interactions Laboratory,
+University of Trento), 2023. https://doi.org/10.5281/zenodo.10159492
+
+Related paper: D. Stefani, G. A. Giudici, L. Turchet. "On the Importance of Temporally Precise Onset Annotations for
+Real-Time Music Information Retrieval: Findings from the AG-PT-set Dataset". Audio Mostly 2024.
+https://doi.org/10.1145/3678299.3678325
+
+Used here: the recordings of one guitar (Taylor 114ce, LR Baggs Anthem pickup system) by one player, techniques
+"pick over the soundhole", "palm mute" and "natural harmonics" (frets 12, 7 and 5), with the dataset's onset and
+pitch labels.
+
+License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+
+Changes (made for the Nota score editor, https://baptist.com.ua/notes — not by the dataset authors):
+- the recordings were cut into single notes at the labelled onsets (every fret of every string, three dynamics,
+  the first of three repetitions; the second repetition of strings 1-4 is used for the 12-string pairs);
+- an equalizer was applied (+3 dB at 250 Hz, -6 dB at 550 Hz, -7 dB at 2 kHz) to bring the pickup-system
+  recording closer to microphone recordings of acoustic guitars; levels were evened, overall gain was changed;
+- notes that the player stopped (or that were cut by the next note) after 1-2 seconds were extended with a
+  decaying loop that continues the decay rate measured before the stop;
+- the 12-string presets combine each note with a second, slightly detuned and delayed note: another recorded
+  repetition (unison pairs) or the recording of the note one octave higher from a thinner string (octave pairs);
+- everything was converted to a SoundFont 3 (Ogg Vorbis) bank with one preset per string.
+Build scripts in the Nota sources: tools/soundfont/build_taylor.sh, agpt_sfz.py, sfz_to_sf2.mjs,
+guitar_strings.mjs, guitar_twelve.mjs.
+
+This derived work is distributed under the same license (CC BY 4.0). No endorsement by the dataset authors is implied.

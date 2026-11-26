@@ -1,0 +1,162 @@
+# Nota — нотний редактор
+
+[Українська](#nota--нотний-редактор) · [English](#english)
+
+**Nota** — нотний редактор для macOS і Windows: ноти зі словами кількох куплетів, живий звук кожної партії, гітара з
+табулатурою й грифом, читання PDF і фото нот, MusicXML, MIDI, Guitar Pro. Той самий редактор працює й у браузері.
+
+![Головне вікно Nota: хорал на чотири голоси зі словами, клавіатура, властивості ноти й програвач](docs/screenshots/editor.png)
+
+**Завантажити:** [останній випуск](../../releases/latest) — macOS 11 і новіші (Apple M1 і новіші та Intel; `.pkg` і
+`.dmg`) і Windows 10/11 (`.exe`). Програма сама пропонує оновлення, щойно тут з'являється новий випуск.
+
+| Коротко | |
+| --- | --- |
+| Набір | клавіатура комп'ютера, фортепіано на екрані, миша; тривалості, паузи, крапки, тріолі, ліги, форшлаги, акорди, кілька голосів на нотоносці |
+| Слова | під нотами, по складах, кілька куплетів; слова куплетів можна вставити цілком |
+| Знаки | динаміка й вилки, штрихи, фермати, прикраси, тремоло, повтори й вольти, сеньйо й кода, ремарки й темп, букви акордів |
+| Звук | кожна партія своїм інструментом, простір зали; знаки й ремарки звучать, як у живого музиканта; метроном, відлік такту, темп і тональність |
+| Гітара | ноти з табулатурою чи сама табулатура, гриф, аплікатура акордів, прийоми гри |
+| Відкриває | MusicXML (`.musicxml`, `.xml`, `.mxl`), MIDI (`.mid`, `.kar`), Guitar Pro (`.gp`, `.gp3`–`.gp5`, `.gpx`), MuseScore (`.mscz`, `.mscx`), ABC, NoteWorthy (`.nwc`), MEI, Humdrum, PAE, EsAC, Volpiano; PDF і фото нот |
+| Зберігає | `.nota`, MusicXML, MIDI, PDF і друк, звук WAV і MP3 |
+| PDF і фото | PDF, набраний у нотній програмі, читається точно, за набором, без інтернету; скани й фото — доповненням «Розпізнавання без інтернету» або через сайт |
+| Мови | українська, English, русский |
+| Довідка | посібник у програмі й 62 короткі [відеоуроки](https://baptist.com.ua/notes/guide) |
+
+## Набір і правка
+
+- Нота — латинськими літерами `C D E F G A B`, кнопками «до»…«сі» чи клавішами фортепіано на екрані; тривалість —
+  кнопками чи цифрами (`7` — ціла, `5` — чверть, `4` — восьма…); акорд — `Shift` + літера.
+- Мишею: перетягнути ноту на інше місце, меню правою кнопкою, виділення кількох тактів — копіювати, вставити, перенести.
+- Акорди, кілька голосів на одному нотоносці, партії на кількох нотоносцях (фортепіано, орган, хор).
+- Тональність, розмір, повтори, вольти, переноси рядків; «Рядки як у нотах» — рядки, як у книзі.
+- Нічого не губиться: після збою програма відновлює незбережене.
+
+## Звук
+
+- Кожна партія звучить своїм інструментом у просторі зали; гучність і панорама — для кожної партії.
+- Знаки звучать: динаміка й вилки, штрихи, фермати, прикраси, ремарки (rit., accel., a tempo, cresc., dim., pizz.
+  та інші) — як у живого музиканта, що грає все написане.
+- Метроном, відлік такту, повтори й вольти, усі куплети, темп і тональність під час гри.
+- Основний звуковий банк і простір зали — у самій програмі; живі інструменти (орган, струнні, духові, хор, рояль,
+  гітари, ударні…) — у вікні «Доповнення», завантажуються лише за вашою згодою.
+
+## Гітара
+
+![Гітара: ноти з табулатурою, гриф і аплікатура акордів твору](docs/screenshots/guitar.png)
+
+- Ноти з табулатурою, самі ноти чи сама табулатура — перемикач угорі.
+- Гриф: клік по ладу — нота звідти; `Alt` + цифри — лад, `Alt` + `↑` `↓` — інша струна; під час гри гриф показує ноти,
+  що звучать.
+- Акорди твору з аплікатурою; акорд — прямо з грифа.
+- Прийоми: легато (hammer-on, pull-off), слайди, підтяжки, вібрато, приглушення долонею, флажолети, «примарні» й мертві
+  ноти, удар униз і вгору, расгеадо.
+- Файли Guitar Pro відкриваються з усіма партіями, строєм і капо.
+
+## PDF і фото нот
+
+- PDF, набраний у нотній програмі, читається точно — за самими знаками набору, без інтернету.
+- Скан чи фото — доповнення «Розпізнавання без інтернету» (Audiveris і мови Tesseract, завантажується окремо) або
+  розпізнавання через сайт (потрібен інтернет).
+- Ноти, слова під ними й знаки відкриваються для правки.
+
+## Відеоуроки й посібник
+
+![Довідка: відеоуроки з мініатюрами, назвами й описами, пошук; посібник розділами](docs/screenshots/lessons.png)
+
+«Довідка → Відеоуроки й посібник…»: 62 короткі уроки з мініатюрами, назвами й описами, пошук; посібник розділами.
+Уроки — без звуку: що робити, написано внизу кадру. Мініатюри лежать у самій програмі, відео — на
+[сторінці уроків](https://baptist.com.ua/notes/guide).
+
+## Перший запуск
+
+Платного підпису Apple чи Microsoft немає:
+- **macOS** — `.pkg` ставить Nota в «Програми» звичайним установником; якщо macOS питає «Відкрити?», — права кнопка
+  на Nota → «Відкрити».
+- **Windows** — «Windows захистила ваш ПК» → «Докладніше» → «Виконати все одно».
+
+Оновлення програма шукає сама: під час запуску й поки відкрита. Новий установник вона завантажує сама, звіряє розмір і
+SHA-256 і ставить, коли програму закривають. Одразу — «Довідка → Перевірити оновлення…» (Windows) чи «Nota →
+Перевірити оновлення…» (macOS).
+
+## Як зібрати
+
+Потрібен Node.js 22.
+
+```sh
+cd desktop
+npm ci
+npm run build        # вікно й головний процес → dist/
+npm start            # запустити зібране
+npm run typecheck
+npm run smoke        # самоперевірка: набір, збереження, вивантаження, збій, закриття (Linux — xvfb-run -a npm run smoke)
+npm run dist:mac-arm64   # установники: dist:mac-arm64, dist:mac-x64, dist:win → desktop/release/
+```
+
+Перевірки редактора й звуку — з кореня репозиторію:
+
+```sh
+node tools/scan-ts/run.mjs ../../scripts/check-nota-edit.mts      # правки нот
+node tools/scan-ts/run.mjs ../nota-edit/edit-check.ts 40000 1     # 40 000 випадкових правок
+node tools/scan-ts/run.mjs ../../scripts/check-nota-guitar.mts    # гітара й табулатура
+node tools/scan-ts/run.mjs ../../scripts/fetch-sounds.mts         # звукові банки для перевірки звуку (~450 МБ)
+node tools/scan-ts/run.mjs ../../scripts/check-nota-sound.mts     # звук
+```
+
+**Випуск:** підняти `version` у `desktop/package.json`, дописати зверху розділ у `desktop/CHANGES.md` і закомітити з
+`[release]` в описі. GitHub (`.github/workflows/build.yml`) перевірить, збере установники для Mac і Windows і
+опублікує випуск `vX.Y.Z` з описом із `CHANGES.md`. `[installers]` — ті самі установники без випуску.
+
+## Як влаштовано
+
+- `components/nota/`, `lib/nota/` — редактор: формат нот (`lib/nota/types.ts`), правка, малювання (Verovio), звук
+  (SpessaSynth), читання й запис форматів, точне читання PDF.
+- `desktop/` — програма на Electron 37 (остання версія з підтримкою macOS 11): вікна, меню, файли, друк, доповнення,
+  оновлення. Докладно — [`desktop/README.md`](desktop/README.md).
+- `public/` — рушій нот Verovio, звуковий рушій, шрифт нот, основний звуковий банк, відгук зали, мініатюри уроків.
+- `tools/scan/` — словники форм нот і шрифти URW для точного читання PDF.
+- `scripts/`, `tools/nota-edit/` — перевірки.
+
+## Вільні частини всередині
+
+Verovio (LGPL-3.0), SpessaSynth (Apache-2.0), pdf.js (Apache-2.0), звуковий банк GeneralUser GS, шрифти Tinos і URW
+(SIL OFL 1.1), записи інструментів (CC0, CC BY, CC BY-SA, CC Sampling Plus); доповнення «Розпізнавання без інтернету» —
+Audiveris (AGPL-3.0) і Tesseract (Apache-2.0). Повний перелік з авторами, адресами й змінами —
+[`desktop/scripts/assets.mjs`](desktop/scripts/assets.mjs) (у програмі — `licenses/README.txt`), тексти ліцензій —
+[`desktop/licenses`](desktop/licenses).
+
+---
+
+## English
+
+**Nota** is a music notation editor for macOS and Windows: notes with lyrics in several verses, realistic playback of
+every part, guitar with tablature and a fretboard, reading PDFs and photos of sheet music, MusicXML, MIDI, Guitar Pro.
+The same editor also runs in the browser.
+
+**Download:** [latest release](../../releases/latest) — macOS 11 or later (Apple Silicon and Intel; `.pkg` and `.dmg`)
+and Windows 10/11 (`.exe`). The app offers updates by itself as soon as a new release appears here.
+
+- **Entry:** computer keyboard, on-screen piano, mouse; durations, rests, dots, tuplets, ties, grace notes, chords,
+  several voices per staff; lyrics by syllables, several verses.
+- **Markings:** dynamics and hairpins, articulations, fermatas, ornaments, tremolo, repeats and voltas, segno and coda,
+  text directions and tempo, chord symbols.
+- **Sound:** every part has its own instrument in a hall; markings and directions are played like a live musician would;
+  metronome, count-in, tempo and key changes. More live instruments (organ, strings, winds, choir, piano, guitars,
+  drums…) download in the *Add-ons* window, only with your consent.
+- **Guitar:** notation with tablature or tablature only, fretboard, chord fingerings, techniques (legato, slides, bends,
+  vibrato, palm mute, harmonics, ghost and dead notes, up/down strums, rasgueado); Guitar Pro files open with all
+  tracks, tuning and capo.
+- **Opens** MusicXML, MIDI, Guitar Pro, MuseScore, ABC, NoteWorthy, MEI, Humdrum, PAE, EsAC, Volpiano, PDFs and photos;
+  **saves** `.nota`, MusicXML, MIDI, PDF and print, WAV and MP3.
+- **PDF and photos:** a PDF typeset in notation software is read exactly, offline; scans and photos — with the
+  *Offline recognition* add-on (Audiveris and Tesseract) or online.
+- **Languages:** Ukrainian, English, Russian. **Help:** a built-in manual and 62 short silent
+  [video lessons](https://baptist.com.ua/en/notes/guide) with captions.
+
+**First run:** there is no paid Apple or Microsoft signature. On macOS, if asked, right-click Nota → *Open*; on Windows,
+*Windows protected your PC* → *More info* → *Run anyway*.
+
+**Build:** Node.js 22; `cd desktop && npm ci && npm run build && npm start`. Checks and the release procedure are listed
+in the Ukrainian section above (`[release]` in a commit message → `.github/workflows/build.yml` builds the installers
+and publishes `vX.Y.Z`). Third-party parts and their licenses: [`desktop/licenses`](desktop/licenses) and
+[`desktop/scripts/assets.mjs`](desktop/scripts/assets.mjs).

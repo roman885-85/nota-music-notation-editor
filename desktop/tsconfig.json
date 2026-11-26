@@ -1,0 +1,38 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["dom", "dom.iterable", "esnext"],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "types": ["node", "vite/client"],
+    "baseUrl": ".",
+    "paths": {
+      "@/components/i18n/lang-provider": ["./src/renderer/shims/lang-provider.tsx"],
+      "@/components/i18n/link": ["./src/renderer/shims/link.tsx"],
+      "@/*": ["../*"],
+      "@breezystack/lamejs": ["./node_modules/@breezystack/lamejs"],
+      "react": ["./node_modules/@types/react"],
+      "react/*": ["./node_modules/@types/react/*"],
+      "react-dom": ["./node_modules/@types/react-dom"],
+      "react-dom/*": ["./node_modules/@types/react-dom/*"],
+      "lucide-react": ["./node_modules/lucide-react"],
+      "spessasynth_lib": ["./node_modules/spessasynth_lib"],
+      "spessasynth_core": ["./node_modules/spessasynth_core"],
+      "pdfjs-dist/*": ["./node_modules/pdfjs-dist/*"],
+      "tailwind-merge": ["./node_modules/tailwind-merge"],
+      "clsx": ["./node_modules/clsx"],
+      "@moonwave99/fretboard.js": ["./node_modules/@moonwave99/fretboard.js"],
+      "svguitar": ["./node_modules/svguitar"],
+      "@tombatossals/chords-db/*": ["./node_modules/@tombatossals/chords-db/*"],
+      "@coderline/alphatab": ["./node_modules/@coderline/alphatab"]
+    }
+  },
+  "include": ["src/**/*.ts", "src/**/*.tsx", "vite.config.ts"]
+}

@@ -1,0 +1,11 @@
+node_modules/
+.DS_Store
+*.log
+
+# Звукові банки інструментів — доповнення, програма й сайт качають їх окремо (scripts/fetch-sounds.mts для перевірок);
+# у репозиторії — лише основний банк і відгук зали, які програма має одразу.
+/public/soundfonts/*.sf2
+/public/soundfonts/*.sf3
+/public/soundfonts/*.wav
+!/public/soundfonts/nota-gm-v1.sf3
+!/public/soundfonts/nota-church-ir-v2.wav

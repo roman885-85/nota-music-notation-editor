@@ -1,0 +1,40 @@
+nota-guitar-clean-v4.sf3, nota-guitar-jazz-v4.sf3, nota-guitar-muted-v2.sf3, nota-guitar-overdrive-v4.sf3,
+nota-guitar-distortion-v4.sf3 — electric guitars for the Nota score player
+
+Source
+------
+EG-IPT — Electric Guitar Instrumental Playing Techniques dataset
+by Marco Fiorini, Nicolas Brochec, Joakim Borg and Riccardo Pasini (2025).
+https://doi.org/10.5281/zenodo.15205644
+
+A 2005 Gibson SG Standard (two humbuckers) through an EVH 5150 III 50W 6L6 tube amplifier and a Mesa 4x12 cabinet,
+recorded in a studio at 96 kHz / 24 bit; every fret of every string was recorded as a separate note for each
+playing technique.
+
+License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+
+Changes (made for the Nota score editor, https://baptist.com.ua/notes — not by the dataset authors):
+- three techniques were used: "ordinario" (plain notes), "muted" (palm-muted notes) and natural harmonics
+  (2nd, 3rd and 4th partials of each open string);
+  clean guitar — both pickups (HB-couple), close condenser microphone (cond);
+  jazz guitar — neck pickup (HB-neck), ribbon microphone (rib);
+  muted guitar — the palm-muted notes of the clean guitar as an instrument of its own;
+  overdrive and distortion guitars — the direct-input (DI) recordings of the bridge pickup (HB-bridge), processed
+  through Neural Amp Modeler (by Steven Atkinson, MIT license) with community captures of tube amplifiers with
+  cabinets ("Bug333-Crunch-NoDrive-Cab" and "Bugera6262-Lead-NoDrive-Cab" by Phillipe P, from the collection
+  https://github.com/pelennor2170/NAM_models, GPL-3.0 — the captures are tools and are not part of the banks),
+  with a high-pass filter before the amplifier, a noise gate keyed by the DI signal, and an equaliser after the
+  amplifier (a 12 dB/octave low-pass near 2.5-2.8 kHz and a 6 dB cut at 3.15 kHz) that brings the tone to the
+  spectrum of live recordings of distorted guitars;
+- the recordings were resampled to 44.1 kHz (48 kHz for the re-amped guitars) / 16 bit, leading silence was removed,
+  plain notes were trimmed to 5-7 seconds (clean and jazz guitars: with a fade-out), levels were evened between
+  notes and strings, overall gain was changed;
+- palm-muted notes that the player stopped after about 0.25 s were extended with a decaying loop that continues
+  the decay rate measured before the stop; the plain notes of the overdrive and distortion guitars are extended
+  in the same way from the end of the 5-second recording; amplifier noise after naturally decayed notes was trimmed;
+- everything was converted to SoundFont 3 (Ogg Vorbis) banks with one preset per string.
+Build scripts in the Nota sources: tools/soundfont/build_egipt.sh, egipt_sfz.py, reamp.py, sfz_to_sf2.mjs,
+guitar_strings.mjs.
+
+This derived work is distributed under the same license (CC BY 4.0). No endorsement by the dataset authors is implied.

@@ -1,0 +1,60 @@
+{
+  "name": "nota-desktop",
+  "productName": "Nota",
+  "version": "1.0.27",
+  "description": "Nota — нотний редактор церкви «Відродження»: ноти зі словами, звук, MusicXML, MIDI, PDF",
+  "author": {
+    "name": "Церква «Відродження», Дніпро",
+    "url": "https://baptist.com.ua"
+  },
+  "homepage": "https://baptist.com.ua/notes/desktop",
+  "license": "UNLICENSED",
+  "private": true,
+  "type": "module",
+  "main": "dist/main/main.cjs",
+  "scripts": {
+    "assets": "node scripts/assets.mjs",
+    "build:renderer": "vite build",
+    "build:main": "node scripts/build-main.mjs",
+    "build": "npm run assets && npm run build:renderer && npm run build:main",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "start": "npm run build && electron .",
+    "dist:mac-arm64": "npm run build && electron-builder --mac --arm64 --publish never",
+    "dist:mac-x64": "npm run build && electron-builder --mac --x64 --publish never",
+    "dist:win": "npm run build && electron-builder --win --x64 --publish never",
+    "dist:linux": "npm run build && electron-builder --linux dir --publish never",
+    "smoke": "node scripts/smoke.mjs",
+    "recognition-module": "node scripts/recognition-module.mjs"
+  },
+  "devDependencies": {
+    "@coderline/alphatab": "1.8.4",
+    "@fontsource/cormorant-garamond": "5.3.0",
+    "@fontsource/jost": "5.3.0",
+    "@moonwave99/fretboard.js": "0.2.13",
+    "@tailwindcss/vite": "4.3.3",
+    "@tombatossals/chords-db": "0.5.1",
+    "@types/node": "^22",
+    "@types/react": "19.2.14",
+    "@types/react-dom": "19.2.3",
+    "@vitejs/plugin-react": "6.1.1",
+    "clsx": "2.1.1",
+    "electron": "37.10.3",
+    "electron-builder": "26.15.3",
+    "esbuild": "0.28.2",
+    "lucide-react": "1.17.0",
+    "pdfjs-dist": "4.10.38",
+    "playwright-core": "1.56.1",
+    "react": "19.2.4",
+    "react-dom": "19.2.4",
+    "spessasynth_core": "4.3.22",
+    "spessasynth_lib": "4.3.14",
+    "svguitar": "2.6.2",
+    "tailwind-merge": "3.4.0",
+    "tailwindcss": "4.3.3",
+    "typescript": "5.7.3",
+    "vite": "8.3.1"
+  },
+  "dependencies": {
+    "@breezystack/lamejs": "^1.2.7"
+  }
+}
