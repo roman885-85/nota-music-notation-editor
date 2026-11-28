@@ -9,11 +9,12 @@ import { join } from "node:path"
 import { parentPort, workerData } from "node:worker_threads"
 import { gunzipSync } from "node:zlib"
 import { Scanner } from "@/lib/nota/scan/read"
+import { triage } from "@/lib/nota/scan/triage"
 import { urwFontDataFactory } from "@/lib/nota/scan/urw"
 
 type Req = { id: number; name: string; data: Uint8Array }
 export type ScanWorkerReply =
-  | { id: number; ok: true; kind: "corel" | "font"; nota: string | null; problems: string[]; notes: string[]; left: number; bars: number; title: string }
+  | { id: number; ok: true; kind: "corel" | "font"; nota: string | null; problems: string[]; notes: string[]; left: number; bars: number; title: string; noteIssues: string[]; skipped: string[]; leftNotes: number; noteProblems: number }
   | { id: number; ok: false; error: string }
 
 const dir = (workerData as { dir: string }).dir
@@ -33,7 +34,9 @@ async function read(req: Req): Promise<ScanWorkerReply> {
   try {
     const title = req.name.replace(/\.[^.]+$/, "")
     const r = await scanner.read(pdfjs as never, doc as never, "auto", title, null)
-    return { id: req.id, ok: true, kind: r.kind, nota: r.doc ? JSON.stringify(r.doc) : null, problems: r.r.problems, notes: r.r.notes, left: r.r.left.length, bars: r.r.bars, title: (r.doc?.meta.title as string | undefined) ?? title }
+    // Приоритеты владельца (lib/nota/scan/triage.ts): ноты и их вид — проверять; надписи и знаки игры — пропущены с замечаниями
+    const t = triage(r.r.problems, r.r.left, (r.r.meta as { unread?: string[] }).unread ?? [], r.leftInStaff)
+    return { id: req.id, ok: true, kind: r.kind, nota: r.doc ? JSON.stringify(r.doc) : null, problems: r.r.problems, notes: r.r.notes, left: r.r.left.length, bars: r.r.bars, title: (r.doc?.meta.title as string | undefined) ?? title, noteIssues: t.noteIssues, skipped: t.skipped, leftNotes: t.leftNotes, noteProblems: t.noteProblems }
   } finally {
     await doc.destroy()
   }

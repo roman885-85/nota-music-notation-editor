@@ -47,7 +47,11 @@ export type AddonResult = { id: string; error?: string }
  * або «через сайт» (доповнення немає й людина так вибрала), або скасовано.
  */
 /** nota — PDF прочитано точно, за набором (src/main/scan.ts): готовий документ Nota (JSON). */
-export type RecognizeReply = { mxl: Uint8Array[]; original?: PdfOriginal | null } | { nota: string } | { via: "site" } | { cancelled: true }
+/**
+ * nota — PDF прочитано точно, за набором. remarks — места в нотах и их виде, которые просят проверить (приоритеты 1–2);
+ * skipped — надписи и знаки игры, которые не вошли (приоритет 3): показываются после открытия.
+ */
+export type RecognizeReply = { mxl: Uint8Array[]; original?: PdfOriginal | null } | { nota: string; remarks?: string[]; skipped?: string[] } | { via: "site" } | { cancelled: true }
 
 export type DocStatePayload = { dirty: boolean; title: string; empty: boolean }
 

@@ -198,7 +198,12 @@ function mergeHairlines(lines: [number, number, number, number][]): [number, num
 type StaveRaw = [number, number, number[], number]
 
 /** Лежачі лінії → стани: п'ять ліній однієї довжини з рівним кроком. Повертає [стани (x0, x1, [y…], товщина), решта]. */
-function findStavesRaw(hs: Seg[]): [StaveRaw[], Seg[]] {
+/**
+ * Лежачі лінії → стани: п'ять ліній однієї довжини з рівним кроком. Стан біля краю аркуша (сторінка обрізає нижню чи верхню лінію:
+ * «Як пливуть хмари-p2», остання система сягає краю й далі) видно чотирма лініями — п'ята за краєм: чотири лінії з рівним кроком,
+ * у яких бракуюча лежить на краї аркуша чи за ним (ближче 0,8 pt), — стан із добудованою п'ятою лінією.
+ */
+function findStavesRaw(hs: Seg[], pageH?: number): [StaveRaw[], Seg[]] {
   const groups = new Map<string, Seg[]>()
   for (const s of hs) {
     if (s[2] - s[0] < 70) continue
@@ -222,6 +227,28 @@ function findStavesRaw(hs: Seg[]): [StaveRaw[], Seg[]] {
         for (const s of five) used.add(s)
         i += 5
       } else i += 1
+    }
+    if (pageH) {
+      const rem = ls.filter((s) => !used.has(s))
+      let j = 0
+      while (j + 3 < rem.length) {
+        const four = rem.slice(j, j + 4)
+        const ys = four.map((s) => s[1])
+        const gaps = [ys[1] - ys[0], ys[2] - ys[1], ys[3] - ys[2]]
+        const g = (gaps[0] + gaps[1] + gaps[2]) / 3.0
+        if (2.5 <= g && g <= 14 && Math.max(...gaps) - Math.min(...gaps) < 0.06 * g + 0.05) {
+          let ys5: number[]
+          if (ys[3] + g >= pageH - 0.8) ys5 = [...ys, ys[3] + g]
+          else if (ys[0] - g <= 0.8) ys5 = [ys[0] - g, ...ys]
+          else {
+            j += 1
+            continue
+          }
+          staves.push([Math.min(...four.map((s) => s[0])), Math.max(...four.map((s) => s[2])), ys5, rem[j][4]])
+          for (const s of four) used.add(s)
+          j += 4
+        } else j += 1
+      }
     }
   }
   return [staves, hs.filter((s) => !used.has(s))]
@@ -309,7 +336,7 @@ export function loadFontPage(f: FontFile, pno: number, fl: FontLabeler): [G[], n
     }
     close(run)
   }
-  const [staves, hrest] = findStavesRaw(hs)
+  const [staves, hrest] = findStavesRaw(hs, p.h)
   if (!staves.length) return [[], 1.0]
   const sps = staves.map((st) => (st[2][4] - st[2][0]) / 4.0).sort((a, b) => a - b)
   const sp = sps[Math.floor(sps.length / 2)]

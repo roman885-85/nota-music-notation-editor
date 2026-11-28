@@ -1002,6 +1002,25 @@ function PartsSection({ doc, apply, onTryInstrument, onTryKit }: InspectorProps)
                   <option value={-2}>{t("На дві октави нижче")}</option>
                   <option value={1}>{t("На октаву вище")}</option>
                 </select>
+                {/* Строй транспонуючого інструмента (NotaPart.transpose, півтонів): ноти записано в строї, а звучать інакше. */}
+                {!part.kit && (
+                  <select
+                    value={part.transpose ?? 0}
+                    onChange={(ev) => apply((d) => E.setPart(d, pi, { transpose: Number(ev.target.value) }))}
+                    className={cx(inputBase, "h-9 text-sm")}
+                    aria-label={t("Строй інструмента")}
+                    title={t("Транспонувальний інструмент: ноти записано в строї, а звучать інакше — ноти не міняються")}
+                  >
+                    <option value={0}>{t("Без строю (як записано)")}</option>
+                    <option value={-2}>{t("У B (кларнет, корнет, труба): тоном нижче")}</option>
+                    <option value={-3}>{t("У A (кларнет): малою терцією нижче")}</option>
+                    <option value={-7}>{t("У F (валторна): квінтою нижче")}</option>
+                    <option value={-9}>{t("У Es (альтовий ріжок, саксофон): великою секстою нижче")}</option>
+                    <option value={-14}>{t("У B (тенор, баритон): ноною нижче")}</option>
+                    <option value={3}>{t("У Es (малий кларнет): малою терцією вище")}</option>
+                    {![0, -2, -3, -7, -9, -14, 3].includes(part.transpose ?? 0) && <option value={part.transpose ?? 0}>{t("Свій строй: {n} півтонів", { n: part.transpose ?? 0 })}</option>}
+                  </select>
+                )}
                 {part.staves.map((st, k) =>
                   frettedKind(part.program) || st.tab ? <TabControls key={`tab${k}`} st={st} program={part.program} onChange={(tab) => apply((d) => E.setStaffTab(d, pi, k, tab ?? null))} /> : null,
                 )}

@@ -539,6 +539,7 @@ export function build(bars: Bar[], systems: System[], meta: Record<string, any> 
               d += add
             }
             ev = { d: durStr(d), n: names }
+            if (e.heads.some((h) => h.shape === "x")) ev.head = "x" // хрестик замість голівки (x:headx)
             if (e.heads.some((h) => h.acc !== null)) ev._acc = true // у ноти свій знак альтерації (для fixTies)
             if (e.heads.some((h) => h.dashed)) ev._dash = true // до ноти веде пунктирна зв'язувальна ліга
             if (e.heads.some((h) => h.tie && h.dash_out)) ev.tieDash = true // ліга від цієї ноти — пунктирна
@@ -628,6 +629,14 @@ export function build(bars: Bar[], systems: System[], meta: Record<string, any> 
     }
     m.s = staves
     doc.measures.push(m as NMeasure)
+    // Багатотактова пауза (place): такт із числом N — N таких тактів; розгортається наприкінці збірки (номери тактів у кроках вище —
+    // за надрукованими), коли всі стани такту мовчать
+    const mr = Math.max(0, ...b.parts.map((p_: any) => p_.multirest ?? 0))
+    if (mr > 1) {
+      if (staves.every((st) => !st || (st.v ?? []).every((v: NEv[]) => v.every((e) => "tup" in e || (e as any).r))))
+        (m as any)._mr = mr
+      else problems.push(`такт ${doc.measures.length}: многотактовая пауза на ${mr} тактов у стана при нотах на другом стане этого такта — не расширена`)
+    }
   }
   splitShared(doc, shared, problems, notesOut)
   leadDashes(doc, notesOut)
@@ -642,6 +651,24 @@ export function build(bars: Bar[], systems: System[], meta: Record<string, any> 
   orderInWords(doc, problems)
   grandStaff(doc, systems, notesOut)
   dashedMarks(doc, problems)
+  // Багатотактові паузи → N тактів порожньої паузи. Знаки кінця (подвійна риска, кінець репризи, перенесення рядка) — в останнього
+  // з них, дужка вольти — у всіх; початки (розмір, ключ, темп, напис, початок репризи) лишаються в першого.
+  const expanded: NMeasure[] = []
+  for (const m of doc.measures) {
+    const n = (m as any)._mr ?? 1
+    delete (m as any)._mr
+    expanded.push(m)
+    for (let k = 1; k < n; k++) {
+      const c: any = { s: m.s.map(() => ({ v: [[{ d: "m", r: true }]] })) }
+      if ((m as any).ending?.length) c.ending = [...(m as any).ending]
+      expanded.push(c)
+    }
+    if (n > 1) for (const k of ["bar", "repEnd", "brk"]) if (k in m) {
+      ;(expanded[expanded.length - 1] as any)[k] = (m as any)[k]
+      delete (m as any)[k]
+    }
+  }
+  doc.measures = expanded
   // робочі позначки подій (імена з «_») у запис не йдуть
   const clean = (evs: NEv[]) => {
     for (const e of evs) {

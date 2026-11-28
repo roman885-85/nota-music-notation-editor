@@ -41,6 +41,8 @@ export type SoundLine = {
   kit?: boolean
   /** На скільки октав нижче звучить партія (NotaPart.sounds). */
   sounds?: number
+  /** Строй транспонуючого інструмента, півтонів (NotaPart.transpose). */
+  transpose?: number
   /**
    * Канал легато-двійника (п. 66): ноти всередині зв'язної фрази грає двійник інструмента
    * (LEGATO_TWIN) на цьому каналі. Мікшер (гучність, «соло», вимкнення) — на обидва канали.
@@ -347,6 +349,7 @@ export function soundLines(doc: NotaDoc, programs: Record<string, number> = {}, 
           program,
           ...(part.kit ? { kit: true } : {}),
           ...(sounds ? { sounds } : {}),
+          ...(part.transpose && !part.kit ? { transpose: part.transpose } : {}),
         })
       }
       staff++
@@ -456,7 +459,7 @@ export function previewKeys(
   const part = doc.parts[staffOwner(doc, staff).part]
   const program = line?.program ?? part?.program ?? 0
   if (line?.kit ?? part?.kit) return { program, keys: pitches.map((p) => kitKey(drumKey(formatPitch({ ...p, tie: undefined, force: undefined })), program)), kit: true }
-  const shift = 12 * (line ? (line.sounds ?? 0) : lineSounds(part, program))
+  const shift = 12 * (line ? (line.sounds ?? 0) : lineSounds(part, program)) + (line ? (line.transpose ?? 0) : (part?.transpose ?? 0))
   return { program, keys: pitches.map((p) => Math.max(0, Math.min(127, midiOf(p) + shift))), kit: false }
 }
 
@@ -2150,7 +2153,7 @@ export function toMidi(input: NotaDoc, opts: MidiOptions = {}): {
                 const gm = kit ? kitKey(drumKey(t, gr.dk?.[gk]), staffLines[0]?.program ?? 0) : midiOf(gp) + ottava
                 for (const line of staffLines.slice(0, Math.max(1, staffLines.length))) {
                   if (targets.flat().length && !targets.flat().includes(line)) continue
-                  const sounding = line.kit ? gm : Math.max(0, Math.min(127, gm + (line.sounds ?? 0) * 12))
+                  const sounding = line.kit ? gm : Math.max(0, Math.min(127, gm + (line.sounds ?? 0) * 12 + (line.transpose ?? 0)))
                   const start = at + Math.round(gi * g)
                   const gv = appoggiatura ? Math.min(124, velocity + 4) : Math.max(1, velocity - 10)
                   const q: Played = { line, pitch: sounding, start, end: start + Math.round(g * 1.05), due: start + Math.round(g), velocity: gv, id: gr.id, measure: mi, pass }
@@ -2172,8 +2175,10 @@ export function toMidi(input: NotaDoc, opts: MidiOptions = {}): {
             lead = Math.round(graces.length * g)
             if (appoggiatura) velocity = Math.max(1, velocity - 6)
           }
-          // Прикраса на одноголосній ноті (трель, мордент, групето) — кілька коротких відрізків.
-          const orn = pitches.length === 1 && !kit ? note.art?.find((a) => ORNAMENT_KINDS.has(a)) : undefined
+          // Прикраса (трель, мордент, групето) — кілька коротких відрізків. У акорді вона на верхній ноті: решта звучить, як є
+          // (трель над акордом у друці пишеться при верхньому голосі; раніше такий знак мовчав).
+          const orn = !kit ? note.art?.find((a) => ORNAMENT_KINDS.has(a)) : undefined
+          const ornK = pitches.length === 1 ? 0 : pitches.reduce((best, q, i) => (midiOf(q) > midiOf(pitches[best]) ? i : best), 0)
           const arpeggioDown = pitches.length > 1 && !!note.art?.includes("arpeggioDown")
           const arpeggio = pitches.length > 1 && (note.art?.includes("arpeggio") || arpeggioDown || said.some((d) => d.kind === "arpeggio"))
           // Гітара по струнах: короткий акорд (до восьмої) з хвилястою лінією в бою, чи «rasg.» над ним, — не
@@ -2234,7 +2239,7 @@ export function toMidi(input: NotaDoc, opts: MidiOptions = {}): {
             const start0 = at + lead + (arpeggio && !rasg ? Math.round(Math.min(msTicks(40) * order, len / 2)) : 0)
             const body = Math.max(1, (p.tie ? len : soundLen) - lead - (start0 - at - lead))
             const pieces: { offset: number; length: number; key: number; soft: number }[] = []
-            const segs = orn && !p.tie ? ornament(orn, p, mc.key, body, msTicks, note.trillAlter) : null
+            const segs = orn && k === ornK && !p.tie ? ornament(orn, p, mc.key, body, msTicks, note.trillAlter) : null
             if (segs) for (const sg of segs) pieces.push({ offset: sg.offset, length: sg.length, key: midiOf(sg.pitch) + ottava, soft: sg.offset ? 6 : 0 })
             else if (tremStep && len - lead >= 2 * tremStep && !p.tie && roll === undefined) {
               // Тремоло заповнює всю тривалість ноти (без «повітря» звичайної ноти).
@@ -2244,7 +2249,7 @@ export function toMidi(input: NotaDoc, opts: MidiOptions = {}): {
             const tremPieces = !segs && pieces.length > 0
             const played: Played[] = receivers.map((line) => {
               // Партія може звучати нижче, ніж записана (контрабас, туба, бас-гітара).
-              const shift = line.kit ? 0 : (line.sounds ?? 0) * 12
+              const shift = line.kit ? 0 : (line.sounds ?? 0) * 12 + (line.transpose ?? 0)
               const sounding = line.kit ? midi : Math.max(0, Math.min(127, midi + shift))
               const tech = techFor(line)
               if (pieces.length && !(tremPieces && tech === "trem")) {
@@ -2337,7 +2342,7 @@ export function toMidi(input: NotaDoc, opts: MidiOptions = {}): {
             for (const q of gl.played) q.end = Math.min(q.end, startRun + 1)
             run.forEach((m, i) => {
               for (const q of gl.played) {
-                const shift = q.line.kit ? 0 : (q.line.sounds ?? 0) * 12
+                const shift = q.line.kit ? 0 : (q.line.sounds ?? 0) * 12 + (q.line.transpose ?? 0)
                 const st = startRun + Math.round((i * span) / run.length)
                 notes.push({ ...q, pitch: Math.max(0, Math.min(127, m + shift)), start: st, end: st + Math.max(1, Math.round(span / run.length)), due: st + Math.round(span / run.length), velocity: Math.max(1, q.velocity - 8), syl: undefined, lyric: undefined })
               }

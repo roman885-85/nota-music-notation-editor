@@ -46,6 +46,8 @@ export type Syl = {
   after_sep?: boolean
   before_sep?: boolean
   verses?: number[]
+  /** центр номера куплета перед слогом — запасне місце слога (tools/scan/lyrics.py: ключ 'mc') */
+  mc?: number
   tail_verses?: number[]
   cont?: boolean
   ldash?: boolean
@@ -168,6 +170,9 @@ export function syllables(line: Line): [Syl[], number | null] {
     if (mark[0] !== null && core.length) {
       d.verses = mark[0]
       d.glyphs = mark[1].concat(gl)
+      // Номер куплету стоїть під першою нотою рядка, а слово набране одразу за ним («1.Жизнь»): центр складу йде праворуч від своєї ноти на
+      // ширину номера — склад лишався «без ноти». Центр номера — запасне місце складу.
+      if (mark[1].length) d.mc = (Math.min(...mark[1].map((g) => g.x0)) + Math.max(...mark[1].map((g) => g.x1))) / 2
       mark[0] = null
       mark[1] = []
     }
@@ -317,7 +322,7 @@ export function syllables(line: Line): [Syl[], number | null] {
   }
   flush()
   // знаки розділення без літер — до ближнього складу
-  const res: Syl[] = []
+  let res: Syl[] = []
   out.forEach((s, i2) => {
     if (!s.core) {
       const gl2 = res.length ? s.x0 - res[res.length - 1].x1 : 1e9
@@ -347,6 +352,12 @@ export function syllables(line: Line): [Syl[], number | null] {
       const d = minKey(res, (d2) => Math.abs(d2.cx - g.cx))
       if (!d.glyphs.includes(g)) d.glyphs = d.glyphs.concat([g])
     }
+  }
+  // «a2» («а2», «a 2») під нотами партитури — вказівка «a due» (грають обидва інструменти), не слово: у слова не йде. Перенос з tools/scan/lyrics.py.
+  const adue = res.filter((d2) => /^[aаAА]\s?2[,.]?$/u.test(d2.text.trim()))
+  if (adue.length) {
+    for (const d2 of adue) for (const g of d2.glyphs) g.used = "adue"
+    res = res.filter((d2) => !adue.includes(d2))
   }
   const num = res.length && (res[0].verses ?? []).length === 1 ? res[0].verses![0] : null
   // письмо рядка: літери, однакові в кирилиці й латиниці, читаються за більшістю рядка
@@ -466,12 +477,62 @@ const asGroup = (a: Syl[], moved = false): SylGroup => {
   return g
 }
 
-type Unit = { grp: Syl[]; v: number; x0: number; x1: number; cx: number; cx2: number; cx3: number }
+type Unit = { grp: Syl[]; v: number; x0: number; x1: number; cx: number; cx2: number; cx3: number; mc: number | null }
 
 /**
  * Склади → ноти (обидві послідовності зліва направо). Одиниця розміщення — слово чи склад із голосними й прилиплі до
  * нього слова без голосних. Повертає [[нота, текст, перенос, склади]], [склади без ноти]].
  */
+/** x останньої ноти ланцюга лиг, залігованих на ноту j0 (у ноти без лиг — її x). */
+function tieEndOf(notes: Chord[], j0: number): number {
+  let xe = notes[j0].x
+  let q0 = j0 + 1
+  while (q0 < notes.length && notes[q0].heads.length > 0 && notes[q0].heads.every((h2) => h2.tie_src !== null && notes[q0 - 1].heads.some((h1) => h2.tie_src === h1))) {
+    xe = notes[q0].x
+    q0++
+  }
+  return xe
+}
+
+/**
+ * Склад без ноти, що стоїть строго над серединою ліги («зна-чит» з «чит» над серединою ліги від ноти до її продовження), лягає на ноту —
+ * початок цієї ліги, якщо в неї ще нема складу і порядок складів за нотами не порушується. Решту складів і нот розбір не чіпає.
+ * Перенос tie_mid_rescue з tools/scan/lyrics.py.
+ */
+export function tieMidRescue(got: Got[], free: Syl[], notes: Chord[]): [Got[], Syl[]] {
+  if (!free.length) return [got, free]
+  const out: Got[] = [...got]
+  const rest: Syl[] = []
+  const used = new Set<Chord>(out.map((t) => t[0]))
+  for (const sy of free) {
+    if (!sylHasGlyphs(sy) || vowels(sy.text) !== 1) {
+      rest.push(sy)
+      continue
+    }
+    const cand: number[] = []
+    notes.forEach((n, j) => {
+      if (!used.has(n) && n.x < sy.cx && sy.cx < tieEndOf(notes, j)) cand.push(j)
+    })
+    if (cand.length !== 1) {
+      rest.push(sy)
+      continue
+    }
+    const n = notes[cand[0]]
+    const before = out.filter((t) => t[3].length && sylHasGlyphs(t[3][0]) && t[3][0].cx < sy.cx)
+    const after = out.filter((t) => t[3].length && sylHasGlyphs(t[3][0]) && t[3][0].cx > sy.cx)
+    if (before.some((t) => t[0].x >= n.x) || after.some((t) => t[0].x <= n.x)) {
+      rest.push(sy)
+      continue
+    }
+    const g = [sy] as SylGroup
+    out.push([n, sy.text, sy.hyph, g])
+    used.add(n)
+    n.span_end = tieEndOf(notes, cand[0]) // для dev: склад над серединою ліги не «збоку» від ноти
+  }
+  out.sort((a, b) => a[0].x - b[0].x)
+  return [out, rest]
+}
+
 export function assign(sylls: Syl[], notes: Chord[], sp: number, limit = 2.9): [Got[], Syl[]] {
   const cyr = scriptOf(sylls.map((x) => x.text).join("")) !== "lat"
   const units: Unit[] = []
@@ -512,6 +573,7 @@ export function assign(sylls: Syl[], notes: Chord[], sp: number, limit = 2.9): [
       cx: grp.length === 1 ? grp[0].cx : (grp[0].x0 + grp[grp.length - 1].x1) / 2,
       cx2: grp.length === 1 ? grp[0].cx : ((grp[0].c0 ?? grp[0].x0) + (grp[grp.length - 1].c1 ?? grp[grp.length - 1].x1)) / 2,
       cx3: coreCx(grp, cyr),
+      mc: grp[0].mc ?? null,
     })
   }
   const n = units.length
@@ -543,7 +605,8 @@ export function assign(sylls: Syl[], notes: Chord[], sp: number, limit = 2.9): [
         }
         const xa = notes[j - k].x
         const xb = notes[j - 1].x
-        const c = Math.min(Math.abs(u.cx - (xa + xb) / 2), Math.abs(u.cx2 - (xa + xb) / 2), Math.abs(u.cx3 - (xa + xb) / 2))
+        let c = Math.min(Math.abs(u.cx - (xa + xb) / 2), Math.abs(u.cx2 - (xa + xb) / 2), Math.abs(u.cx3 - (xa + xb) / 2))
+        if (c > lim && u.mc !== null && a === 1 && j - k === 0) c = Math.abs(u.mc - (xa + xb) / 2) + 0.4 * sp // лише першому складу рядка на першу ноту стану (номер стоїть під нею) і лише там, де склад інакше лишився б без ноти
         if (c > lim) continue
         if (k > 1 && (u.x0 > xa + 1.6 * sp || u.x1 < xb - 1.6 * sp)) continue // слово має тягтися під усіма своїми нотами
         const tot = D[a - 1][j - k] + c + 1.5 * sp * (u.v - k)
@@ -639,7 +702,11 @@ export function bareNotes(got: Got[], notes: Chord[]): number {
 /** Наскільки склад стоїть осторонь від своєї ноти (для слова на кількох нотах — не міряється). */
 export function dev(note: Chord, grp: Syl[]): number {
   if (!grp.length || !sylHasGlyphs(grp[0])) return 0.0
-  if (grp.length === 1) return Math.abs(grp[0].cx - note.x)
+  if (grp.length === 1) {
+    const se = note.span_end
+    if (se !== undefined && note.x <= grp[0].cx && grp[0].cx <= se) return 0.0 // над серединою ліги нота-початок
+    return Math.abs(grp[0].cx - note.x)
+  }
   return Math.min(
     Math.abs((grp[0].x0 + grp[grp.length - 1].x1) / 2 - note.x),
     Math.abs(((grp[0].c0 ?? grp[0].x0) + (grp[grp.length - 1].c1 ?? grp[grp.length - 1].x1)) / 2 - note.x),

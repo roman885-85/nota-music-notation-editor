@@ -2295,6 +2295,8 @@ export function setPart(doc: NotaDoc, part: number, patch: Partial<Omit<NotaPart
   const p = out.parts[part]
   const was = { program: p.program, sounds: p.sounds }
   Object.assign(p, patch)
+  // Строй транспонуючого інструмента: 0 — як записано, поля не лишаємо.
+  if (patch.transpose !== undefined && !patch.transpose) delete p.transpose
   // Інструмент вибрала людина — автоматичний вибір за змістом його більше не міняє.
   if (patch.program !== undefined) p.auto = false
   // «Як звучить», обране людиною, — навмисне: лишається при зміні інструмента.
@@ -2331,6 +2333,7 @@ export function setPartKit(doc: NotaDoc, part: number, kit: number | null, progr
     delete p.sounds
     delete p.soundsSet
     delete p.concert
+    delete p.transpose
     p.staves = p.staves.map((st) => {
       const { tab: _tab, ...rest } = st
       return { ...rest, clef: "perc" as const }

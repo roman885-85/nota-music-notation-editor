@@ -239,6 +239,8 @@ type PartData = {
   measures: PartMeasure[]
   /** Октав між записом і звучанням з <transpose> (контрабас: −1); undefined — у файлі не сказано. */
   sounds?: number
+  /** Півтонів строю з <transpose> понад октави (кларнет в B: −2); 0 чи немає — як записано. */
+  transpose?: number
 }
 
 function clefOf(node: XmlNode): Clef {
@@ -518,6 +520,7 @@ function readPart(partNode: XmlNode, info: PartInfo): PartData {
   const tabClef = new Set<number>()
   const measures: PartMeasure[] = []
   let sounds: number | undefined
+  let transpose: number | undefined
   let order = 0
   const dashedOpen = new Set<string>() // номери фразувальних ліг, відкритих пунктиром
   let timeLen = frac(1)
@@ -544,9 +547,14 @@ function readPart(partNode: XmlNode, info: PartInfo): PartData {
           if (div > 0) divisions = div
           const st = Number(childText(el, "staves") || 0)
           if (st > 0) staves = st
-          // Як звучить відносно запису: беремо перше <transpose> (октави; півтони — округлено до октав).
+          // Як звучить відносно запису: беремо перше <transpose>: октави — в sounds, решта півтонів строю (кларнет в B: −2;
+          // тенор в B: −14 — октава й −2) — в transpose.
           const tr = child(el, "transpose")
-          if (tr && sounds === undefined) sounds = Number(childText(tr, "octave-change") || 0) + Math.round(Number(childText(tr, "chromatic") || 0) / 12)
+          if (tr && sounds === undefined) {
+            const chromatic = Number(childText(tr, "chromatic") || 0)
+            sounds = Number(childText(tr, "octave-change") || 0) + Math.round(chromatic / 12)
+            transpose = chromatic - 12 * Math.round(chromatic / 12)
+          }
           const key = child(el, "key")
           if (key && childText(key, "fifths") !== "") {
             pm.key = Number(childText(key, "fifths"))
@@ -786,7 +794,7 @@ function readPart(partNode: XmlNode, info: PartInfo): PartData {
   for (let s = 0; s < staves; s++) clefs[s] ??= s === staves - 1 && staves > 1 ? "F" : "G"
   // Строй без ключа TAB — лише відомості про струни нотного стану (не табулатура).
   const tab = clefs.map((_, k) => (tabClef.has(k + 1) ? (tabs[k] ?? {}) : undefined))
-  return { ...info, staves, clefs, lines: staffLines, tab, measures, ...(sounds !== undefined ? { sounds } : {}) }
+  return { ...info, staves, clefs, lines: staffLines, tab, measures, ...(sounds !== undefined ? { sounds } : {}), ...(transpose ? { transpose } : {}) }
 }
 
 // ── Складання подій голосу ───────────────────────────────────────────────────
@@ -1351,6 +1359,7 @@ function importMusicXmlRaw(xml: string, report: ImportReport): NotaDoc {
         const sounds = p.sounds ?? 0
         return sounds !== defaultSounds(program ?? 0) ? { sounds } : {}
       })(),
+      ...(!kit && p.transpose ? { transpose: p.transpose } : {}),
       // Табулатура (ключ TAB) — поки окремим нотоносцем «лише табулатура»; foldTabStaves поверне її до нот.
       staves: p.clefs.slice(0, p.staves).map((clef, k) => (p.tab[k] ? { clef, tab: { ...p.tab[k], only: true } } : { clef, ...(p.lines[k] ? { lines: p.lines[k] } : {}) })),
     }

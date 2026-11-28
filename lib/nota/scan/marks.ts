@@ -10,7 +10,7 @@ import { cyrItalic, setInSyllables } from "./lyrics-syll"
 import type { Rec } from "./lyrics-streams"
 import { SOLO_WORDS, staffLabel, TEMPO_REM, textColumns } from "./marks-nav"
 import { absorbOrphans, DIRECTION_RE, DYN, fontLines, fontRuns, INSTR_RE, joinApostrophes, liftDots, type Meta, REMARK, TEMPO_WORDS, tempoLine, unread } from "./marks-text"
-import { Chord, type Ev, type Head, nearestStaff, Rest } from "./music"
+import { Chord, type Ev, findMultirests, type Head, nearestStaff, Rest } from "./music"
 import type { G } from "./page"
 import { cmpKey, isAlpha, isDigit, isUpper, maxKey, minKey, pyRe, rstrip, sorted, strip, truthy } from "./py"
 import type { Measure, System } from "./score"
@@ -119,6 +119,25 @@ export function place(systems: System[], pages: G[][], problems: string[], notes
     const upTop = (st: Staff) => uptop.get(st) ?? st.top
     const staffNear = (g: G) => nearestStaff(staves, g.cy, g.cx)
     const sysOf = (st: Staff) => ss.find((s) => s.staves.includes(st))!
+    // Багатотактова пауза (findMultirests): число порожніх тактів над товстою рискою. Раніше не читалась: такт лишався порожнім
+    // (один замість N), а число й риска із засічками — залишком. Такт — той, над яким стоїть риска.
+    for (const { ds, bar, n, st } of findMultirests(gs, staves)) {
+      const sp = st.sp
+      const sysm = sysOf(st)
+      const si = sysm.staves.indexOf(st)
+      const ms = sysm.measures.filter((m) => m.x0 - 0.5 <= bar.cx && bar.cx <= m.x1 + 0.5)
+      if (!ms.length) continue
+      let m = ms[0]
+      for (const q of ms.slice(1)) if (Math.abs((q.x0 + q.x1) / 2 - bar.cx) < Math.abs((m.x0 + m.x1) / 2 - bar.cx)) m = q
+      if ((m.events.get(si) ?? []).some((e) => e instanceof Chord)) continue
+      m.multirest = n
+      for (const g of ds) g.used = "multirest"
+      bar.used = "multirest"
+      for (const t of gs) {
+        // засічки на кінцях риски
+        if (!t.used && (t.lab === "r:v" || t.lab === "line") && (Math.abs(t.cx - bar.x0) <= 0.8 * sp || Math.abs(t.cx - bar.x1) <= 0.8 * sp) && t.h <= 3.2 * sp && t.y0 >= st.top - 0.5 * sp && t.y1 <= st.bot + 0.5 * sp) t.used = "multirest"
+      }
+    }
     // дужка хору, аколада
     for (const g of gs) {
       if (g.used) continue
@@ -184,10 +203,35 @@ export function place(systems: System[], pages: G[][], problems: string[], notes
     const got = new Map<object, [Staff, boolean]>()
     let stacked = 0
     let nohome = 0
-    for (const [, g, st, other] of sorted(cand, (c) => c[0])) {
-      const e = dynNote(g, st)
+    // «sp» / «spp» (subito piano): «s» набрана окремим знаком (x:dyn.s) упритул ліворуч від «p» / «pp»; формат і звук знають «sp», «spp»
+    // (після «s» одразу тихо). Раніше «s» лишалась знаком без місця, а відтінок писався простим «p».
+    const sBefore = (g: G) => gs.filter((h) => h.lab === "x:dyn.s" && !h.used && Math.abs(h.cy - g.cy) <= 2.5 && h.x0 < g.x0 && g.x0 - h.x1 >= -3.0 && g.x0 - h.x1 <= 2.5)
+    const dynVal = (g: G): string => {
+      const v = dynOf(g.lab)!
+      return (v === "p" || v === "pp") && sBefore(g).length ? "s" + v : v
+    }
+    const eatS = (g: G) => {
+      for (const h of sBefore(g)) h.used = "dyn"
+    }
+    for (const [, g, st0, other0] of sorted(cand, (c) => c[0])) {
+      let st = st0
+      let other = other0
+      let e = dynNote(g, st)
+      // Відтінок між двома станами дістається найближчому знизу, а в нижнього стану на цій вертикалі — пауза й далі нот у рядку немає
+      // (або найближча нота далі за 6 проміжків): відтінок лишався без місця, хоча просто над ним нота верхнього стану («Бій часів»,
+      // «Син Давидів, помилуй мене», «Все повернеться до своїх витоків»: «mp» наприкінці рядка після вилки). Береться інший стан.
+      if (e === null && other !== null) {
+        e = dynNote(g, other)
+        if (e !== null) [st, other] = [other, st]
+      }
       if (e === null) continue
       const side = g.cy < st.top
+      // той самий відтінок у тієї ж ноти вдруге (над станом і під ним) — той самий знак, не суперечка
+      if (dynSet.get(e) === dynVal(g)) {
+        eatS(g)
+        g.used = "dyn"
+        continue
+      }
       const prev = got.get(e)
       if (prev !== undefined && prev[0] === st && prev[1] === side) {
         const e2 = other !== null ? dynNote(g, other) : null
@@ -195,22 +239,69 @@ export function place(systems: System[], pages: G[][], problems: string[], notes
           nohome++
           continue
         }
-        setDyn(e2, dynOf(g.lab)!)
+        setDyn(e2, dynVal(g))
+        eatS(g)
         g.used = "dyn"
         got.set(e2, [other!, g.cy < other!.top])
         stacked++
         continue
       }
-      setDyn(e, dynOf(g.lab)!)
+      setDyn(e, dynVal(g))
+      eatS(g)
       g.used = "dyn"
       got.set(e, [st, side])
     }
     if (stacked) notesOut.push(`стр. ${pno + 1}: оттенков, стоящих столбиком над (под) одним станом, — ${stacked}: дальний отдан стану по другую сторону`)
     if (nohome) notesOut.push(`стр. ${pno + 1}: два оттенка столбиком у одного стана, и другого стана рядом нет — ${nohome}: дальний остался без места`)
+    // Прикраси над нотою: трель «tr» (з хвилястою лінією праворуч — тією самою трельою), мордент, групето. Знак стоїть над нотою,
+    // ширший за голівку (tr — ~2 проміжки, групето — 2): нота — та, чий стовпець лежить під знаком (до 1,2 проміжка від його країв),
+    // найближча до нього за висотою (до 7 проміжків). Хвиляста лінія трелі — ланцюжок шматків «x:turn» (ті самі контури, що й у
+    // групето, але впритул праворуч від «tr» на його висоті): групето вона не ставить, а входить у трель.
+    const ornNote = (g: G): Chord | null => {
+      let best: [[number, number], Chord] | null = null
+      for (const sysm of ss) {
+        for (let si = 0; si < sysm.staves.length; si++) {
+          const st = sysm.staves[si]
+          if (!(st.top - 9 * st.sp <= g.cy && g.cy <= st.bot + 9 * st.sp)) continue
+          for (const e of eventsOf(sysm, si) as Chord[]) {
+            const hd = Math.max(g.x0 - e.x, e.x - g.x1, 0)
+            if (hd > 1.2 * st.sp) continue
+            const ys = [...e.heads.map((h) => h.cy), ...(e.stem !== null ? [e.stem.y0, e.stem.y1] : [])]
+            const d = Math.max(Math.min(...ys) - g.cy, g.cy - Math.max(...ys), 0)
+            if (d <= 7 * st.sp) {
+              const k: [number, number] = [pyRound(hd / (0.5 * st.sp)), d]
+              if (best === null || k[0] < best[0][0] || (k[0] === best[0][0] && k[1] < best[0][1])) best = [k, e]
+            }
+          }
+        }
+      }
+      return best ? best[1] : null
+    }
+    for (const g of gs.filter((q) => q.lab === "x:trill" && !q.used).sort((a, b) => a.x0 - b.x0)) {
+      const e = ornNote(g)
+      if (e === null) continue
+      const sp = staffNear(g).sp
+      addArt(e, "trill")
+      g.used = "art"
+      let end = g.x1
+      for (const w of gs.filter((q) => q.lab === "x:turn" && !q.used && Math.abs(q.cy - g.cy) <= 0.9 * sp && q.x0 >= g.x0).sort((a, b) => a.x0 - b.x0)) {
+        if (w.x0 - end <= 1.0 * sp) {
+          w.used = "art"
+          end = Math.max(end, w.x1)
+        }
+      }
+    }
     // фермати, акценти, арпеджіо
     for (const g of gs) {
       if (g.used) continue
-      if (g.lab === "m:accent") {
+      if (g.lab === "x:turn" || g.lab === "x:mordent") {
+        const e = ornNote(g)
+        if (e === null) continue
+        addArt(e, g.lab === "x:turn" ? "turn" : "mordent")
+        g.used = "art"
+        continue
+      }
+      if (g.lab === "m:accent" || g.lab === "x:tenuto") {
         // Акцент буває лише в ноти й стоїть біля самої голівки (чи кінця штиля): нота на його вертикалі, найближча за висотою.
         let best: [number, Chord] | null = null
         for (const sysm of ss) {
@@ -226,7 +317,8 @@ export function place(systems: System[], pages: G[][], problems: string[], notes
           }
         }
         if (best === null) continue
-        addArt(best[1], "accent")
+        // Тенуто — коротка риска біля голівки (над нею чи під нею): місце й вибір ноти ті самі, що в акценту
+        addArt(best[1], g.lab === "m:accent" ? "accent" : "tenuto")
         g.used = "art"
       } else if (g.lab === "m:fermata" || g.lab === "m:fermata.inv") {
         // Фермата буває й у паузи. Де на одній вертикалі нота одного голосу й пауза іншого, знак — ноті.
@@ -270,6 +362,9 @@ export function place(systems: System[], pages: G[][], problems: string[], notes
     }
     // аколада рояля ліворуч від системи (у шрифтовому наборі — цільною фігурою)
     for (const g of gs) if (g.lab === "x:brace" && !g.used && staves.some((st) => g.x1 <= st.x0 + 1.5 * st.sp && g.y0 <= st.bot && g.y1 >= st.top)) g.used = "brace"
+    // Тонка висока лінія (до 1 pt завширшки, через стан чи кілька) посеред системи чи біля її правого краю — пунктирна тактова риска
+    // «Fine»: словник називає її дужкою за зростом. Сама риска такту стоїть поряд суцільна; пунктирна пара — малюнок кінця п'єси
+    for (const g of gs) if (g.lab === "x:brace" && !g.used && g.w <= 1.0 && staves.some((st) => g.x0 > st.x0 + 1.5 * st.sp && g.x1 <= st.x1 + 2 && g.y0 <= st.bot && g.y1 >= st.top)) g.used = "dashbar"
     // Аколада рівно над двома сусідніми станами — рояль (вирішує export.grand_staff). Шматки впритул — одна дужка.
     for (const sysm of ss) {
       const sp = sysm.staves[0].sp
@@ -315,6 +410,43 @@ export function place(systems: System[], pages: G[][], problems: string[], notes
       addArt(e, g.lab === "x:downbow" ? "downBow" : "upBow")
     }
     if (lost) notesOut.push(`стр. ${pno + 1}: знаков смычка без ноты под ними — ${lost}, в запись не перенесены`)
+    // Крапка стакато: мала крапка, яку не взяла ні крапка подовження (вона праворуч від голівки), ні знак повтору, стоїть НАД
+    // або ПІД нотою на вертикалі її стовпця — біля голівки (1–2 пт від неї) або за кінцем штиля. Нота — та, чия крайня голівка
+    // (штиль) ближча до крапки на її боці: у двох голосів на одній вертикалі крапка над стовпцем — верхній ноті, під ним — нижній.
+    for (const g of gs) {
+      if (g.used || g.lab !== "m:dot") continue
+      const st = staffNear(g)
+      const sp = st.sp
+      if (!(st.top - 5.5 * sp <= g.cy && g.cy <= st.bot + 5.5 * sp) || Math.max(g.w, g.h) > 0.55 * sp) continue
+      const sysm = sysOf(st)
+      let best: [[number, number, number], Ev] | null = null
+      for (const e of eventsOf(sysm, sysm.staves.indexOf(st))) {
+        if (!(e instanceof Chord)) continue
+        const dxs = e.heads.map((h: Head) => Math.abs(h.cx - g.cx))
+        if (e.stem) dxs.push(Math.abs(e.stem.cx - g.cx))
+        const dx = Math.min(...dxs)
+        if (dx > 0.8 * sp) continue
+        const top = Math.min(...e.heads.map((h: Head) => h.cy))
+        const bot = Math.max(...e.heads.map((h: Head) => h.cy))
+        let gap: number
+        let headGap: number
+        if (g.cy < top) {
+          const edge = e.stem && e.dir === "up" ? Math.min(top, e.stem.y0) : top
+          gap = edge - g.cy
+          headGap = top - g.cy
+        } else if (g.cy > bot) {
+          const edge = e.stem && e.dir === "down" ? Math.max(bot, e.stem.y1) : bot
+          gap = g.cy - edge
+          headGap = g.cy - bot
+        } else continue
+        if (headGap < 0.75 * sp || !(headGap <= 2.4 * sp || (gap >= 0 && gap <= 1.6 * sp))) continue
+        const k: [number, number, number] = [Math.min(headGap, Math.abs(gap)), dx, e.voice || 0]
+        if (best === null || k[0] < best[0][0] || (k[0] === best[0][0] && (k[1] < best[0][1] || (k[1] === best[0][1] && k[2] < best[0][2])))) best = [k, e]
+      }
+      if (best === null) continue
+      g.used = "art"
+      addArt(best[1], "staccato")
+    }
     // Пунктирна ліга — «лише для частини куплетів»: між двома сусідніми нотами однієї висоти вона зв'язувальна (з
     // позначкою «пунктирна»), між нотами різної висоти — пунктирна ліга фрази (лише малюється).
     const dashed = gs.filter((g) => g.lab === "arc.dashed" && !g.used)
@@ -1264,12 +1396,16 @@ export function place(systems: System[], pages: G[][], problems: string[], notes
     if (foot.length) {
       const lst = maxKey(foot, (l) => l.base)
       // Нижній рядок аркуша — колонтитул, але не останній рядок стовпця куплетів: той стоїть у рівній стопці.
+      // «Типова висота» рядка — медіана висот його знаків: у рядку, де багато високих знаків (повторні риски «:||», дужки
+      // «(3р.)»), вона завищена, і останній рядок куплета не визнавався стопкою — ішов у колонтитул і зникав із тексту
+      // куплетів. Вище за сусіда до 1,5 раза дозволено, коли в рядка щонайменше два знаки вищі за 1,4 його висоти.
+      const sameHeight = (q: Line, u: Line) => Math.abs(q.xh - u.xh) <= 0.12 * u.xh || (q.xh > u.xh && q.xh <= 1.5 * u.xh && q.glyphs.filter((g) => g.h > 1.4 * u.xh).length >= 2)
       const inStack = (q: Line) => {
         const up = sorted(foot.filter((l) => l.base < q.base - 0.6 && Math.min(l.x1, q.x1) - Math.max(l.x0, q.x0) > 0), (l) => -l.base).slice(0, 2)
         return (
           up.length === 2 &&
           Math.abs(q.base - up[0].base - (up[0].base - up[1].base)) <= 0.15 * (up[0].base - up[1].base) &&
-          Math.abs(q.xh - up[0].xh) <= 0.12 * up[0].xh &&
+          sameHeight(q, up[0]) &&
           q.base - up[0].base <= 3.6 * q.xh &&
           !/[0-9]{2,3}\s*$|(19|20)[0-9]{2}/u.test(strip(q.text()))
         )

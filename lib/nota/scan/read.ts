@@ -14,7 +14,8 @@ import type { Meta } from "./marks-text"
 import { type G, Labeler, loadPage } from "./page"
 import { type DocumentProxy, type GlyphFix, glyphFixMap, type PdfFile, type PdfJsLike, readPdf, type Sym, toFileShapes, toFontFile } from "./pdf-shapes"
 import { pyRe, strip } from "./py"
-import { readFile } from "./score"
+import type { System } from "./score"
+import { NOTES, readFile } from "./score"
 import { CYR_ONLY, LAT_ONLY } from "./text"
 import { cyrWord, fixWords, type Speller, TWINS } from "./wordfix"
 
@@ -53,6 +54,25 @@ function fullName(t: string): boolean {
 }
 
 export const TRANSP_RE = /\s(in\s+)?(B|В|Es|Еs|F|A|As)(\s|$)|^(кларнет|корнет|труб|валторн|саксофон|clarinet|cornet|trumpet|horn|sax)/iu
+
+/**
+ * Лад за назвою інструмента з аркуша партії: [шаблон, півтонів від запису до звучання]. Лише однозначне: кларнет, корнет і труба в B — −2;
+ * кларнет в A — −3; валторна в F — −7; тенор і баритон в B (ключ скрипковий — духовий «тенор», не голос) — −14; альтовий ріжок в Es — −9.
+ * Назви, яких тут нема (і всі, у кого ключ басовий: там запис — концертний), лишаються в зауваженні «лад не переведено».
+ * Перенос TRANSP_MAP / instrument_transpose з tools/scan/run.py.
+ */
+const TRANSP_MAP: [RegExp, number][] = [
+  [/^(кларнет\p{L}*|корнет\p{L}*|труб\p{L}*|clarinet|cornet|trumpet)\s+(in\s+)?(B|В|Bb)(\s|$)/iu, -2],
+  [/^(кларнет\p{L}*|clarinet)\s+(in\s+)?(A|А)(\s|$)/iu, -3],
+  [/^(валторн\p{L}*|horn)\s+(in\s+)?(F|Ф)(\s|$)/iu, -7],
+  [/^(тенор\p{L}*|баритон\p{L}*)\s+(in\s+)?(B|В|Bb)(\s|$)/iu, -14],
+  [/^(альт\p{L}*)\s+(in\s+)?(Es|Еs|Eb|Е♭)(\s|$)/iu, -9],
+]
+function instrumentTranspose(ins: string, clef: string | undefined): number | null {
+  if (clef !== "G") return null
+  for (const [rx, n] of TRANSP_MAP) if (rx.test(ins)) return n
+  return null
+}
 
 // місце й час написання під ім'ям автора («г. Алматы», «21 ноября 2005 г.») — не ім'я
 const PLACE_RE = /(^|[\s.,])(г\.|город|пос\.)\s?[А-ЯЁІЇЄ][а-яёіїє]+/u
@@ -171,7 +191,23 @@ export type ScanReport = {
   staves: number
 }
 
-export type ScanResult = { doc: NDoc | null; r: ScanReport; kind: "corel" | "font" }
+/**
+ * kind — набор; leftInStaff — для каждого знака остатка: стоит ли он в нотном поле (на нотоносце и ±1,5 промежутка вокруг).
+ * Неподписанный знак в нотном поле — возможно, нотный знак неизвестной формы (так в «Не унывай» диез при басовом ключе
+ * без подписи оставил стан без двух диезов), а не надпись: triage.ts такое относит к нотам, не к пропущенному.
+ * Лежит рядом с r, а не в нём: сверка с Python (docdump) остаток знает без этого признака.
+ */
+export type ScanResult = { doc: NDoc | null; r: ScanReport; kind: "corel" | "font"; leftInStaff: boolean[] }
+
+/** Остаток знаков → «в нотном поле» (см. ScanResult). */
+function leftInStaffOf(systems: System[], left: ScanReport["left"]): boolean[] {
+  return left.map((l) => {
+    const [pno, , , x, y, w, h] = l
+    const cx = x + w / 2
+    const cy = y + h / 2
+    return systems.some((s) => s.page === pno && s.staves.some((st) => st.top - 1.5 * st.sp <= cy && cy <= st.bot + 1.5 * st.sp && st.x0 - 3 <= cx && cx <= st.x1 + 3))
+  })
+}
 
 /**
  * Набір PDF: «font» — ноти набрано знаками нотного шрифту (Finale, Maestro — хоч би як шрифт названо у файлі), інакше
@@ -242,6 +278,7 @@ export function readLoaded(nPages: number, load: (pno: number) => [G[], number],
   }
   const left = systems.length ? leftovers(systems, pages) : []
   for (const b of bars) notes.push(...b.notes)
+  notes.push(...NOTES)
   // Дрібні ноти — свій ритм окремих куплетів: у запис не йдуть, звучить основний ритм.
   let cueN = 0
   for (const s of systems) for (const m of s.measures) for (const evs of m.events.values()) for (const e of evs) if (e instanceof Chord && e.size <= 0.9) cueN++
@@ -255,7 +292,11 @@ export function readLoaded(nPages: number, load: (pno: number) => [G[], number],
       const ins = meta.instrument as string | undefined
       if (ins) {
         if (doc.parts.length === 1 && !doc.parts[0].name) doc.parts[0].name = ins
-        if (TRANSP_RE.test(ins)) problems.push(`лист партии транспонирующего инструмента («${ins}»): ноты записаны как напечатаны, а звучат иначе — строй инструмента в запись не переведён`)
+        const tr = doc.parts.length === 1 ? instrumentTranspose(ins, doc.parts[0].staves?.[0]?.clef) : null
+        if (tr !== null) {
+          ;(doc.parts[0] as { transpose?: number }).transpose = tr
+          notes.push(`лист партии транспонирующего инструмента («${ins}»): строй ${tr > 0 ? "+" : "−"}${Math.abs(tr)} полутонов — записан в партию (transpose), ноты как напечатаны, звучат ниже/выше на этот строй`)
+        } else if (TRANSP_RE.test(ins)) problems.push(`лист партии транспонирующего инструмента («${ins}»): ноты записаны как напечатаны, а звучат иначе — строй инструмента в запись не переведён`)
       }
     } catch (e) {
       doc = null
@@ -268,6 +309,7 @@ export function readLoaded(nPages: number, load: (pno: number) => [G[], number],
   return {
     doc,
     kind,
+    leftInStaff: leftInStaffOf(systems, left),
     r: {
       bars: bars.length,
       systems: systems.length,

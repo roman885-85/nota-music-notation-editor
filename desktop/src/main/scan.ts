@@ -12,7 +12,21 @@ import { Worker } from "node:worker_threads"
 import type { ScanWorkerReply } from "./scan-worker"
 
 /** Що прочитано: документ Nota (JSON) і звіт сканера. «Чисто» — немає ні зауважень, ні знаків без місця. */
-export type ExactRead = { kind: "corel" | "font"; clean: boolean; nota: string | null; problems: string[]; notes: string[]; left: number; bars: number; title: string }
+export type ExactRead = {
+  kind: "corel" | "font"
+  clean: boolean
+  nota: string | null
+  problems: string[]
+  notes: string[]
+  left: number
+  bars: number
+  title: string
+  /** Нарушения нот и их вида (приоритеты 1–2) — проверять; skipped — надписи и знаки игры, не вошедшие в ноты (приоритет 3). */
+  noteIssues: string[]
+  skipped: string[]
+  leftNotes: number
+  noteProblems: number
+}
 
 const IDLE_MS = 3 * 60_000
 const TIMEOUT_MS = 3 * 60_000
@@ -61,7 +75,7 @@ function start(): Worker {
     waiting.delete(r.id)
     clearTimeout(wait.timer)
     if (!r.ok) wait.reject(new Error(r.error))
-    else wait.resolve({ kind: r.kind, clean: !!r.nota && r.bars > 0 && !r.problems.length && !r.left, nota: r.nota, problems: r.problems, notes: r.notes, left: r.left, bars: r.bars, title: r.title })
+    else wait.resolve({ kind: r.kind, clean: !!r.nota && r.bars > 0 && !r.problems.length && !r.left, nota: r.nota, problems: r.problems, notes: r.notes, left: r.left, bars: r.bars, title: r.title, noteIssues: r.noteIssues, skipped: r.skipped, leftNotes: r.leftNotes, noteProblems: r.noteProblems })
     if (!waiting.size) {
       if (idle) clearTimeout(idle)
       idle = setTimeout(stop, IDLE_MS)

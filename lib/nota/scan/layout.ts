@@ -102,6 +102,31 @@ export function findStaves(gs: G[], scale: number): Staff[] {
       else rows.set(k, [g])
     }
   }
+  // Відрізок стану буває намальований не «блоком із п'яти ліній» (його словник знає), а п'ятьма окремими лініями іншої довжини — там,
+  // де стан перетинає акорд, знак репризи чи напис. Без них стан рвався на два з просвітом, а голівки в просвіті належали чужому
+  // стану й пропадали («За потоком Кедрон»: акорд біля початку репризи). П'ять ліній однієї довжини з кроком стану на висоті його
+  // рядка — ще один шматок цього стану.
+  const rh = gs.filter((g) => g.lab === "r:h" && !g.used && g.h <= 0.8 && g.w >= 3.0)
+  if (rh.length) {
+    for (const [k, ps] of [...rows.entries()]) {
+      const ref = ps[0]
+      const sp = (ref.h - 0.4) / 4.0
+      if (sp <= 1.0) continue
+      for (const t of rh.filter((g) => Math.abs(g.y0 - ref.y0) <= 0.35 && !g.used)) {
+        const got: G[] = [t]
+        for (let i = 1; i < 5; i++) {
+          const m = rh.find((g) => !g.used && g !== t && Math.abs(g.y0 - (t.y0 + i * sp)) <= 0.35 && Math.abs(g.x0 - t.x0) <= 0.5 && Math.abs(g.x1 - t.x1) <= 0.5)
+          if (!m) break
+          got.push(m)
+        }
+        if (got.length < 5) continue
+        const piece = new G("m:staff", [t.x0, t.y0, t.x1, got[got.length - 1].y1], t.ci, t.i)
+        piece.size = ref.size
+        for (const g of got) g.used = "staff"
+        rows.get(k)!.push(piece)
+      }
+    }
+  }
   const keys = [...rows.keys()].sort((a, b) => a - b)
   const merged: [number, G[]][] = []
   for (const k of keys) {

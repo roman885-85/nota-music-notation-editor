@@ -3,6 +3,7 @@
  * куплетів колонками (tools/scan/marks.py: normalize_voltas, navigation, staff_label, cue_rest, leftovers, text_columns).
  */
 import { pyRoundTo } from "./geom"
+import { strayLedgers } from "./music"
 import type { G } from "./page"
 import { sorted } from "./py"
 import type { Bar, Measure, System } from "./score"
@@ -52,9 +53,11 @@ export function cueRest(_systems: System[], pages: G[][]) {
 }
 
 /** Залишок: знаки, яким не знайшлося місця. [(сторінка, підпис, клас файлу, x, y, w, h)]. */
-export function leftovers(_systems: System[], pages: G[][]): [number, string | null, number, number, number, number, number][] {
+export function leftovers(systems: System[], pages: G[][]): [number, string | null, number, number, number, number, number][] {
   const out: [number, string | null, number, number, number, number, number][] = []
   pages.forEach((gs, pno) => {
+    const staves = systems.filter((s) => s.page === pno).flatMap((s) => s.staves)
+    if (staves.length) strayLedgers(gs, staves)
     for (const g of gs) {
       if (g.used) continue
       if (g.lab === "m:staff") continue
@@ -75,7 +78,32 @@ export function textColumns(toks: [Token, number][], depth = 0): string[] {
       if (out.length && t[1] - out[out.length - 1][0] < 1.0) out[out.length - 1][1].push(t[0])
       else out.push([t[1], [t[0]]])
     }
-    return out
+    // Рядок, набраний шматками на трохи різних базових лініях (у «Проходят года и проходят столетья» середина рядка на
+    // 3,5 pt нижче країв — складальник зліпив його з двох), читався двома рядками. Ряди ближче за 0,75 типової висоти
+    // літери, чиї слова не налазять одне на одне по горизонталі, — один рядок; сусідні рядки куплета стоять не ближче
+    // за 2 висоти.
+    const hs = ts.flatMap((t) => t[0].glyphs.map((g) => g.h).filter((h) => h > 2.0)).sort((a, b) => a - b)
+    const tol = hs.length ? 0.75 * hs[Math.floor(hs.length / 2)] : 0
+    out.forEach((r, k) => r[1].forEach((t) => ((t as any).src = k))) // з якого ряду слово: шматки слова з різних рядів («Люб» + «ите») клеяться без пробілу
+    const merged: [number, Token[]][] = []
+    for (const r of out) {
+      const last = merged[merged.length - 1]
+      // только «латка»: слова ряду стоять упритул до слів рядка з обох боків і не налазять на них; слова сусідньої
+      // колонки (інший куплет на тій самій висоті) упритул не стоять — їх склеювати не можна
+      const gapMax = (0.8 * tol) / 0.75
+      const left = Math.min(...r[1].map((t) => t.x0))
+      const right = Math.max(...r[1].map((t) => t.x1))
+      if (
+        last &&
+        r[0] - last[0] < tol &&
+        !last[1].some((a) => r[1].some((b) => a.x0 < b.x1 + 0.5 && b.x0 < a.x1 + 0.5)) &&
+        last[1].some((a) => left - a.x1 >= 0 && left - a.x1 <= gapMax) &&
+        last[1].some((b) => b.x0 - right >= 0 && b.x0 - right <= gapMax)
+      )
+        last[1].push(...r[1])
+      else merged.push(r)
+    }
+    return merged
   }
   // рядки слів по складах колонками не читаються
   const syl = toks.filter(([t]) => /^[_\-‐–]|[_\-‐–]$/.test(t.text())).length > 0.08 * toks.length
@@ -97,10 +125,15 @@ export function textColumns(toks: [Token, number][], depth = 0): string[] {
   const rs = rows(toks)
   const steps = rs.slice(1).map((b, i) => b[0] - rs[i][0]).sort((a, b) => a - b)
   const step = steps.length ? steps[Math.floor(steps.length / 2)] : 0
+  const hh = toks.flatMap(([t]) => t.glyphs.map((g) => g.h).filter((h) => h > 2.0)).sort((a, b) => a - b)
+  const hx = hh.length ? hh[Math.floor(hh.length / 2)] : 4.5
   const out: string[] = []
   rs.forEach(([base, ts], i) => {
     if (i && step && base - rs[i - 1][0] > 1.45 * step) out.push("") // проміжок між куплетами
-    out.push(sorted(ts, (t) => t.x0).map((t) => t.text()).join(" "))
+    const ws = sorted(ts, (t) => t.x0)
+    let line = ws[0].text()
+    for (let k = 1; k < ws.length; k++) line += ((ws[k - 1] as any).src !== (ws[k] as any).src && ws[k].x0 - ws[k - 1].x1 < 0.25 * hx ? "" : " ") + ws[k].text()
+    out.push(line)
   })
   return out
 }

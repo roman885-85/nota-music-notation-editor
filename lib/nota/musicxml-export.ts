@@ -503,7 +503,10 @@ export function toMusicXml(input: NotaDoc, opts: MusicXmlOptions = {}): string {
       const sounds = part.kit ? 0 : lineSounds(part, part.program ?? 0)
       // Гітара чи бас (або нотоносець із табулатурою) — буквені акорди зі схемою <frame>.
       const fretted = !part.kit && (!!frettedKind(part.program) || part.staves.some((s) => !!s.tab))
-      if (mi === 0 && sounds) attrs.push(`<transpose><diatonic>0</diatonic><chromatic>0</chromatic><octave-change>${sounds}</octave-change></transpose>`)
+      // Строй транспонуючого інструмента (NotaPart.transpose, півтонів) — <chromatic>, діатонічний крок — за таблицею (кларнет в B: −2 → −1).
+      const chrom = part.kit ? 0 : part.transpose ?? 0
+      const diatonicOf = (c: number) => Math.sign(c) * [0, 1, 1, 2, 2, 3, 4, 4, 5, 5, 6, 6][Math.abs(c) % 12] + 7 * Math.trunc(c / 12)
+      if (mi === 0 && (sounds || chrom)) attrs.push(`<transpose><diatonic>${diatonicOf(chrom)}</diatonic><chromatic>${chrom}</chromatic>${sounds ? `<octave-change>${sounds}</octave-change>` : ""}</transpose>`)
       // Повтор такту: початок серії — measure-repeat start, перший такт після — stop.
       const mrpt = measureRepeat(input.measures[mi])
       const prevMrpt = mi > 0 ? measureRepeat(input.measures[mi - 1]) : 0

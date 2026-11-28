@@ -789,13 +789,16 @@ function registerIpc() {
         debug("точне читання не вдалося:", err.message)
         return null
       })
-      if (exact?.nota && exact.clean) return { nota: exact.nota }
-      // Прочитано, але сканер має зауваження: людині видно, що саме, — і вибір за нею. Багато знаків без місця — це
-      // PDF не з нашого набору (інший нотний шрифт): тоді мовчки — звичайним розпізнаванням.
-      if (exact?.nota && exact.bars > 0 && exact.left <= 20 && exact.problems.length <= 12) {
-        const list = exact.problems.slice(0, 6).map((p) => `• ${p}`)
-        if (exact.problems.length > 6) list.push(t("…і ще {a}", { a: exact.problems.length - 6 }))
-        if (exact.left) list.push(t("• знаків без місця в нотах: {a}", { a: exact.left }))
+      // Приоритеты владельца (lib/nota/scan/triage.ts): 1 — ноты и их «грамматика», 2 — вид и место нот, 3 — надписи и
+      // знаки игры. Если с нотами и их видом всё сошлось, а не вошли лишь надписи и знаки игры, ноты открываются сразу, а
+      // перечень пропущенного (с замечаниями) показывается после открытия; на распознавание по картинке такой файл не идёт.
+      if (exact?.nota && exact.bars > 0 && !exact.noteIssues.length) return { nota: exact.nota, skipped: exact.skipped }
+      // Прочитано, но у нот и их вида есть замечания сканера: людині видно, что саме, — і вибір за нею. Багато знаків нот
+      // без місця — це PDF не з нашого набору (інший нотний шрифт): тоді мовчки — звичайним розпізнаванням.
+      if (exact?.nota && exact.bars > 0 && exact.leftNotes <= 20 && exact.noteProblems <= 12) {
+        const list = exact.noteIssues.slice(0, 6).map((p) => `• ${p}`)
+        if (exact.noteIssues.length > 6) list.push(t("…і ще {a}", { a: exact.noteIssues.length - 6 }))
+        if (exact.skipped.length) list.push(t("• пропущено надписів і знаків гри: {a} (покажу після відкриття)", { a: exact.skipped.length }))
         const r = await dialog.showMessageBox(d.win, {
           type: "question",
           buttons: [t("Відкрити прочитане"), t("Розпізнати звичайним способом"), t("Скасувати")],
@@ -805,7 +808,7 @@ function registerIpc() {
           message: t("Ноти «{a}» прочитано з набору PDF, але є місця для перевірки", { a: name }),
           detail: `${t("Сканер прочитав ноти за самим набором PDF і просить перевірити ці місця (зауваження — мовою сканера):")}\n\n${list.join("\n")}`,
         })
-        if (r.response === 0) return { nota: exact.nota }
+        if (r.response === 0) return { nota: exact.nota, remarks: exact.noteIssues, skipped: exact.skipped }
         if (r.response === 2) return { cancelled: true }
       }
     }

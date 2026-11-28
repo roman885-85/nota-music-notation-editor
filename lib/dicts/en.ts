@@ -1495,6 +1495,21 @@ const dict: Dict = {
   "Новий рядок записано. Щоб бачити рядки так, як записано в нотах, — кнопка «Рядки як у нотах» на панелі набору.": "Line break saved. To see lines as written in the score, use the «Lines as in the score» button on the input panel.",
   // відеоуроки на видноті: сторінка програми, «Програми для служіння», редактор (26.11)
   "Короткі уроки, записані із самої програми: перші кроки, набір і правка, знаки, звук, файли, гітара. Без звуку — що робити, написано внизу кадру. Усього уроків: {a}.": "Short lessons recorded from the app itself: first steps, input and editing, signs, sound, files, guitar. No sound — what to do is written at the bottom of the frame. Lessons in total: {a}.",
+  // розпізнавання PDF за набором і строй транспонувальних інструментів (1.0.28)
+  "Строй інструмента": "Instrument tuning",
+  "Транспонувальний інструмент: ноти записано в строї, а звучать інакше — ноти не міняються": "Transposing instrument: notes are written in its key but sound differently — the notes do not change",
+  "Без строю (як записано)": "No tuning (as written)",
+  "У B (кларнет, корнет, труба): тоном нижче": "In B♭ (clarinet, cornet, trumpet): a tone lower",
+  "У A (кларнет): малою терцією нижче": "In A (clarinet): a minor third lower",
+  "У F (валторна): квінтою нижче": "In F (horn): a fifth lower",
+  "У Es (альтовий ріжок, саксофон): великою секстою нижче": "In E♭ (alto horn, saxophone): a major sixth lower",
+  "У B (тенор, баритон): ноною нижче": "In B♭ (tenor, baritone): a ninth lower",
+  "У Es (малий кларнет): малою терцією вище": "In E♭ (small clarinet): a minor third higher",
+  "Свій строй: {n} півтонів": "Custom tuning: {n} semitones",
+  "• пропущено надписів і знаків гри: {a} (покажу після відкриття)": "• skipped inscriptions and playing marks: {a} (shown after opening)",
+  "Відкрито: {a} — прочитано за набором PDF, але є місця для перевірки: {b}": "Opened: {a} — read from the PDF typesetting, but some places need checking: {b}",
+  "Відкрито: {a} — прочитано за набором PDF; пропущено (надписи й знаки гри): {b}": "Opened: {a} — read from the PDF typesetting; skipped (inscriptions and playing marks): {b}",
+  "{a}; пропущено (надписи й знаки гри): {b}": "{a}; skipped (inscriptions and playing marks): {b}",
 }
 
 export default dict

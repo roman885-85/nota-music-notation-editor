@@ -8,7 +8,7 @@ import { Chord, Rest, settings } from "./music"
 import type { G } from "./page"
 import { allOf, anyOf, capitalize, isDigit, maxKey, minKey, pyRe, sorted, strip } from "./py"
 import type { System, Measure } from "./score"
-import { assign, bareNotes, cyrItalic, dev, glyphChar, isDash, setInSyllables, syllables, sylHasGlyphs, type Got, type Syl } from "./lyrics-syll"
+import { assign, tieMidRescue, bareNotes, cyrItalic, dev, glyphChar, isDash, setInSyllables, syllables, sylHasGlyphs, type Got, type Syl } from "./lyrics-syll"
 import { lyrOf, resolveStreams, type Info, type Rec } from "./lyrics-streams"
 import { fixScript, Line, scriptOf, textLines, Token } from "./text"
 
@@ -75,6 +75,18 @@ const SECTION_WORDS = /^(хор|соло|все|вместе|разом|дуэт
 const WORD_CHAR = pyRe("\\w")
 
 /** Рядок у зоні слів, який словами не є: динаміка літерами, ремарка латиницею. */
+const PROSE_RE = /(куплет\p{L}*|припев\p{L}*|(?<![\p{L}\d_])кода(?![\p{L}\d_])|исполня\p{L}*|поётся|поется|проигрыва\p{L}*|декламир\p{L}*|(?<![\p{L}\d_])мелодия(?![\p{L}\d_])|только после|повторя\p{L}*)/iu
+
+/**
+ * Рядок у зоні слів — пояснення виконавцю прозою («Після третього куплета приспів співається 2 рази…», «* Мелодія може виконуватись на скрипці»): чотири
+ * слова й більше без знаків переносу складів, із робочими словами вказівок чи з зірочкою виноски. Перенос remark_prose з tools/scan/lyrics.py.
+ */
+function remarkProse(ln: Line): boolean {
+  const t = strip(ln.text())
+  if (t.split(/\s+/).filter(Boolean).length < 4 || ln.glyphs.some((g) => g.lab === "t:_" || isDash(g))) return false
+  return t.startsWith("*") || PROSE_RE.test(t)
+}
+
 export function notLyrics(ln: Line, inRow = false): boolean {
   const words = ln.tokens.map((t) => t.text()).filter((t) => WORD_CHAR.test(t))
   if (!words.length) return true
@@ -443,6 +455,16 @@ export function placeLyrics(systems: System[], pages: G[][], problems: string[],
             other(pno, ln)
             continue
           }
+          if (remarkProse(ln)) {
+            // Виноска з зірочкою («* Мелодія може виконуватись на скрипці») у запис не йде: знаки позначено, зауваження — в замітки. Інші пояснення
+            // прозою лишаються вільними для marks.place: з них читаються написи такту й акорди («після 3 к.», «Fm у 2 куплеті»).
+            if (strip(ln.text()).startsWith("*")) {
+              for (const g of ln.glyphs) g.used = "footnote"
+              notesOut.push(`стр. ${pno + 1}: сноска «${[...strip(ln.text())].slice(0, 90).join("")}» — не слова, в запись не идёт`)
+            }
+            other(pno, ln)
+            continue
+          }
           if (notLyrics(ln, zone.some((o) => o !== ln && Math.abs(o.base - ln.base) < 0.6))) {
             other(pno, ln)
             continue
@@ -521,6 +543,7 @@ export function placeLyrics(systems: System[], pages: G[][], problems: string[],
               }
             }
           }
+          ;[got, free] = tieMidRescue(got, free, notes) // після рішень «слова нижнього стану»: склад над серединою ліги не міняє стан рядка
           // рядок слів: склади стоять по центру нот; рядки одного стовпця йдуть рівним кроком (куплети)
           const dv = got.map(([n, , , g]) => dev(n, g)).sort((a, b) => a - b)
           const covered = got.reduce((s, x) => s + x[3].length, 0)
@@ -534,7 +557,12 @@ export function placeLyrics(systems: System[], pages: G[][], problems: string[],
             if (Math.abs(ln.base - bases[bases.length - 1]) < 0.6) bases = bases.slice(0, -1)
             const d = bases.length ? ln.base - bases[bases.length - 1] : null
             const step = bases.length >= 2 ? bases[1] - bases[0] : null
+            // Рядок зі своїм номером куплету, якого в цьому стовпці ще нема, лягає в ряд і за нерівного кроку: перший рядок стопки буває
+            // зсунутий («Кто Бога не увидел»). Перенос з tools/scan/lyrics.py.
+            const ownNum = num !== null && num !== undefined && !col.some((a) => a[1] === num - 1)
             if (d === null) {
+              // нічого
+            } else if (ownNum && d >= 1.6 * sp && d <= 4.6 * sp) {
               // нічого
             } else if (step === null) {
               if (d > 4.6 * sp || d < 1.6 * sp) good = false

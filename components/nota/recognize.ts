@@ -5,6 +5,7 @@
  * сайту (/api/nota/recognize), там його читає Audiveris, а редактор чекає й показує хід
  * (підписка onScanStatus) — і відкриває готові ноти, ніби це звичайний файл.
  */
+import { cancelExact, readExactInBrowser } from "./exact-pdf"
 import { parseNota, stringifyNota } from "@/lib/nota/nota-json"
 import { mxlToNota } from "@/lib/nota/omr-join"
 import { finishRecognized } from "@/lib/nota/omr-finish"
@@ -17,7 +18,7 @@ import type { NotaDoc } from "@/lib/nota/types"
  * доповнення «Розпізнавання без інтернету»; інакше каже «через сайт» (чи людина скасувала).
  */
 type LocalOmr = {
-  recognize: (req: { name: string; data: Uint8Array; lang?: string; dpi?: number }) => Promise<{ mxl: Uint8Array[]; original?: PdfOriginal | null } | { nota: string } | { via: "site" } | { cancelled: true }>
+  recognize: (req: { name: string; data: Uint8Array; lang?: string; dpi?: number }) => Promise<{ mxl: Uint8Array[]; original?: PdfOriginal | null } | { nota: string; remarks?: string[]; skipped?: string[] } | { via: "site" } | { cancelled: true }>
   recognizeCancel: () => void
 }
 
@@ -42,11 +43,25 @@ function pageLang(): string | undefined {
  * можливі, ноти варто звірити з оригіналом. Редактор показує це одразу після відкриття (openedNotice).
  */
 let lastSource: "exact" | "scan" | null = null
+/** Місця в нотах і їхньому вигляді, які сканер просить перевірити в точно прочитаному PDF (порожньо — без зауважень). */
+let lastRemarks: string[] = []
+/** Надписи й знаки гри, які не ввійшли в ноти (пріоритет 3): пропущено із зауваженнями. */
+let lastSkipped: string[] = []
 
 /** Повідомлення «Відкрито: …» з поясненням, звідки ноти (одноразово: джерело забирається). */
 export function openedNotice(name: string, t: (text: string, vars?: Record<string, string | number>) => string): { text: string; long?: boolean } {
   const src = lastSource
+  const remarks = lastRemarks
+  const skipped = lastSkipped
   lastSource = null
+  lastRemarks = []
+  lastSkipped = []
+  const few = (list: string[]) => list.slice(0, 3).join("; ") + (list.length > 3 ? "…" : "")
+  if (src === "exact" && remarks.length) {
+    const text = t("Відкрито: {a} — прочитано за набором PDF, але є місця для перевірки: {b}", { a: name, b: few(remarks) })
+    return { text: skipped.length ? t("{a}; пропущено (надписи й знаки гри): {b}", { a: text, b: few(skipped) }) : text, long: true }
+  }
+  if (src === "exact" && skipped.length) return { text: t("Відкрито: {a} — прочитано за набором PDF; пропущено (надписи й знаки гри): {b}", { a: name, b: few(skipped) }), long: true }
   if (src === "exact") return { text: t("Відкрито: {a} — прочитано за набором PDF, точно", { a: name }) }
   if (src === "scan") return { text: t("Відкрито: {a} — розпізнано зі скану: звірте ноти з оригіналом", { a: name }), long: true }
   return { text: t("Відкрито: {a}", { a: name }) }
@@ -126,6 +141,8 @@ export async function recognizeScan(file: File): Promise<NotaDoc> {
       if ("nota" in reply) {
         const doc = parseNota(reply.nota)
         lastSource = "exact"
+        lastRemarks = reply.remarks ?? []
+        lastSkipped = reply.skipped ?? []
         return doc
       }
       if ("mxl" in reply) {
@@ -153,6 +170,25 @@ export async function recognizeScan(file: File): Promise<NotaDoc> {
       // «через сайт» — далі звичайним шляхом.
     } finally {
       if (timer) clearInterval(timer)
+      cancelled = null
+      emit(null)
+    }
+  }
+  // Сайт без програми: PDF, набраний у нотній програмі (ноти церкви), спершу читається точно, за набором, — у цьому
+  // ж браузері, без сервера (exact-pdf.ts). Скан, фото чи PDF, якого сканер не знає, — як і раніше, на сервер.
+  // У програмі для комп'ютера це робить її власний сканер (вище), і вибір людини («розпізнати звичайним способом») — її.
+  if (!local && /\.pdf$/i.test(file.name)) {
+    emit({ name: file.name, phase: "running", ahead: 0, pages: 1, eta: 15, elapsed: 0 })
+    cancelled = () => cancelExact()
+    try {
+      const exact = await readExactInBrowser(file)
+      if (exact) {
+        lastSource = "exact"
+        lastRemarks = exact.noteIssues
+        lastSkipped = exact.skipped
+        return exact.doc
+      }
+    } finally {
       cancelled = null
       emit(null)
     }

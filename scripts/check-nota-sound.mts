@@ -2323,6 +2323,43 @@ check("введення: ударні — клавіша ударного", prev
     const e1 = (d: NotaDoc) => (d.measures[0].s[0].v[0][1] as NoteEvent).hp
     check("… у редакторі: «кінець» на ноті з початком робить вилку над однією нотою, удруге — знімає; зміна напрямку її лишає", [e1(tog(one, "!")), e1(tog(one, "<")), e1(tog(tog(one, "!"), "!")), e1(tog(one, ">"))], [">", "<!", ">!", undefined])
   }
+  // Знаки, які сканер ставить на ноти (трель, мордент, тенуто), мають звучати: трель/мордент — кілька відрізків замість однієї ноти
+  // (у акорді — на верхній ноті), тенуто — повна довжина (довше за звичайну ноту). Довжина MIDI-запису росте з числом подій.
+  const mk = (art?: string[], n: string[] = ["C5"]) =>
+    ({ nota: 1, meta: { title: "" }, parts: [{ id: "P1", name: "", staves: [{ clef: "G" }] }], measures: [{ key: 0, time: "4/4", s: [{ v: [[{ d: "1", n, ...(art ? { art } : {}) }]] }] }] }) as unknown as NotaDoc
+  const size = (d: NotaDoc) => toMidi(d).bytes.length
+  check("трель на ноті: більше подій, ніж без знака", size(mk(["trill"])) > size(mk()), true)
+  check("мордент на ноті: більше подій, ніж без знака", size(mk(["mordent"])) > size(mk()), true)
+  check("трель над акордом: звучить на верхній ноті (раніше мовчала)", size(mk(["trill"], ["C5", "E5"])) > size(mk(undefined, ["C5", "E5"])), true)
+  // Знак альтерации над «tr» (trillAlter): верхняя вспомогательная нота берёт его — звук отличается от трели по тональности.
+  const withAlter = mk(["trill"]) as unknown as { measures: { s: { v: { trillAlter?: number }[][] }[] }[] }
+  withAlter.measures[0].s[0].v[0][0].trillAlter = 1
+  const hex = (d: NotaDoc) => Array.from(toMidi(d).bytes).join(",")
+  check("трель со знаком альтерации над tr: звучит иначе, чем по тональности", hex(withAlter as unknown as NotaDoc) !== hex(mk(["trill"])), true)
+  // Строй транспонуючого інструмента (NotaPart.transpose, півтонів): кларнет в B пишеться «до», звучить «си-бемоль» (−2); сам запис не змінюється.
+  const trDoc = (transpose?: number) => {
+    const d = mk(undefined, ["C5"]) as unknown as { parts: { transpose?: number }[] }
+    if (transpose !== undefined) d.parts[0].transpose = transpose
+    return d as unknown as NotaDoc
+  }
+  const notesOf = (d: NotaDoc) => parseMidi(toMidi(d, { humanize: false }).bytes).notes.map((n) => n.key)
+  check("строй −2 (кларнет в B): C5 (72) звучить як B♭4 (70)", [notesOf(trDoc()), notesOf(trDoc(-2))], [[72], [70]])
+  check("строй −14 (тенор в B): на дев'яту нижче запису; поруч з октавами sounds — додається", notesOf(trDoc(-14)), [58])
+  check("проба нот при введенні грає з тим самим строєм", [previewKeys(trDoc(), 0, [parsePitch("C5")!]).keys, previewKeys(trDoc(-2), 0, [parsePitch("C5")!]).keys], [[72], [70]])
+  {
+    const xml = toMusicXml(trDoc(-2))
+    const back = importMusicXml(xml)
+    check("MusicXML: <transpose><chromatic>−2 туди-назад, ноти ті самі", [xml.includes("<chromatic>-2</chromatic>"), back.parts[0].transpose, JSON.stringify(back.measures[0].s[0].v[0])], [true, -2, JSON.stringify(trDoc(-2).measures[0].s[0].v[0])])
+    const xml14 = toMusicXml(trDoc(-14))
+    const back14 = importMusicXml(xml14)
+    check("MusicXML: строй −14 → <chromatic>−2 + октава −1 туди-назад (звучання −14)", [back14.parts[0].transpose, back14.parts[0].sounds, notesOf(back14)], [-2, -1, [58]])
+  }
+  // Редактор: «Строй інструмента» у властивостях партії — setPart({ transpose }); нуль прибирає поле, ударна партія строю не має.
+  {
+    const withTr = setPart(trDoc(), 0, { transpose: -2 })
+    check("редактор: строй −2 пишеться в партію й звучить, 0 прибирає поле", [withTr.parts[0].transpose, notesOf(withTr), "transpose" in setPart(withTr, 0, { transpose: 0 }).parts[0]], [-2, [70], false])
+    check("редактор: ударна партія без строю", "transpose" in setPartKit(withTr, 0, 0).parts[0], false)
+  }
   const { existsSync } = await import("node:fs")
   check("кожен файл із переліку записів лежить у public/soundfonts", [...new Set(NOTA_OVERLAYS.map((o) => o.url))].filter((u) => !existsSync(`public${u}`)), [])
 }

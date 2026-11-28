@@ -474,6 +474,26 @@ type Mask = [number, number, number, number, number]
  * Знаки сторінки (без точних повторів) і масштаб набору. У знака size — його масштаб відносно набору
  * (1 — звичайний, ~0,7 — дрібна нота).
  */
+/**
+ * Зафарбована нота одним контуром (голівка + штиль, один контур: 4–6 кривих, 2–4 лінії, 4–6 кривих): {head_end: 'top'|'bottom'} — біля
+ * якого кінця голівка; інакше null. Еліпс голівки займає майже всю ширину контуру, штиль біля іншого кінця — вузька смужка.
+ */
+function noteHeadEnd(c: ShapeClass): Extra | null {
+  if (c.type !== "f" || !/^c{4,6}l{2,4}c{4,6}$/.test(c.kind) || !(c.w >= 4.0 && c.w <= 10.0 && c.h >= 12.5 && c.h <= 20.0)) return null
+  const top: number[] = []
+  const bot: number[] = []
+  for (let i = 0; i + 1 < c.rel.length; i += 2) {
+    if (c.rel[i + 1] < 0.25 * c.h) top.push(c.rel[i])
+    if (c.rel[i + 1] > 0.75 * c.h) bot.push(c.rel[i])
+  }
+  const ptp = (a: number[]) => (a.length ? Math.max(...a) - Math.min(...a) : 0.0)
+  const st = ptp(top)
+  const sb = ptp(bot)
+  if (st >= 0.7 * c.w && sb <= 0.35 * c.w) return { head_end: "top" }
+  if (sb >= 0.7 * c.w && st <= 0.35 * c.w) return { head_end: "bottom" }
+  return null
+}
+
 export function loadPage(f: FileShapes, pno: number, labeler: Labeler): [G[], number] {
   const { lab, extra, size, scale } = labeler.labelsFor(f)
   const p = f.pages[pno]
@@ -538,6 +558,9 @@ export function loadPage(f: FileShapes, pno: number, labeler: Labeler): [G[], nu
     }
     const g = new G(lab[ci], b, ci, i, extra[ci])
     g.size = size[ci]
+    // Четвертна, намальована ОДНИМ контуром («голівка + штиль», 5×17 pt), яку словник знає як нотку метронома: біля якого кінця
+    // голівка (найширша там: еліпс, біля іншого кінця — самий штиль) — за самим контуром (score.splitNoteGlyphs)
+    if (g.extra === null && (g.lab ?? "").startsWith("x:metro.")) g.extra = noteHeadEnd(f.classes[ci])
     out.push(g)
   }
   // половини пунктирної дуги (і її повторні обведення) — одна дуга від краю до краю
