@@ -58,7 +58,9 @@ export function PlayerBar({
         <button type="button" className={btn} onClick={p.stop} aria-label={t("Стоп")} title={t("Стоп")}>
           <Square className="h-4 w-4" aria-hidden="true" />
         </button>
-        <div className="flex min-w-[10rem] flex-1 items-center gap-2 text-xs tabular-nums text-muted-foreground">
+        {/* flex-wrap і min-w-0 у повзунка: на телефоні «Куплет 1 з 3» переходить під повзунок, а не розтягує сторінку
+            (знайдено 29.11, сенсорні екрани: сторінка ставала 462 px замість 375). */}
+        <div className="flex min-w-[10rem] flex-1 flex-wrap items-center gap-x-2 gap-y-1 text-xs tabular-nums text-muted-foreground">
           <span>{clock(p.position)}</span>
           <input
             type="range"
@@ -67,7 +69,7 @@ export function PlayerBar({
             step={0.1}
             value={Math.min(p.position, p.duration)}
             onChange={(e) => p.seek(Number(e.target.value))}
-            className="h-2 flex-1 accent-primary"
+            className="h-2 min-w-0 flex-1 basis-24 accent-primary"
             aria-label={t("Перемотати")}
           />
           <span>{clock(p.duration)}</span>

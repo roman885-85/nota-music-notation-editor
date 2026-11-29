@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState, type RefObject } from "react"
+import { useEffect, useState, useSyncExternalStore, type RefObject } from "react"
 
 /**
  * Сенсорний екран (власник 29.11: «нужна поддержка сенсорных экранов»). Режим «Сенсорний екран» — більші кнопки
@@ -23,22 +23,24 @@ export function detectTouch(): boolean {
   return (navigator.maxTouchPoints ?? 0) > 0
 }
 
-/** Сенсорний екран є? Стежить і за зміною (ноутбук-трансформер, під'єднаний екран). */
+/** Зміна вказівника (ноутбук-трансформер, під'єднаний сенсорний екран) — показати заново. */
+function subscribeTouch(onChange: () => void): () => void {
+  let mq: MediaQueryList | null = null
+  try {
+    mq = window.matchMedia?.("(any-pointer: coarse)") ?? null
+  } catch {
+    mq = null
+  }
+  mq?.addEventListener?.("change", onChange)
+  return () => mq?.removeEventListener?.("change", onChange)
+}
+
+/**
+ * Сенсорний екран є? На сервері — ні; у браузері відповідь є вже під час першого показу (useSyncExternalStore), а не
+ * за кілька секунд, коли черга дійде до ефектів: на телефоні кнопки не «стрибають» більшими вже після появи.
+ */
 export function useTouchDetected(): boolean {
-  const [on, setOn] = useState(false)
-  useEffect(() => {
-    setOn(detectTouch())
-    let mq: MediaQueryList | null = null
-    try {
-      mq = window.matchMedia?.("(any-pointer: coarse)") ?? null
-    } catch {
-      mq = null
-    }
-    const update = () => setOn(detectTouch())
-    mq?.addEventListener?.("change", update)
-    return () => mq?.removeEventListener?.("change", update)
-  }, [])
-  return on
+  return useSyncExternalStore(subscribeTouch, detectTouch, () => false)
 }
 
 /** Підказка над кнопкою: текст, де стоїть (середина кнопки) і з якого боку від неї. */

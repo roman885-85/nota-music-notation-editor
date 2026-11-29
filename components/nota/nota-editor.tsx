@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { AlertTriangle, Download, FileMusic, FilePlus2, FolderOpen, Loader2, Menu as MenuIcon, MousePointerClick, Music, Pause, Play, Printer, Redo2, Save, Square, Trash2, Type, Undo2, ZoomIn, ZoomOut, Clapperboard } from "lucide-react"
 import { useT } from "@/components/i18n/lang-provider"
 import * as E from "@/lib/nota/edit"
@@ -140,7 +140,8 @@ export function NotaEditor({ initial, onSave, saveLabel, noDraft, host = webHost
   const touchDetected = useTouchDetected()
   const touchOn = prefs.touch ?? touchDetected
   const touchAuto = prefs.touch === undefined
-  useEffect(() => {
+  // До показу (layout-ефект): кнопки одразу потрібного розміру, без стрибка.
+  useLayoutEffect(() => {
     const root = document.documentElement
     root.classList.toggle("nota-touch", touchOn)
     return () => root.classList.remove("nota-touch")
