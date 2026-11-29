@@ -53,7 +53,8 @@ export type AddonResult = { id: string; error?: string }
  */
 export type RecognizeReply = { mxl: Uint8Array[]; original?: PdfOriginal | null } | { nota: string; remarks?: string[]; skipped?: string[] } | { via: "site" } | { cancelled: true }
 
-export type DocStatePayload = { dirty: boolean; title: string; empty: boolean }
+/** touch — режим «Сенсорний екран» у цьому вікні (позначка в меню «Перегляд»). */
+export type DocStatePayload = { dirty: boolean; title: string; empty: boolean; touch?: boolean }
 
 export type SaveRequest = { text: string; title: string; as: boolean }
 export type SaveResult = { name: string; path: string } | null

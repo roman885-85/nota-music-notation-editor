@@ -59,6 +59,8 @@ type DocWin = {
   empty: boolean
   /** Курсор у текстовому полі — тоді Ctrl+C/V/Z працюють з текстом, а не з нотами. */
   textFocus: boolean
+  /** Режим «Сенсорний екран» у цьому вікні (позначка «Перегляд → Сенсорний екран»). */
+  touch?: boolean
   /** Закриття вже дозволено (збережено чи «Не зберігати»). */
   closing: boolean
   /** Закрити, щойно збережеться (вибрано «Зберегти» перед закриттям). */
@@ -719,6 +721,12 @@ function registerIpc() {
     d.title = String(s.title ?? "")
     d.empty = !!s.empty && !d.path
     updateTitle(d)
+    // Позначка в меню — за вікном (режим спільний для всіх вікон: сторінки звіряють його через сховище).
+    const touch = !!s.touch
+    if (d.touch !== touch) {
+      d.touch = touch
+      buildMenu()
+    }
   })
 
   ipcMain.on(CH.autosave, (e, text: unknown) => {
@@ -1081,6 +1089,14 @@ function buildMenu() {
         { label: t("Звичайний розмір"), accelerator: "CmdOrCtrl+0", click: () => send("zoom-reset") },
         { type: "separator" },
         { label: t("Клавіатура фортепіано"), click: () => send("piano") },
+        {
+          // Власник 29.11: «нужна поддержка сенсорных экранов». Сам — коли екран сенсорний; тут — вимикач.
+          label: t("Сенсорний екран"),
+          type: "checkbox",
+          checked: [...docs.values()].some((x) => x.touch),
+          enabled: hasDoc,
+          click: () => send("touch"),
+        },
         { role: "togglefullscreen", label: t("На весь екран") },
         { type: "separator" },
         {

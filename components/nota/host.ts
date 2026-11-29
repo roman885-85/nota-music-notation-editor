@@ -43,9 +43,11 @@ export type EditorCommand =
   | "guide"
   /** «Відеоуроки й посібник» — довідка з мініатюрами уроків. */
   | "lessons"
+  /** «Перегляд → Сенсорний екран»: увімкнути / вимкнути режим для пальця. */
+  | "touch"
 
 /** Стан документа для програми: незбережені зміни, назва, чи ще порожній. */
-export type DocState = { dirty: boolean; title: string; empty: boolean }
+export type DocState = { dirty: boolean; title: string; empty: boolean; touch?: boolean }
 
 export type EditorHost = {
   kind: "web" | "desktop"

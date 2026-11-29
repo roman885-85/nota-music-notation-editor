@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useT } from "@/components/i18n/lang-provider"
 import { STEP_SEMITONES, keyAlter, type Pitch } from "@/lib/nota/music"
 
@@ -39,7 +39,9 @@ export function pitchForKey(midi: number, key: number): Pitch {
 
 /**
  * Клавіатура фортепіано на екрані: натиск — ввести ноту саме цієї висоти
- * (Shift — додати до акорду). Клавіші виділеної ноти світяться синім, ті,
+ * (Shift чи «у ту саму долю» — додати до акорду). Пальцем (сенсорний екран, власник 29.11) нота стає, коли палець
+ * відпустили, не зсунувши: провести по клавішах — прокрутити клавіатуру, а не поставити ноту; кілька клавіш разом —
+ * акорд. Мишею — одразу від натиску, як було. Клавіші виділеної ноти світяться синім, ті,
  * що звучать, — кольором своєї партії (одна партія — червоним); клавішу, яку
  * беруть дві партії, видно двома кольорами. Найзрозуміліший спосіб набору для
  * тих, хто не пам'ятає, де на нотоносці яка нота.
@@ -52,6 +54,8 @@ export function PianoKeys({
   sounding = [],
   onKey,
   disabled,
+  stack = false,
+  touch = false,
 }: {
   /** Діапазон MIDI: 36 — до великої октави, 84 — до третьої. */
   from?: number
@@ -61,6 +65,10 @@ export function PianoKeys({
   sounding?: SoundingKey[]
   onKey: (pitch: Pitch, midi: number, chord: boolean) => void
   disabled?: boolean
+  /** «у ту саму долю»: кожна клавіша — в акорд до попередньої ноти (як Shift). */
+  stack?: boolean
+  /** Режим «Сенсорний екран»: клавіші вищі й ширші — під палець. */
+  touch?: boolean
 }) {
   const t = useT()
   const box = useRef<HTMLDivElement>(null)
@@ -79,10 +87,39 @@ export function PianoKeys({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focus])
 
+  // Дотики пальцем: клавіша, де палець торкнувся, і чи він зсунувся (тоді це прокрутка, а не нота).
+  const touches = useRef(new Map<number, { midi: number; x: number; y: number; moved: boolean }>())
+  /** Скільки нот уже стало за цей дотик кількома пальцями: друга й далі — в акорд до першої. */
+  const together = useRef(0)
+  const [down, setDown] = useState<number[]>([])
+  const lift = (midi: number) => setDown((d) => d.filter((m, i) => i !== d.indexOf(midi)))
   const press = (midi: number, e: React.PointerEvent) => {
     if (disabled) return
+    if (e.pointerType !== "mouse") {
+      touches.current.set(e.pointerId, { midi, x: e.clientX, y: e.clientY, moved: false })
+      setDown((d) => [...d, midi])
+      return
+    }
     e.preventDefault()
-    onKey(pitchForKey(midi, keySig), midi, e.shiftKey)
+    onKey(pitchForKey(midi, keySig), midi, e.shiftKey || stack)
+  }
+  const slide = (e: React.PointerEvent) => {
+    const t = touches.current.get(e.pointerId)
+    if (!t || t.moved || Math.hypot(e.clientX - t.x, e.clientY - t.y) <= 10) return
+    t.moved = true
+    lift(t.midi)
+  }
+  const release = (e: React.PointerEvent, cancel: boolean) => {
+    const t = touches.current.get(e.pointerId)
+    if (!t) return
+    touches.current.delete(e.pointerId)
+    if (!t.moved) lift(t.midi)
+    // pointercancel — браузер узяв дотик собі (прокрутка клавіатури чи сторінки): ноти немає.
+    if (!cancel && !t.moved && !disabled) {
+      onKey(pitchForKey(t.midi, keySig), t.midi, stack || e.shiftKey || together.current > 0)
+      together.current++
+    }
+    if (!touches.current.size) together.current = 0
   }
   // Кольори кожної клавіші, що звучить (кілька партій на одній клавіші — кілька кольорів).
   const lit = new Map<number, string[]>()
@@ -105,6 +142,10 @@ export function PianoKeys({
   const tone = (midi: number, black: boolean) =>
     lit.has(midi)
       ? ""
+      : down.includes(midi)
+        ? black
+          ? "bg-neutral-600 border-neutral-700"
+          : "bg-amber-100 border-amber-300"
       : selected.includes(midi)
         ? black
           ? "bg-sky-600 border-sky-700"
@@ -114,9 +155,18 @@ export function PianoKeys({
           : "bg-white border-neutral-300 hover:bg-amber-50"
 
   return (
-    <div ref={box} className="overflow-x-auto rounded-xl border border-border bg-neutral-100 p-1.5 [scrollbar-width:thin]" aria-label={t("Клавіатура фортепіано")}>
+    <div ref={box} data-no-touch-hint="" className="overflow-x-auto rounded-xl border border-border bg-neutral-100 p-1.5 [scrollbar-width:thin]" aria-label={t("Клавіатура фортепіано")}>
       {/* Ширший діапазон (контрабас, флейта-піколо) — ширша клавіатура: клавіша не вужча за 22 px. */}
-      <div className="relative h-16 select-none sm:h-[4.5rem]" style={{ minWidth: `${Math.max(640, whites.length * 22)}px` }} role="group">
+      {/* Пальцем — вища клавіатура й клавіша не вужча за 30 px. */}
+      <div
+        className={`relative select-none ${touch ? "h-24" : "h-16 sm:h-[4.5rem]"}`}
+        style={{ minWidth: `${Math.max(640, whites.length * (touch ? 30 : 22))}px` }}
+        role="group"
+        onPointerMove={slide}
+        onPointerUp={(e) => release(e, false)}
+        onPointerCancel={(e) => release(e, true)}
+        onContextMenu={(e) => e.preventDefault()}
+      >
         {whites.map((m, i) => (
           <button
             key={m}

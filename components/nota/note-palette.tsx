@@ -1,6 +1,6 @@
 "use client"
 
-import { ArrowDown, ArrowUp, ChevronsDown, ChevronsUp, Ellipsis, Keyboard, Minus, MoveLeft, MoveRight, Piano, Plus, SquarePlus, Trash2, Type, BookOpen, WrapText } from "lucide-react"
+import { ArrowDown, ArrowUp, ChevronsDown, ChevronsUp, Ellipsis, Hand, Keyboard, Minus, MoveLeft, MoveRight, Piano, Plus, SquareDashed, SquarePlus, Trash2, Type, BookOpen, WrapText } from "lucide-react"
 import { useT } from "@/components/i18n/lang-provider"
 import { DURATIONS } from "./durations"
 import { FlatIcon, NaturalIcon, RestIcon, SharpIcon } from "./glyphs"
@@ -34,6 +34,10 @@ export type PaletteActions = {
   /** «Рядки як у нотах»: записані переноси рядків — як у книзі (view-prefs.ts). */
   toggleLines: () => void
   toggleMore: () => void
+  /** «Сенсорний екран»: увімкнути / вимкнути режим для пальця. */
+  toggleTouch: () => void
+  /** «Виділяти кілька тактів» — Shift для пальця. */
+  toggleRange: () => void
 }
 
 /**
@@ -53,6 +57,9 @@ export function NotePalette({
   lines,
   hasBreaks,
   more,
+  touch,
+  touchAuto,
+  range,
   a,
 }: {
   dur: string
@@ -69,6 +76,12 @@ export function NotePalette({
   hasBreaks: boolean
   /** Розгорнуто «Ще» (на телефоні). */
   more: boolean
+  /** Режим «Сенсорний екран» увімкнено. */
+  touch: boolean
+  /** …і він увімкнений чи вимкнений сам (за екраном), а не людиною. */
+  touchAuto: boolean
+  /** Увімкнено «Виділяти кілька тактів». */
+  range: boolean
   a: PaletteActions
 }) {
   const t = useT()
@@ -184,6 +197,22 @@ export function NotePalette({
         <Tool label={t("Видалити")} hint="Delete" disabled={!hasSelection} onClick={a.remove}>
           <Trash2 className="h-4 w-4" aria-hidden="true" />
         </Tool>
+        {/* Shift для пальця: дотик до першого, потім до останнього такту — виділено кілька тактів (копіювати,
+            очистити, видалити — у меню довгим натиском). На виду лише в режимі «Сенсорний екран». */}
+        {touch && (
+          <Tool
+            label={
+              range
+                ? t("Виділяти кілька тактів: увімкнено — торкніться першого, потім останнього такту (як Shift). Натисніть, щоб вимкнути")
+                : t("Виділяти кілька тактів: торкніться першого, потім останнього такту (як Shift + натиск)")
+            }
+            active={range}
+            onClick={a.toggleRange}
+          >
+            <SquareDashed className="h-4 w-4" aria-hidden="true" />
+            {lbl(t("Такти"))}
+          </Tool>
+        )}
         <Tool label={t("Знаки в нотах — коротка нотна грамота")} onClick={a.guide}>
           <BookOpen className="h-4 w-4" aria-hidden="true" />
           {lbl(t("Знаки"))}
@@ -201,6 +230,21 @@ export function NotePalette({
             {lbl(t("Рядки як у нотах"))}
           </Tool>
         )}
+        {/* Вимикач режиму для пальця — на виду (власник: кожне «само» — з вимикачем там само). */}
+        <Tool
+          label={
+            touch
+              ? touchAuto
+                ? t("Сенсорний екран: увімкнено само, бо екран сенсорний — більші кнопки й меню, виділення тактів і акорди без Shift. Натисніть, щоб вимкнути")
+                : t("Сенсорний екран: увімкнено — більші кнопки й меню, виділення тактів і акорди без Shift. Натисніть, щоб вимкнути")
+              : t("Сенсорний екран: вимкнено — увімкнути більші кнопки й меню для пальця")
+          }
+          active={touch}
+          onClick={a.toggleTouch}
+        >
+          <Hand className="h-4 w-4" aria-hidden="true" />
+          {lbl(t("Сенсорний екран"))}
+        </Tool>
         <Tool label={more ? t("Менше кнопок") : t("Ще: знаки, висота, голоси")} active={more} onClick={a.toggleMore} className="lg:hidden">
           <Ellipsis className="h-4 w-4" aria-hidden="true" />
           <span className="text-sm">{t("Ще")}</span>

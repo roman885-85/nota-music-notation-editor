@@ -102,3 +102,40 @@
 .nota-score .nota-ctx {
   -webkit-touch-callout: none;
 }
+
+/* ── Сенсорний екран (власник 29.11: «нужна поддержка сенсорных экранов»; touch-ui.ts) ── */
+
+/* Щипок двома пальцями по нотах — масштаб нот, а не сторінки (score-view.tsx); гортати пальцем — як завжди. */
+.nota-score .nota-pinch {
+  touch-action: pan-x pan-y;
+}
+
+/* Подвійний дотик по кнопці — два натиски (двічі «на півтон вище»), а не збільшення сторінки. */
+.nota-editor button,
+.nota-editor input,
+.nota-editor select,
+.nota-editor label,
+[data-score-menu] button {
+  touch-action: manipulation;
+}
+
+/* Режим «Сенсорний екран» (клас на <html>): кнопки й пункти меню — не менші за 44 px, під палець. */
+html.nota-touch .nota-editor .nota-tool {
+  height: 2.75rem;
+  min-width: 2.75rem;
+}
+html.nota-touch [data-score-menu] [data-menu-item] {
+  min-height: 2.75rem;
+  font-size: 15px;
+}
+html.nota-touch .nota-editor [role="menuitem"] {
+  min-height: 2.75rem;
+}
+/* Довгий натиск на пункт меню — не виділення тексту й не системне меню. */
+html.nota-touch [data-score-menu],
+html.nota-touch .nota-editor [role="menu"],
+html.nota-touch .nota-editor .nota-tool {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}

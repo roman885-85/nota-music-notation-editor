@@ -37,6 +37,7 @@ import { NewScoreDialog } from "./new-score-dialog"
 import { InstrumentDemo } from "./instrument-demo"
 import { ScanProgress } from "./scan-progress"
 import { onScanStatus, openedNotice, type ScanStatus } from "./recognize"
+import { useTouchDetected, useTouchHints } from "./touch-ui"
 import { webHost, type EditorCommand, type EditorHost } from "./host"
 import { Menu, cx, primaryButton, secondaryButton } from "./ui"
 
@@ -67,8 +68,11 @@ export type EditorProps = {
   reviewKey?: string
 }
 
-/** fretboard: гриф у зоні набору (гітарні ноти); немає — показано. */
-type Prefs = { piano: boolean; zoom: number; fretboard?: boolean }
+/**
+ * fretboard: гриф у зоні набору (гітарні ноти); немає — показано. touch: режим «Сенсорний екран», вибраний людиною;
+ * немає — сам, за екраном (touch-ui.ts).
+ */
+type Prefs = { piano: boolean; zoom: number; fretboard?: boolean; touch?: boolean }
 
 function readPrefs(): Prefs {
   // Клавіатура фортепіано типово — лише на широкому екрані (на телефоні — за кнопкою).
@@ -126,6 +130,27 @@ export function NotaEditor({ initial, onSave, saveLabel, noDraft, host = webHost
   histRef.current = history
 
   useEffect(() => setPrefs(readPrefs()), [])
+  // Інше вікно програми (чи вкладка браузера) змінило вигляд — і тут так само (напр. «Сенсорний екран»).
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => e.key === PREFS_KEY && setPrefs(readPrefs())
+    window.addEventListener("storage", onStorage)
+    return () => window.removeEventListener("storage", onStorage)
+  }, [])
+  // ── Сенсорний екран (власник 29.11): сам, коли екран сенсорний; вимикач — у панелі й у меню «Перегляд» ──
+  const touchDetected = useTouchDetected()
+  const touchOn = prefs.touch ?? touchDetected
+  const touchAuto = prefs.touch === undefined
+  useEffect(() => {
+    const root = document.documentElement
+    root.classList.toggle("nota-touch", touchOn)
+    return () => root.classList.remove("nota-touch")
+  }, [touchOn])
+  /** «Виділяти кілька тактів» (Shift для пальця); fresh — наступний дотик лише починає виділення. */
+  const [rangeMode, setRangeMode] = useState(false)
+  const rangeFresh = useRef(false)
+  /** «у ту саму долю» біля клавіатури фортепіано: клавіша — в акорд до попередньої ноти (як Shift). */
+  const [pianoStack, setPianoStack] = useState(false)
+  const [touchHint, hideTouchHint] = useTouchHints(rootRef)
   const savePrefs = (next: Prefs) => {
     setPrefs(next)
     try {
@@ -133,6 +158,12 @@ export function NotaEditor({ initial, onSave, saveLabel, noDraft, host = webHost
     } catch {
       /* не запам'ятаємо */
     }
+  }
+  /** Вимикач «Сенсорний екран»: вибір людини запам'ятовується й більше не залежить від того, що бачить «само». */
+  const toggleTouch = () => {
+    const next = !touchOn
+    savePrefs({ ...prefs, touch: next })
+    if (!next) setRangeMode(false)
   }
 
   const say = useCallback((text: string, bad = false, long = false) => setToast({ text, bad, long }), [])
@@ -211,8 +242,8 @@ export function NotaEditor({ initial, onSave, saveLabel, noDraft, host = webHost
 
   const empty = useMemo(() => isEmptyDoc(doc), [doc])
   useEffect(() => {
-    host.setState?.({ dirty, title: doc.meta.title, empty })
-  }, [dirty, doc.meta.title, empty, host])
+    host.setState?.({ dirty, title: doc.meta.title, empty, touch: touchOn })
+  }, [dirty, doc.meta.title, empty, host, touchOn])
   // Запасна копія незбережених нот (програма відновить їх після збою).
   useEffect(() => {
     if (!host.autosave) return
@@ -743,6 +774,8 @@ export function NotaEditor({ initial, onSave, saveLabel, noDraft, host = webHost
           return selectAll()
         case "verses":
           return setDialog("verses")
+        case "touch":
+          return toggleTouch()
         case "piano":
           return savePrefs({ ...prefs, piano: !prefs.piano })
         case "guide":
@@ -752,7 +785,7 @@ export function NotaEditor({ initial, onSave, saveLabel, noDraft, host = webHost
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [openFile, save, doExport, exportAudio, print, undo, redo, zoomBy, togglePlay, player, cut, copy, paste, selectAll, prefs],
+    [openFile, save, doExport, exportAudio, print, undo, redo, zoomBy, togglePlay, player, cut, copy, paste, selectAll, prefs, touchOn],
   )
   const commandRef = useRef(runCommand)
   commandRef.current = runCommand
@@ -943,7 +976,11 @@ export function NotaEditor({ initial, onSave, saveLabel, noDraft, host = webHost
         void player.play(eventId(hit.path))
         return
       }
-      if (ev.shiftKey && sel) {
+      // Shift + натиск, а пальцем — «Виділяти кілька тактів» (перший дотик лише починає виділення): такти від
+      // виділеного до натиснутого.
+      const extend = ev.shiftKey || (rangeMode && !rangeFresh.current)
+      if (rangeMode) rangeFresh.current = false
+      if (extend && sel) {
         const a = Math.min(sel.range?.[0] ?? sel.path.m, hit.path.m)
         const b = Math.max(sel.range?.[1] ?? sel.path.m, hit.path.m)
         select({ path: sel.path, range: [a, b] })
@@ -962,7 +999,7 @@ export function NotaEditor({ initial, onSave, saveLabel, noDraft, host = webHost
       select(s, !!ev0 && "r" in ev0)
       playSel(doc, s)
     },
-    [player, sel, select, playSel, doc],
+    [player, sel, select, playSel, doc, rangeMode],
   )
 
   const selectedIds = useMemo(() => {
@@ -1149,6 +1186,9 @@ export function NotaEditor({ initial, onSave, saveLabel, noDraft, host = webHost
             lines={lines}
             hasBreaks={breaksHere}
             more={more}
+            touch={touchOn}
+            touchAuto={touchAuto}
+            range={rangeMode}
             a={{
               chooseDur,
               toggleDot,
@@ -1173,6 +1213,13 @@ export function NotaEditor({ initial, onSave, saveLabel, noDraft, host = webHost
               lyrics: () => setFocusVerse(0),
               guide: () => openGuide(),
               togglePiano: () => savePrefs({ ...prefs, piano: !prefs.piano }),
+              toggleTouch,
+              toggleRange: () => {
+                const next = !rangeMode
+                setRangeMode(next)
+                rangeFresh.current = next
+                if (next) say(t("Виділення тактів: торкніться першого такту, потім останнього."))
+              },
               toggleLines: () => setLines(!lines),
               toggleMore: () => setMore((x) => !x),
             }}
@@ -1209,6 +1256,7 @@ export function NotaEditor({ initial, onSave, saveLabel, noDraft, host = webHost
               </button>
             ) : (
             <GuitarPanel
+              touch={touchOn}
               onHide={() => savePrefs({ ...prefs, fretboard: false })}
               doc={doc}
               sel={sel}
@@ -1232,8 +1280,24 @@ export function NotaEditor({ initial, onSave, saveLabel, noDraft, host = webHost
             />
             )
           ) : prefs.piano && (
-            <div>
+            <div data-nota-piano="">
+              {/* Акорд без Shift (власник 29.11, сенсорний екран): «у ту саму долю», як біля грифа; пальцем — і кілька
+                  клавіш разом. */}
+              <p className="mb-1 flex flex-wrap items-center gap-x-2 px-0.5 text-xs text-muted-foreground">
+                <span>{t("Клавіша — нота; кілька клавіш разом або Shift — акорд")}</span>
+                <button
+                  type="button"
+                  aria-pressed={pianoStack}
+                  onClick={() => setPianoStack((x) => !x)}
+                  title={t("Наступна клавіша — у ту саму долю, що й попередня нота (акорд), а не далі. Те саме — із Shift.")}
+                  className={cx("ml-auto rounded-md border px-2 py-0.5 text-xs", pianoStack ? "border-primary bg-primary text-primary-foreground" : "border-border text-foreground hover:bg-muted", touchOn && "min-h-9 px-3")}
+                >
+                  {t("у ту саму долю")}
+                </button>
+              </p>
               <PianoKeys
+                touch={touchOn}
+                stack={pianoStack}
                 from={pianoFrom}
                 to={pianoTo}
                 keySig={ctx[sel?.path.m ?? 0]?.key ?? key}
@@ -1293,7 +1357,7 @@ export function NotaEditor({ initial, onSave, saveLabel, noDraft, host = webHost
             {review && review.length > 0 && <ReviewPanel items={review} storeKey={reviewKey} current={sel ? { m: sel.path.m, staff: sel.path.s } : null} onJump={jumpToReview} />}
             {/* Своя область прокрутки: під час гри за нотою їде лише вона, сторінка стоїть. */}
             <div className="max-h-[75vh] overflow-y-auto overscroll-contain print:max-h-none print:overflow-visible rounded-2xl border border-border bg-white p-2 shadow-[0_2px_12px_rgba(60,40,20,0.06)] sm:p-5">
-              <ScoreView doc={doc} selected={selectedIds} playing={player.playingIds} onPick={onPick} zoom={prefs.zoom} lines={lines} onDrag={onNoteDrag} onContext={onScoreContext} />
+              <ScoreView doc={doc} selected={selectedIds} playing={player.playingIds} onPick={onPick} zoom={prefs.zoom} lines={lines} onDrag={onNoteDrag} onContext={onScoreContext} onZoom={(z) => savePrefs({ ...prefs, zoom: z })} />
               {menu && menuView && <ScoreMenu x={menu.x} y={menu.y} title={menuView.title} entries={menuView.entries} onClose={closeMenu} />}
             </div>
             <div className="rounded-2xl border border-border bg-card p-3 sm:p-4">
@@ -1332,7 +1396,23 @@ export function NotaEditor({ initial, onSave, saveLabel, noDraft, host = webHost
         />
       )}
 
-      <EditorHints desktop={host.kind === "desktop"} onGuide={() => openGuide()} />
+      <EditorHints desktop={host.kind === "desktop"} touch={touchOn} onGuide={() => openGuide()} />
+      {/* Підказка довгим натиском (сенсорний екран: наведення немає, тож title кнопок інакше не видно). */}
+      {touchHint && (
+        <div
+          data-touch-hint=""
+          role="tooltip"
+          onPointerDown={hideTouchHint}
+          className="fixed z-[300] w-max max-w-[min(20rem,calc(100vw-1rem))] rounded-lg bg-foreground px-3 py-2 text-sm leading-snug text-background shadow-xl"
+          style={{
+            left: Math.min(Math.max(touchHint.x, 168), window.innerWidth - 168),
+            top: touchHint.y,
+            transform: touchHint.below ? "translate(-50%, 0)" : "translate(-50%, -100%)",
+          }}
+        >
+          {touchHint.text}
+        </div>
+      )}
 
       {sel?.range && (
         <div className="fixed inset-x-3 bottom-[calc(var(--mobile-nav-h,0px)+0.75rem)] z-40 mx-auto flex max-w-xl flex-wrap items-center gap-2 rounded-2xl border border-border bg-card p-3 shadow-xl">

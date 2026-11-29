@@ -14,7 +14,18 @@ type Dot = { string: number; fret: number }
  * бере розміри з налаштувань, і щойно рисунок розтягнуто під ширину колонки, клік потрапляв не на той
  * лад (власник 30.09: «координати натискань не відповідають реальним»).
  */
-export function FretboardPanel({ tuning, dots, onPick }: { tuning: string[]; dots: Dot[]; onPick: (string: number, fret: number, shift: boolean) => void }) {
+export function FretboardPanel({
+  tuning,
+  dots,
+  onPick,
+  tall = false,
+}: {
+  tuning: string[]
+  dots: Dot[]
+  onPick: (string: number, fret: number, shift: boolean) => void
+  /** Режим «Сенсорний екран»: гриф вищий — струни далі одна від одної, під палець. */
+  tall?: boolean
+}) {
   const t = useT()
   const box = useRef<HTMLDivElement>(null)
   const board = useRef<{ setDots(d: Dot[]): { render(): unknown } } | null>(null)
@@ -35,7 +46,7 @@ export function FretboardPanel({ tuning, dots, onPick }: { tuning: string[]; dot
         stringCount: strings.split(" ").length,
         fretCount: 15,
         width: 760,
-        height: 110,
+        height: tall ? 168 : 110,
         dotSize: 16,
         dotText: ({ fret }: Dot) => String(fret),
         showFretNumbers: true,
@@ -47,7 +58,7 @@ export function FretboardPanel({ tuning, dots, onPick }: { tuning: string[]; dot
       alive = false
       board.current = null
     }
-  }, [strings])
+  }, [strings, tall])
 
   const key = dots.map((d) => `${d.string}/${d.fret}`).join(" ")
   useEffect(() => {

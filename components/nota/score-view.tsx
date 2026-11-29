@@ -6,6 +6,7 @@ import { useT } from "@/components/i18n/lang-provider"
 import { toMei } from "@/lib/nota/mei"
 import { restoreTexts } from "@/lib/nota/text-proxy"
 import type { NotaDoc } from "@/lib/nota/types"
+import { ZOOM_MAX, ZOOM_MIN } from "./touch-ui"
 import { renderMei } from "./verovio"
 
 /**
@@ -38,6 +39,7 @@ export function ScoreView({
   className = "",
   onDrag,
   onContext,
+  onZoom,
 }: {
   doc: NotaDoc
   /** Ідентифікатори виділених подій або нот акорду. */
@@ -54,6 +56,8 @@ export function ScoreView({
   onDrag?: (d: NoteDrag) => void
   /** Контекстне меню (редактор): права кнопка миші, на дотик — довге натискання. */
   onContext?: (c: ScoreContext) => void
+  /** Щипок двома пальцями (сенсорний екран, власник 29.11): новий масштаб нот, відсотки. */
+  onZoom?: (zoom: number) => void
 }) {
   const t = useT()
   const boxRef = useRef<HTMLDivElement>(null)
@@ -198,7 +202,24 @@ export function ScoreView({
     openContext(e.clientX, e.clientY, e.target as Element)
   }
 
+  /** Пальці на нотах зараз: другий палець — щипок (масштаб), тоді ні меню, ні перетягування. */
+  const fingers = useRef(new Set<number>())
+  const abortDrag = () => {
+    const d = drag.current
+    drag.current = null
+    if (!d) return
+    d.el.style.transform = ""
+    d.el.classList.remove("nota-drag")
+  }
   const onPointerDown = (e: React.PointerEvent) => {
+    if (e.pointerType === "touch") {
+      fingers.current.add(e.pointerId)
+      if (fingers.current.size > 1) {
+        cancelLongPress()
+        abortDrag()
+        return
+      }
+    }
     if (onContext && e.pointerType !== "mouse") {
       cancelLongPress()
       const target = e.target as Element
@@ -217,7 +238,9 @@ export function ScoreView({
       }
     }
     if (!onDrag || e.button !== 0) return
-    const g = (e.target as Element).closest("g.note, g.chord") as SVGGraphicsElement | null
+    let g = (e.target as Element).closest("g.note, g.chord") as SVGGraphicsElement | null
+    // Пальцем голівку ноти влучити важко: дотик поруч із виділеною нотою (до 24 px) — теж її перетягування.
+    if (e.pointerType !== "mouse" && boxRef.current && (!g || !g.classList.contains("nota-sel"))) g = selectedNear(boxRef.current, e.clientX, e.clientY, 24) ?? g
     const id = g?.getAttribute("data-id") ?? g?.id ?? ""
     if (!g || !/^e\d+_\d+_\d+_\d+(?:_\d+)?(?:n\d+)?$/.test(id)) return
     const event = id.replace(/n\d+$/, "")
@@ -253,6 +276,7 @@ export function ScoreView({
     }
   }
   const endDrag = (e: React.PointerEvent, cancel = false) => {
+    fingers.current.delete(e.pointerId)
     if (longPress.current?.pointerId === e.pointerId) cancelLongPress()
     const d = drag.current
     if (!d || e.pointerId !== d.pointerId) return
@@ -276,6 +300,68 @@ export function ScoreView({
     el.addEventListener("touchmove", stop, { passive: false })
     return () => el.removeEventListener("touchmove", stop)
   }, [onDrag])
+  // ── Щипок двома пальцями — масштаб нот ──
+  // Поки пальці рухаються — ноти лише збільшуються картинкою (перемальовувати щокадру дорого), коли відпустили —
+  // новий масштаб (ноти перемальовуються з іншою кількістю тактів у рядку). Сторінку браузер при цьому не збільшує:
+  // у нот touch-action: pan-x pan-y (nota.css), а рух двох пальців тут не прокручує.
+  const zoomRef = useRef(zoom)
+  zoomRef.current = zoom
+  const onZoomRef = useRef(onZoom)
+  onZoomRef.current = onZoom
+  const badgeRef = useRef<HTMLSpanElement>(null)
+  const pinch = useRef<{ d0: number; z0: number; z: number } | null>(null)
+  useEffect(() => {
+    const el = boxRef.current
+    if (!el || !onZoom) return
+    const dist = (l: TouchList) => Math.hypot(l[0].clientX - l[1].clientX, l[0].clientY - l[1].clientY)
+    const clampZoom = (z: number) => Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, z))
+    const start = (ev: TouchEvent) => {
+      if (ev.touches.length !== 2) return
+      cancelLongPress()
+      abortDrag()
+      const r = el.getBoundingClientRect()
+      const mx = (ev.touches[0].clientX + ev.touches[1].clientX) / 2 - r.left
+      const my = (ev.touches[0].clientY + ev.touches[1].clientY) / 2 - r.top
+      pinch.current = { d0: Math.max(24, dist(ev.touches)), z0: zoomRef.current, z: zoomRef.current }
+      el.style.transformOrigin = `${mx}px ${my}px`
+    }
+    const move = (ev: TouchEvent) => {
+      const p = pinch.current
+      if (!p || ev.touches.length < 2) return
+      if (ev.cancelable) ev.preventDefault()
+      p.z = clampZoom((p.z0 * dist(ev.touches)) / p.d0)
+      el.style.transform = `scale(${p.z / p.z0})`
+      const badge = badgeRef.current
+      if (badge) {
+        badge.textContent = `${Math.round(p.z / 5) * 5}%`
+        badge.style.display = "block"
+      }
+    }
+    const end = (ev: TouchEvent) => {
+      const p = pinch.current
+      if (!p || ev.touches.length >= 2) return
+      pinch.current = null
+      el.style.transform = ""
+      el.style.transformOrigin = ""
+      if (badgeRef.current) badgeRef.current.style.display = "none"
+      // Пальці, що лишилися, — не натиск на ноту.
+      dragged.current = true
+      setTimeout(() => (dragged.current = false), 400)
+      const z = Math.round(p.z / 5) * 5
+      if (z !== p.z0) onZoomRef.current?.(z)
+    }
+    el.addEventListener("touchstart", start, { passive: true })
+    el.addEventListener("touchmove", move, { passive: false })
+    el.addEventListener("touchend", end)
+    el.addEventListener("touchcancel", end)
+    return () => {
+      el.removeEventListener("touchstart", start)
+      el.removeEventListener("touchmove", move)
+      el.removeEventListener("touchend", end)
+      el.removeEventListener("touchcancel", end)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [!!onZoom])
   // Escape — скасувати перетягування.
   useEffect(() => {
     const esc = (ev: KeyboardEvent) => {
@@ -333,11 +419,18 @@ export function ScoreView({
         onPointerUp={onDrag || onContext ? (e) => endDrag(e) : undefined}
         onPointerCancel={onDrag || onContext ? (e) => endDrag(e, true) : undefined}
         onContextMenu={onContext ? onContextMenu : undefined}
-        className={`w-full select-none [&_svg]:h-auto [&_svg]:w-full ${onDrag ? "nota-can-drag" : ""} ${onContext ? "nota-ctx" : ""}`}
+        className={`w-full select-none [&_svg]:h-auto [&_svg]:w-full ${onDrag ? "nota-can-drag" : ""} ${onContext ? "nota-ctx" : ""} ${onZoom ? "nota-pinch" : ""}`}
         aria-label={t("Ноти")}
       >
         {pages && <SvgPages pages={pages} />}
       </div>
+      {onZoom && (
+        <span
+          ref={badgeRef}
+          className="pointer-events-none fixed left-1/2 top-1/3 z-[150] hidden -translate-x-1/2 rounded-xl bg-foreground/85 px-4 py-2 text-lg font-semibold tabular-nums text-background shadow-lg"
+          aria-hidden="true"
+        />
+      )}
       {!pages && !error && (
         <div className="flex min-h-40 items-center justify-center gap-2 text-sm text-muted-foreground">
           <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -419,6 +512,19 @@ function measureColumns(g: Element): { id: string; x: number }[] {
     seen.set(id, headX(el))
   })
   return [...seen].map(([id, x]) => ({ id, x }))
+}
+
+/** Виділена нота (група ноти чи акорду) не далі за max px від точки — для дотику пальцем поруч із нею. */
+function selectedNear(root: Element, x: number, y: number, max: number): SVGGraphicsElement | null {
+  let best: { el: SVGGraphicsElement; d: number } | null = null
+  root.querySelectorAll<SVGGraphicsElement>("g.note.nota-sel, g.chord.nota-sel").forEach((el) => {
+    const r = el.getBoundingClientRect()
+    const dx = Math.max(r.left - x, 0, x - r.right)
+    const dy = Math.max(r.top - y, 0, y - r.bottom)
+    const d = Math.hypot(dx, dy)
+    if (d <= max && (!best || d < best.d)) best = { el, d }
+  })
+  return (best as { el: SVGGraphicsElement; d: number } | null)?.el ?? null
 }
 
 /** Скільки стеження мовчить після дії людини. */

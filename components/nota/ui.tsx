@@ -16,7 +16,7 @@ export function cx(...list: (string | false | null | undefined)[]): string {
 }
 
 export const toolBase =
-  "inline-flex h-10 min-w-10 shrink-0 select-none items-center justify-center gap-1.5 rounded-lg border px-2.5 text-[15px] font-medium transition-[background-color,border-color,color,box-shadow] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:pointer-events-none disabled:opacity-35"
+  "nota-tool inline-flex h-10 min-w-10 shrink-0 select-none items-center justify-center gap-1.5 rounded-lg border px-2.5 text-[15px] font-medium transition-[background-color,border-color,color,box-shadow] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:pointer-events-none disabled:opacity-35"
 export const toolIdle = "border-border bg-background text-foreground hover:border-primary/40 hover:bg-primary/5"
 export const toolActive = "border-primary bg-primary text-primary-foreground shadow-sm"
 
@@ -93,14 +93,15 @@ export function Menu({ trigger, items, align = "left" }: { trigger: (open: boole
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!open) return
-    const onDown = (e: MouseEvent) => {
+    // pointerdown, не mousedown: палець, що гортає сторінку, «кліку» не дає — меню лишалося б відкритим.
+    const onDown = (e: PointerEvent) => {
       if (!box.current?.contains(e.target as Node)) setOpen(false)
     }
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false)
-    document.addEventListener("mousedown", onDown)
+    document.addEventListener("pointerdown", onDown)
     document.addEventListener("keydown", onKey)
     return () => {
-      document.removeEventListener("mousedown", onDown)
+      document.removeEventListener("pointerdown", onDown)
       document.removeEventListener("keydown", onKey)
     }
   }, [open])

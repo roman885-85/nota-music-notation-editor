@@ -16,7 +16,22 @@ import { cx } from "./ui"
  * що звучать під час гри; клік по ладу — нота звідти, як клавіша фортепіано (onFret: струна й висота).
  * Строй, каподастр, «лише табулатура» — у правій панелі («Партії»), тут — підписом.
  */
-export function GuitarPanel({ doc, sel, playing, onFret, onHide }: { doc: NotaDoc; sel: E.Selection | null; playing: string[]; onFret: (string: number, midi: number, staff: number, chord: boolean) => void; onHide?: () => void }) {
+export function GuitarPanel({
+  doc,
+  sel,
+  playing,
+  onFret,
+  onHide,
+  touch = false,
+}: {
+  doc: NotaDoc
+  sel: E.Selection | null
+  playing: string[]
+  onFret: (string: number, midi: number, staff: number, chord: boolean) => void
+  onHide?: () => void
+  /** Режим «Сенсорний екран»: вищий гриф. */
+  touch?: boolean
+}) {
   const t = useT()
   // Акорд із грифа (як «у ту саму долю» в ударних): нота — до щойно введеної (чи виділеної), а не на наступну долю.
   const [stack, setStack] = useState(false)
@@ -62,7 +77,7 @@ export function GuitarPanel({ doc, sel, playing, onFret, onHide }: { doc: NotaDo
         )}
       </p>
       {/* Лад → записана висота: звучання струни мінус октава запису (гітара в скрипковому ключі пишеться октавою вище). */}
-      <FretboardPanel tuning={tuningNames(st.tab, p.program).slice().reverse()} dots={dots} onPick={(s, f, shift) => onFret(s, openStrings(st.tab, p.program)[s - 1] + capo + f - writtenShift(p), idx, stack || shift)} />
+      <FretboardPanel tall={touch} tuning={tuningNames(st.tab, p.program).slice().reverse()} dots={dots} onPick={(s, f, shift) => onFret(s, openStrings(st.tab, p.program)[s - 1] + capo + f - writtenShift(p), idx, stack || shift)} />
     </section>
   )
 }
