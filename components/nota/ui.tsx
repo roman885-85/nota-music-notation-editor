@@ -78,8 +78,10 @@ export function ToolGroup({ label, children, className }: { label?: string; chil
   )
 }
 
+/** Риска між групами панелі. Вужче за lg групи стоять кожна в рядку (max-lg:w-full) — там риска стояла б сама в
+ * порожньому рядку (планшет, знайдено 29.11), тож її видно лише на широкому екрані. */
 export function Divider() {
-  return <span className="mx-1 hidden h-8 w-px shrink-0 self-end bg-border sm:block" aria-hidden="true" />
+  return <span className="mx-1 hidden h-8 w-px shrink-0 self-end bg-border lg:block" aria-hidden="true" />
 }
 
 export type MenuItem =
