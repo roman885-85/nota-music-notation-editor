@@ -161,7 +161,9 @@ export function PlayerBar({
               </button>
             )}
           </div>
-          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+          {/* grid-cols-1 (minmax(0,1fr)): без нього на телефоні колонка = max-content, і довга назва інструмента
+              розганяла сторінку до 771 px — телефон зменшував усю сторінку (знайдено 29.11, сенсорні екрани). */}
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
             {p.lines.map((line, li) => {
               const m = p.mix[line.label]
               if (!m) return null

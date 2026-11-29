@@ -1323,7 +1323,7 @@ export function NotaEditor({ initial, onSave, saveLabel, noDraft, host = webHost
           <StatusLine doc={doc} sel={sel} ctx={ctx} inputMode={inputMode} problems={problems} onProblem={() => problems[0] && select({ path: { m: problems[0].m, s: problems[0].s, v: problems[0].v, i: 0 } })} />
         </div>
 
-        <div className="order-1 grid gap-3 lg:order-2 lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_24rem]">
+        <div className="order-1 grid grid-cols-1 gap-3 lg:order-2 lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_24rem]">
           <div className="min-w-0 space-y-3">
             {empty && (
               <div className="rounded-2xl border border-primary/25 bg-primary/5 p-4 sm:p-5">
