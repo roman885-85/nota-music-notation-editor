@@ -189,7 +189,9 @@ export function NotePalette({
         </Tool>
       </ToolGroup>
 
-      <div className="flex items-center gap-1 max-lg:w-full">
+      {/* flex-wrap: у режимі «Сенсорний екран» кнопок більше й вони ширші — на телефоні рядок переноситься, а не
+          розтягує сторінку. */}
+      <div className="flex flex-wrap items-center gap-1 max-lg:w-full">
         <Tool label={t("Слова під ноту")} hint={t("клавіша L")} disabled={!hasSelection} onClick={a.lyrics}>
           <Type className="h-4 w-4" aria-hidden="true" />
           {lbl(t("Слова"))}
