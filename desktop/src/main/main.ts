@@ -27,7 +27,7 @@ import { UPDATE_EVERY_MS, addonsDue, shouldAsk, updateDue } from "./update-polic
 const SITE = (!app.isPackaged && process.env.NOTA_SITE) || "https://baptist.com.ua"
 // Guitar Pro (.gp…) читає components/nota/file-io.ts, як і на сайті; до 25.11 їх не було в цьому переліку — вікно
 // «Відкрити…» їх не показувало, перетягнуте у вікно не відкривалось.
-const OPENABLE = [".nota", ".json", ".musicxml", ".xml", ".mxl", ".gp", ".gp3", ".gp4", ".gp5", ".gpx", ".mid", ".midi", ".kar", ".abc", ".mscz", ".mscx", ".nwc", ".nwctxt", ".mei", ".krn", ".pae", ".esac", ".volpiano"]
+const OPENABLE = [".nota", ".json", ".musicxml", ".xml", ".mxl", ".gp", ".gp3", ".gp4", ".gp5", ".gpx", ".mid", ".midi", ".kar", ".abc", ".mscz", ".mscx", ".nwc", ".nwctxt", ".enc", ".mei", ".krn", ".pae", ".esac", ".volpiano"]
 /**
  * PDF і картинки (components/nota/recognize.ts): набраний PDF програма читає сама, точно (scan.ts); скан і фото —
  * доповнення «Розпізнавання без інтернету» або сайт (потрібен інтернет).
@@ -451,7 +451,7 @@ async function showOpenDialog(d?: DocWin): Promise<string[]> {
     properties: ["openFile", "multiSelections"],
     filters: [
       { name: t("Ноти, PDF і фото нот"), extensions: [...OPENABLE, ...SCANS].map((x) => x.slice(1)) },
-      { name: t("Ноти (Nota, MusicXML, MuseScore, Guitar Pro, NoteWorthy, MIDI, ABC, MEI)"), extensions: OPENABLE.map((x) => x.slice(1)) },
+      { name: t("Ноти (Nota, MusicXML, MuseScore, Guitar Pro, NoteWorthy, Encore, MIDI, ABC, MEI)"), extensions: OPENABLE.map((x) => x.slice(1)) },
       { name: t("PDF і фото нот"), extensions: SCANS.map((x) => x.slice(1)) },
       { name: t("Усі файли"), extensions: ["*"] },
     ],

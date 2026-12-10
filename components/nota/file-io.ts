@@ -25,7 +25,7 @@ import { renderMei, toMeiVia } from "./verovio"
 import { hasLineBreaks, readViewPrefs } from "./view-prefs"
 import { SCAN_ACCEPT, SCAN_RE, recognizeScan } from "./recognize"
 
-export const OPEN_ACCEPT = `.nota,.json,.musicxml,.xml,.mxl,.gp,.gp3,.gp4,.gp5,.gpx,.mid,.midi,.kar,.abc,.mscz,.mscx,.nwc,.nwctxt,.mei,.krn,.pae,.esac,.volpiano,${SCAN_ACCEPT}`
+export const OPEN_ACCEPT = `.nota,.json,.musicxml,.xml,.mxl,.gp,.gp3,.gp4,.gp5,.gpx,.mid,.midi,.kar,.abc,.mscz,.mscx,.nwc,.nwctxt,.enc,.mei,.krn,.pae,.esac,.volpiano,${SCAN_ACCEPT}`
 
 export async function openFile(file: File): Promise<NotaDoc> {
   const name = file.name.toLowerCase()
@@ -40,6 +40,12 @@ export async function openFile(file: File): Promise<NotaDoc> {
   if (name.endsWith(".mscx")) return importMscx(new TextDecoder().decode(bytes))
   // NoteWorthy: стиснений [NWZ], старий [NoteWorthy…] чи текстовий !NoteWorthyComposer (часто Windows-1251).
   if (name.endsWith(".nwc") || name.endsWith(".nwctxt") || /^(\[NWZ\]|\[NoteWorthy|!NoteWorthy)/.test(String.fromCharCode(...bytes.slice(0, 20)))) return importNwc(buf)
+  // Encore (Passport/GVOX): за розширенням чи підписом SCOW/SCO5…; читач — окремим шматком, як Guitar Pro.
+  // Назва твору, якщо в файлі її нема, — з імені файлу.
+  if (name.endsWith(".enc") || /^(SCOW|SCOR|MTIW|SCO5|MTIM|SCOS|ZBO[T6P])$/.test(String.fromCharCode(...bytes.slice(0, 4)))) {
+    const enc = await import("@/lib/nota/encore-import")
+    if (name.endsWith(".enc") || enc.isEncore(bytes)) return enc.importEncore(bytes, { title: file.name.replace(/\.[^.]+$/, "") })
+  }
   if (name.endsWith(".mxl") || (bytes[0] === 0x50 && bytes[1] === 0x4b)) return importMusicXml(await unzipMxl(buf))
   if (name.endsWith(".mid") || name.endsWith(".midi") || name.endsWith(".kar") || (bytes[0] === 0x4d && bytes[1] === 0x54)) {
     return importMidi(bytes, { title: file.name.replace(/\.[^.]+$/, "") })

@@ -128,7 +128,7 @@ export const NOTA_MANUAL: ManualSection[] = [
     lessons: ["7-shablon", "34-pdf", "36-faily"],
     points: [
       "«Нові ноти з шаблону»: хор на двох чи чотирьох нотоносцях, мелодія, фортепіано, мелодія з фортепіано, гітара — з потрібною кількістю тактів, розміром і тональністю.",
-      "«Відкрити файл»: MusicXML (MuseScore, Finale, Sibelius), MuseScore, Guitar Pro, NoteWorthy, MIDI, ABC, MEI, Nota — і PDF чи фото нот: їх буде розпізнано.",
+      "«Відкрити файл»: MusicXML (MuseScore, Finale, Sibelius), MuseScore, Guitar Pro, NoteWorthy, Encore, MIDI, ABC, MEI, Nota — і PDF чи фото нот: їх буде розпізнано.",
       "Файл можна просто перетягнути у вікно; у програмі файли .nota відкриваються подвійним натиском.",
       "Ноти з розділу «Ноти» на сайті — кнопка «Відкрити в редакторі»: відкривається копія, зміни ви зберігаєте собі.",
     ],

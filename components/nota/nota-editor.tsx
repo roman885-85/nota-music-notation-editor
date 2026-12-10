@@ -1351,7 +1351,7 @@ export function NotaEditor({ initial, onSave, saveLabel, noDraft, host = webHost
                   {/* Довгий підпис на телефоні — у кілька рядків (кнопка висотою за текстом), а не обрізаний (29.11). */}
                   <button type="button" className={cx(secondaryButton, "h-auto min-h-10 py-2 text-left")} onClick={() => void openFile()}>
                     <FolderOpen className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    {t("Відкрити файл (MusicXML, MuseScore, Guitar Pro, NoteWorthy, MIDI, ABC, MEI, Nota, PDF чи фото нот)")}
+                    {t("Відкрити файл (MusicXML, MuseScore, Guitar Pro, NoteWorthy, Encore, MIDI, ABC, MEI, Nota, PDF чи фото нот)")}
                   </button>
                 </div>
               </div>

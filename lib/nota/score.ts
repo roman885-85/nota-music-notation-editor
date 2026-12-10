@@ -210,7 +210,10 @@ export function lineSpans(doc: NotaDoc, ctx = measureContexts(doc)): {
   const hopo = new Map<string, { end: string; up: boolean }>()
   const waitGl = new Map<string, string>()
   const waitHo = new Map<string, { id: string; pitch: number }>()
-  const run = new Map<string, { start: string; end: string; ott: number }>()
+  const run = new Map<string, { start: string; end: string; ott: number; s: number; vi: number; m0: number; m1: number }>()
+  // Готові відрізки октавних ліній: лінія стоїть над нотоносцем, тож однакова лінія другого голосу того самого
+  // нотоносця на тих самих тактах (8va над фортепіанною правою рукою з двома голосами) — та сама лінія, не друга.
+  const spans: { start: string; end: string; ott: number; s: number; vi: number; m0: number; m1: number }[] = []
   const firstPitch = (ev: NoteEvent) => {
     const p = ev.n[0] ? parsePitch(ev.n[0]) : null
     return p ? midiOf(p) : 0
@@ -242,17 +245,26 @@ export function lineSpans(doc: NotaDoc, ctx = measureContexts(doc)): {
           if (ev.gl) waitGl.set(key, id)
           const ott = ev.ott ?? 0
           const cur = run.get(key)
-          if (cur && cur.ott === ott) cur.end = id
-          else {
-            if (cur) ottava.set(cur.start, { end: cur.end, ott: cur.ott })
-            if (ott) run.set(key, { start: id, end: id, ott })
+          if (cur && cur.ott === ott) {
+            cur.end = id
+            cur.m1 = m
+          } else {
+            if (cur) spans.push(cur)
+            if (ott) run.set(key, { start: id, end: id, ott, s, vi, m0: m, m1: m })
             else run.delete(key)
           }
         }
       })
     })
   })
-  for (const cur of run.values()) ottava.set(cur.start, { end: cur.end, ott: cur.ott })
+  spans.push(...run.values())
+  spans.sort((a, b) => a.vi - b.vi)
+  const kept: typeof spans = []
+  for (const sp of spans) {
+    if (sp.vi > 0 && kept.some((k) => k.s === sp.s && k.ott === sp.ott && k.vi !== sp.vi && k.m0 <= sp.m1 && sp.m0 <= k.m1)) continue
+    kept.push(sp)
+    ottava.set(sp.start, { end: sp.end, ott: sp.ott })
+  }
   return { gliss, ottava, hopo }
 }
 
