@@ -4,10 +4,10 @@ import { useState } from "react"
 import { Volume2 } from "lucide-react"
 import { useT } from "@/components/i18n/lang-provider"
 import * as E from "@/lib/nota/edit"
-import { INSTRUMENTS, instrumentOption } from "@/lib/nota/instruments"
 import { keyName } from "@/lib/nota/music"
 import type { Mode, NotaDoc } from "@/lib/nota/types"
 import { Dialog, cx, inputBase, primaryButton, secondaryButton } from "./ui"
+import { InstrumentPicker } from "./instrument-picker"
 
 type Template = NonNullable<E.NewScoreOptions["template"]>
 
@@ -117,21 +117,16 @@ export function NewScoreDialog({
           <label className="flex flex-col gap-1 text-sm">
             <span className="text-muted-foreground">{t("Інструмент")}</span>
             <div className="flex items-center gap-2">
-              <select
+              <InstrumentPicker
                 value={program}
-                onChange={(e) => {
-                  const n = Number(e.target.value)
+                title={t("Інструмент")}
+                className="h-10 flex-1"
+                onPick={(n) => {
                   setProgram(n)
                   onTryInstrument?.(n)
                 }}
-                className={cx(inputBase, "min-w-0 flex-1")}
-              >
-                {INSTRUMENTS.map((i) => (
-                  <option key={i.program} value={i.program}>
-                    {instrumentOption(t(i.label), i.program)}
-                  </option>
-                ))}
-              </select>
+                onTry={(n) => onTryInstrument?.(n)}
+              />
               <button
                 type="button"
                 className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border text-muted-foreground transition-colors hover:text-foreground"

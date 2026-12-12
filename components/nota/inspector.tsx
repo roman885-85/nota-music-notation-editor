@@ -6,14 +6,15 @@ import { useT } from "@/components/i18n/lang-provider"
 import * as E from "@/lib/nota/edit"
 import { eventAt, eventId, staffOwner, type MeasureContext } from "@/lib/nota/score"
 import { keyName, parseDur, parsePitch, pitchLabel } from "@/lib/nota/music"
-import { INSTRUMENTS, TECHNIQUES as RECORDED_TECHNIQUES, instrumentLabel, instrumentOption, lineSounds } from "@/lib/nota/instruments"
-import { DRUM_GROUPS, DRUM_KITS, drumAt, drumKey, drumName, drumsOfKit } from "@/lib/nota/drums"
+import { TECHNIQUES as RECORDED_TECHNIQUES, lineSounds } from "@/lib/nota/instruments"
+import { DRUM_GROUPS, drumAt, drumKey, drumName, drumsOfKit } from "@/lib/nota/drums"
 import { roleLabel } from "@/lib/nota/midi"
 import { JUMPS, type Articulation, type Clef, type FermataKind, type Jump, type NotaDoc, type NoteEvent, type NoteHead, type StaffDef } from "@/lib/nota/types"
 import { ChordDiagrams, chordNamesOf } from "@/components/nota/chord-diagrams"
 import { TUNINGS, frettedKind, tabKey, tabPositions, tuningLabel, tuningNames } from "@/lib/nota/guitar"
 import { DURATIONS } from "./durations"
 import { NoteLyrics } from "./lyrics-editor"
+import { InstrumentPicker } from "./instrument-picker"
 import { FlatIcon, SharpIcon } from "./glyphs"
 import { Section, cx, inputBase, secondaryButton, toolActive, toolBase, toolIdle } from "./ui"
 
@@ -923,51 +924,24 @@ function PartsSection({ doc, apply, onTryInstrument, onTryKit }: InspectorProps)
                 <div className="flex items-center gap-1.5">
                   {/* Ударні — у тому самому переліку, що й решта інструментів (значення «k» + програма набору):
                       обрав — партія стає ударною; обрав інструмент — знову звичайна. */}
-                  <select
-                    value={part.kit ? `k${part.program ?? 0}` : String(part.program ?? 0)}
-                    onChange={(ev) => {
-                      const v = ev.target.value
-                      if (v.startsWith("k")) {
-                        apply((d) => E.setPartKit(d, pi, Number(v.slice(1))))
-                        onTryKit?.(Number(v.slice(1)))
+                  <InstrumentPicker
+                    value={part.program ?? 0}
+                    kit={!!part.kit}
+                    kits={part.kit ? "also" : "none"}
+                    title={part.kit ? t("Набір ударних") : t("Інструмент")}
+                    className="flex-1"
+                    onPick={(program, kit) => {
+                      if (kit) {
+                        apply((d) => E.setPartKit(d, pi, program))
+                        onTryKit?.(program)
                         return
                       }
-                      const program = Number(v)
                       apply((d) => (part.kit ? E.setPartKit(d, pi, null, program) : E.setPart(d, pi, { program })))
                       // Одразу чути, який інструмент обрано (ударні — у програвачі).
                       onTryInstrument?.(program, first)
                     }}
-                    className={cx(inputBase, "h-9 min-w-0 flex-1 text-sm")}
-                    aria-label={part.kit ? t("Набір ударних") : t("Інструмент")}
-                  >
-                    {part.kit && (
-                      <optgroup label={t("Ударні")}>
-                        {DRUM_KITS.map((k) => (
-                          <option key={k.program} value={`k${k.program}`}>
-                            {t(k.label)}
-                          </option>
-                        ))}
-                      </optgroup>
-                    )}
-                    <optgroup label={t("Інструменти")}>
-                      {/* Інструмент із файлу, якого немає в переліку (саксофон тенор із табулатури) — видно своєю назвою. */}
-                      {!part.kit && !INSTRUMENTS.some((i) => i.program === (part.program ?? 0)) && <option value={part.program ?? 0}>{t(instrumentLabel(part.program ?? 0))}</option>}
-                      {INSTRUMENTS.map((i) => (
-                        <option key={i.program} value={i.program}>
-                          {instrumentOption(t(i.label), i.program)}
-                        </option>
-                      ))}
-                    </optgroup>
-                    {!part.kit && (
-                      <optgroup label={t("Ударні")}>
-                        {DRUM_KITS.map((k) => (
-                          <option key={k.program} value={`k${k.program}`}>
-                            {t(k.label)}
-                          </option>
-                        ))}
-                      </optgroup>
-                    )}
-                  </select>
+                    onTry={(program, kit) => (kit ? onTryKit?.(program) : onTryInstrument?.(program, first))}
+                  />
                   <button
                     type="button"
                     className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border text-muted-foreground transition-colors hover:text-foreground"

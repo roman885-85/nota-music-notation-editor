@@ -2,10 +2,9 @@
 
 import { Loader2, Minus, Pause, Play, Plus, Square, Volume2, VolumeX, Headphones, Timer, Repeat, ListOrdered, Piano, Guitar, LocateFixed } from "lucide-react"
 import { useT } from "@/components/i18n/lang-provider"
-import { INSTRUMENTS, instrumentLabel, instrumentOption } from "@/lib/nota/instruments"
-import { DRUM_KITS } from "@/lib/nota/drums"
 import type { NotaPlayer } from "./use-nota-player"
 import { lineColor } from "./piano-keys"
+import { InstrumentPicker } from "./instrument-picker"
 
 function clock(sec: number): string {
   const s = Math.max(0, Math.floor(sec))
@@ -208,35 +207,22 @@ export function PlayerBar({
                     <span className="max-sm:hidden">{t("Соло")}</span>
                   </button>
                   <div className="flex w-full items-center gap-2">
-                    <select
+                    {/* Спершу тип, потім інструмент (власник 12.12: один довгий список незручний). */}
+                    <InstrumentPicker
                       value={m.program}
-                      onChange={(e) => {
-                        const program = Number(e.target.value)
+                      kit={line.kit}
+                      kits={line.kit ? "only" : "none"}
+                      title={t("Інструмент: {a}", { a: t(line.label) })}
+                      className="flex-1"
+                      // Одразу чути, який інструмент обрано, — не треба вмикати гру. Проба — там,
+                      // де звучить ця партія (у хорі — цей голос), а не в до першої октави.
+                      onPick={(program) => {
                         p.setLine(line.label, { program })
-                        // Одразу чути, який інструмент обрано, — не треба вмикати гру. Проба — там,
-                        // де звучить ця партія (у хорі — цей голос), а не в до першої октави.
                         if (line.kit) void p.tryKit(program)
                         else void p.tryInstrument(program, { staff: line.staff, role: line.role || undefined })
                       }}
-                      className="h-9 min-w-0 flex-1 rounded-lg border border-border bg-background px-2 text-sm"
-                      aria-label={t("Інструмент: {a}", { a: t(line.label) })}
-                    >
-                      {line.kit && DRUM_KITS.map((k) => (
-                        <option key={k.program} value={k.program}>
-                          {t(k.label)}
-                        </option>
-                      ))}
-                      {!line.kit && !INSTRUMENTS.some((i) => i.program === m.program) && <option value={m.program}>{t(instrumentLabel(m.program))}</option>}
-                      {!line.kit && groupsOf().map(([group, list]) => (
-                        <optgroup key={group} label={t(group)}>
-                          {list.map((i) => (
-                            <option key={i.program} value={i.program}>
-                              {instrumentOption(t(i.label), i.program)}
-                            </option>
-                          ))}
-                        </optgroup>
-                      ))}
-                    </select>
+                      onTry={(program, kit) => void (kit ? p.tryKit(program) : p.tryInstrument(program, { staff: line.staff, role: line.role || undefined }))}
+                    />
                     <button
                       type="button"
                       className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border text-muted-foreground transition-colors hover:text-foreground"
@@ -266,14 +252,4 @@ export function PlayerBar({
       {p.error && <p className="text-sm text-destructive">{t("Не вдалося запустити звук: {a}", { a: p.error })}</p>}
     </div>
   )
-}
-
-function groupsOf(): [string, typeof INSTRUMENTS][] {
-  const map = new Map<string, typeof INSTRUMENTS>()
-  for (const i of INSTRUMENTS) {
-    const list = map.get(i.group) ?? []
-    list.push(i)
-    map.set(i.group, list)
-  }
-  return [...map.entries()]
 }

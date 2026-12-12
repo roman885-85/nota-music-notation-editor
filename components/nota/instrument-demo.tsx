@@ -4,6 +4,7 @@ import { useState } from "react"
 import { Volume2 } from "lucide-react"
 import { useT } from "@/components/i18n/lang-provider"
 import { INSTRUMENTS, isLiveInstrument, kitOverlayProgram } from "@/lib/nota/instruments"
+import { instrumentMenu } from "@/lib/nota/instrument-menu"
 import { DRUM_KITS } from "@/lib/nota/drums"
 import { Dialog, cx, primaryButton, secondaryButton } from "./ui"
 
@@ -35,15 +36,11 @@ export function InstrumentDemo({
   const toggle = (program: number) =>
     setPicked((list) => (list.includes(program) ? list.filter((p) => p !== program) : list.length >= MAX ? list : [...list, program]))
 
-  // Розділи — за назвою групи, у порядку першої появи (12.12: записи «Струнні» стоять у списку двома шматками — розділ
-  // показувався двічі, React сварився на однакові ключі).
-  const byGroup = new Map<string, typeof INSTRUMENTS>()
-  for (const i of INSTRUMENTS) {
-    const list = byGroup.get(i.group)
-    if (list) list.push(i)
-    else byGroup.set(i.group, [i])
-  }
-  const groups = [...byGroup]
+  // Ті самі типи й порядок, що у виборі інструмента; попередні записи — лише на прохання (власник 12.12).
+  const [old, setOld] = useState(false)
+  const groups = instrumentMenu().map(
+    (c) => [c.label, c.families.flatMap((f) => [{ program: f.program, label: f.label }, ...(old ? f.variants : [])])] as const,
+  )
 
   return (
     <Dialog
@@ -65,6 +62,10 @@ export function InstrumentDemo({
         <p className="text-sm text-muted-foreground">
           {t("Натисніть на інструмент — почуєте його одразу. Позначте до чотирьох і натисніть «Програти разом», щоб послухати, як вони звучать в ансамблі.")}
         </p>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={old} onChange={(e) => setOld(e.target.checked)} className="h-4 w-4 accent-primary" />
+          {t("Показати й попередні записи та інші звучання")}
+        </label>
         {picked.length > 0 && (
           <p className="text-sm">
             {t("Обрано:")}{" "}
