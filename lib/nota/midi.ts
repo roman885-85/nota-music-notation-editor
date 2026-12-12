@@ -1563,6 +1563,11 @@ type Played = {
   damped?: boolean
   /** Після ноти в голосі — пауза (тиша в нотах): струну глушать на ній. */
   restAt?: number
+  /**
+   * Інструмент без демпферів (арфа, дзвіночки, ксилофон… — RING_SECONDS): на стільки тіків звук триває після кінця
+   * ноти — до паузи в голосі чи нового удару тієї самої клавіші. Лише у звуці (pushNotes); підсвічування — за нотами.
+   */
+  ring?: number
   /** Расгеадо: акорд — дріб'ю ударів пальцями (гра по струнах, guitarTracks). */
   rasg?: boolean
   /** Бій у іспанській манері (на нотоносці є расгеадо): повторені короткі акорди — суцільною дріб'ю. */
@@ -1586,16 +1591,59 @@ type Played = {
 // Власник 30.09 на демо: «стало трохи краще» (А), потім «звук став кращим», «варіант В теж дуже непогано звучить».
 export const CONNECTED_PLAY = true
 
-export function articulationOf(program: number): "connect" | "tongue" | "keys" | "plain" {
+export function articulationOf(program: number): "connect" | "tongue" | "keys" | "pluck" | "ring" | "plain" {
   const p = baseProgram(program)
   if ((p >= 52 && p <= 54) || p === 85) return "connect"
   if ((p >= 40 && p <= 44) || (p >= 48 && p <= 51)) return "connect"
   if (p >= 56 && p <= 79) return "tongue"
-  // Фортепіано, електропіано, клавесин, челеста (GM 0–8): пальці грають зв'язно — клавіша відпускається, коли наступну
-  // вже натиснуто (власник 12.12: «при швидкій грі попередня не повинна одразу згасати — на живому інструменті так не
-  // буває»). Досі — 8 % тиші перед кожною нотою: non legato, демпфер падав раніше, ніж звучала наступна.
-  if (p <= 8) return "keys"
+  // Фортепіано, електропіано, клавесин, челеста (GM 0–8), вібрафон (демпфер і педаль): пальці грають зв'язно — клавіша
+  // відпускається, коли наступну вже натиснуто (власник 12.12: «при швидкій грі попередня не повинна одразу згасати — на
+  // живому інструменті так не буває»). Досі — 8 % тиші перед кожною нотою: non legato, демпфер падав раніше наступної.
+  if (p <= 8 || p === 11) return "keys"
+  // Без демпферів (власник 12.12: «нюанс перебору клавіш стосується й гітари та інших інструментів зі схожою фізикою»):
+  // струна арфи, пластина дзвіночків, ксилофона, маримби, дзвони, цимбали, калімба, литаври звучать, доки згаснуть самі
+  // (RING_SECONDS).
+  if (RING_SECONDS[p] !== undefined) return "ring"
+  // Щипкові, де струну глушить рука гравця (гітара не по струнах, бас-гітара, контрабас і струнні щипком, банджо,
+  // мандоліна / домра, ситар, сямісен): за живою грою — GuitarSet (PLUCK_OVERLAP).
+  if ((p >= 24 && p <= 39) || p === 45 || (p >= 104 && p <= 107)) return "pluck"
   return "plain"
+}
+
+/**
+ * Скільки ще звучить нота інструмента без демпферів після свого записаного кінця (с) — доки сама не згасне; глушить її
+ * лише пауза в голосі (як у гітари по струнах) чи новий удар тієї самої клавіші. Арфу звірено з живим записом
+ * (freesound 831519, парагвайська арфа, арпеджіо): попередня нота в мить наступної −0,7 дБ, через 0,25 с −9, через 0,5 с
+ * −10, через 1 с −28 дБ. У нас було −15 / −43 / −65 / −85 (8 % тиші й затухання банку 0,8 с — обривалась одразу), з 1,2 с
+ * дзвону — близько до живої (tools/nota-live/ring.py, notes-render.mjs; docs/nota/ЗАУВАЖЕННЯ.md, 12.12).
+ */
+export const RING_SECONDS: Record<number, number> = {
+  // Живі ноти Iowa MIS (по ноті, що дзвенить сама; від удару до −40 дБ): маримба 1,0–1,65 с, ксилофон 0,43 с,
+  // дзвіночки ~10 с. Наші банки, нота без відпускання: маримба 1,38 с, ксилофон 0,28 с, дзвіночки 2,3 с, дзвони 5,4 с,
+  // арфа 3,0 с, калімба 1,0 с — дзвін має дати їм дозвучати (далі звук обмежує сам запис банку).
+  9: 3, // дзвіночки (глокеншпіль)
+  10: 2, // музична скринька
+  12: 1.2, // маримба
+  13: 0.5, // ксилофон
+  14: 4, // дзвони
+  15: 2, // цимбали
+  46: 1.2, // арфа
+  47: 1, // литаври
+  108: 1.2, // калімба
+  112: 1.5, // дзвоник
+  114: 1, // стил-драм
+}
+
+/**
+ * Щипкові, яких глушить рука (GuitarSet: 360 записів живої гри на акустичній гітарі, по струнах — 62 тис. нот): нота на
+ * ІНШІЙ струні після швидкої (до 0,15 с) звучить ще 47 мс (соло) — 106 мс (акомпанемент, медіани) після удару наступної;
+ * між 0,15 і 0,3 с — кінчається разом з ударом наступної (−7…+10 мс); повільні гравець глушить сам раніше за наступну
+ * (−42…−313 мс) — як і досі (8 % тиші). Повертає, скільки тіків додати до записаної довжини (null — лишити як було).
+ */
+function pluckLength(len: number, ms: (x: number) => number): number | null {
+  if (len < ms(150)) return len + Math.round(ms(75))
+  if (len < ms(300)) return len
+  return null
 }
 
 export function toMidi(input: NotaDoc, opts: MidiOptions = {}): {
@@ -2030,7 +2078,8 @@ export function toMidi(input: NotaDoc, opts: MidiOptions = {}): {
             pendingGrace.delete(vkey)
             pendingGliss.delete(vkey)
             pendingHopo.delete(vkey)
-            // Пауза в голосі гітари — тиша: струни попередніх нот глушать тут (не дзвенять далі).
+            // Пауза в голосі гітари (і арфи, дзвіночків — інструментів без демпферів) — тиша: струни попередніх нот
+            // глушать тут (не дзвенять далі).
             if ("r" in ev && !ev.hide) for (const q of lastInVoice.get(vkey) ?? []) q.restAt ??= at
             lastInVoice.delete(vkey)
             continue
@@ -2121,10 +2170,14 @@ export function toMidi(input: NotaDoc, opts: MidiOptions = {}): {
             if (!plainNote || line.kit) return soundLen
             const kind = articulationOf(line.program)
             if (kind === "connect") return len
-            // Клавішні: до наступної ноти й трохи далі — перекриття пальців у легато (Repp 1997: 20–70 мс у піаністів,
-            // у швидких пасажах менше) — 40 мс, не більше 15 % ноти. Повторена клавіша все одно відпускається перед
-            // новим ударом (lib/nota/perform.ts, pushNotes).
-            if (kind === "keys") return len + Math.min(msTicks(40), Math.round(len * 0.15))
+            // Клавішні — як грають живі піаністи (MAESTRO v3: 1276 виступів на Yamaha Disklavier, датчики клавіш; сусідні
+            // ноти гами без педалі, 68 тис. пар — tools/nota-live/kot.py): у швидких ходах (до 0,3 с) клавішу
+            // відпускають разом з ударом наступної (медіана −13…−17 мс, звук іще дотихає під демпфером — банки v2), у
+            // повільніших тримають на 7 % ноти довше (медіана +23 мс при 0,3–0,6 с, +56 мс при 0,6–1,2 с). Повторена
+            // клавіша все одно відпускається перед новим ударом (lib/nota/perform.ts, pushNotes).
+            if (kind === "keys") return len < msTicks(300) ? len : len + Math.min(msTicks(120), Math.round(len * 0.07))
+            // Гітара по струнах дзвенить своїм правилом (guitarTracks); решта щипкових — за живою грою (pluckLength).
+            if (kind === "pluck" && !line.stringChannels) return pluckLength(len, msTicks) ?? soundLen
             // Язик: щілина до 30 мс, на коротких нотах — не більше 10 % (швидкі пасажі не «рвуться»).
             if (kind === "tongue") return Math.max(10, len - Math.round(Math.min(msTicks(30), len * 0.1)))
             return soundLen
@@ -2276,6 +2329,8 @@ export function toMidi(input: NotaDoc, opts: MidiOptions = {}): {
               const pl: Played = { line, pitch: sounding, start: start0, end: start0 + own, due: at + len, velocity: noteVel, id: eventId(f.path), measure: mi, pass }
               if (tech) pl.tech = tech
               if (legato || ((mood === "legato" || mood === "dolce") && !marked)) pl.legato = true
+              // Без демпферів — дзвенить далі (крім стакато, «глушеної» ноти: factor < 0,92).
+              if (rules && !tech && !line.kit && factor >= 0.92 && articulationOf(line.program) === "ring") pl.ring = Math.round(msTicks(RING_SECONDS[baseProgram(line.program)] * 1000))
               if (noVib.has(s)) pl.novib = true
               if (legato) pl.slur = note.sl === "(" || note.sl === ")(" ? "start" : "in"
               else if (!tech && plainNote && !line.kit && articulationOf(line.program) === "connect") pl.connect = true
@@ -2324,6 +2379,11 @@ export function toMidi(input: NotaDoc, opts: MidiOptions = {}): {
           if (note.tieDash && nextTies.size) dashOpen.set(vkey, new Set(nextTies.keys()))
           else dashOpen.delete(vkey)
           if (added.some((q) => q.line.stringChannels)) lastInVoice.set(vkey, added.filter((q) => q.line.stringChannels))
+          // Інструмент без демпферів: на паузі глушаться всі ноти голосу, що ще дзвенять, — не лише остання.
+          else if (added.some((q) => q.ring)) {
+            const still = (lastInVoice.get(vkey) ?? []).filter((q) => q.ring && q.end + q.ring > at)
+            lastInVoice.set(vkey, [...still, ...added.filter((q) => q.ring)])
+          }
 
           // Глісандо з попередньої ноти голосу до цієї: у другій половині попередньої — пробіжка
           // проміжними звуками (клавішні й арфа — по білих клавішах, решта — хроматично).
@@ -2550,7 +2610,9 @@ export function toMidi(input: NotaDoc, opts: MidiOptions = {}): {
       // (унісон двох голосів рядка — ті самі клавіша й мить — лишається як був)
       if (prev && prev.on < on && prev.off.tick >= on) prev.off.tick = Math.max(prev.on + 1, on - 1)
       out.push({ tick: on, order: 10, bytes: [0x90 | c, pl.pitch & 0x7f, v] })
-      const off: MidiEv = { tick: Math.max(on + 1, pl.end), order: 5, bytes: [0x80 | c, pl.pitch & 0x7f, 0] }
+      // Без демпферів — дзвенить після кінця ноти, доки не пауза в голосі (новий удар тієї самої клавіші — вище).
+      const end = pl.ring ? Math.max(pl.end, Math.min(pl.end + pl.ring, pl.restAt ?? Infinity)) : pl.end
+      const off: MidiEv = { tick: Math.max(on + 1, end), order: 5, bytes: [0x80 | c, pl.pitch & 0x7f, 0] }
       out.push(off)
       last.set(pl.pitch, { on, off })
     }
