@@ -1,8 +1,8 @@
 "use client"
 
-import type { BasicMIDI } from "spessasynth_core"
+import type { BasicMIDI, MIDIMessage } from "spessasynth_core"
 import type { Sequencer, WorkletSynthesizer } from "spessasynth_lib"
-import { CHOIR_SECTIONS, CHOIR_SECTION_SOUNDS, NOTA_OVERLAYS, baseProgram, selectProgram } from "@/lib/nota/instruments"
+import { CHOIR_SECTIONS, CHOIR_SECTION_SOUNDS, NOTA_OVERLAYS, bankOfProgram, baseProgram, selectProgram } from "@/lib/nota/instruments"
 
 /**
  * Синтезатор пісенника: SpessaSynth + звуковий банк, один на сторінку.
@@ -134,6 +134,52 @@ export type Engine = {
   /** Гучність «сухого» звуку й відлуння залу (див. makeHall). */
   dry?: GainNode
   wet?: GainNode
+  /**
+   * Скільки разів змінювалось звучання: додано чи замінено банк, змінено порядок банків (songReady).
+   * Секвенсор розбирає ноти й розпаковує записи всього, що в них прозвучить, лише коли пісню
+   * завантажують. Після зміни звучання ті самі ноти можуть грати вже інші записи — ще не розпаковані;
+   * тоді їх розпаковував сам звуковий потік посеред гри, і на перших гучних акордах звук провалювався
+   * на 0,1–0,2 с (власник 12.12: «задержка и резкое переключение звука» на фінальних акордах).
+   */
+  soundGen?: number
+  /** Що зараз у секвенсорі: ключ того, хто завантажив пісню, і soundGen на мить завантаження. */
+  song?: { key: string; gen: number }
+}
+
+/** Звучання змінилось (банк, порядок банків): розпаковане раніше могло стати не тим, що звучатиме. */
+function soundChanged(eng: Engine) {
+  eng.soundGen = (eng.soundGen ?? 0) + 1
+}
+
+/**
+ * Чи в секвенсорі саме пісня `key` і чи все, що в ній прозвучить, розпаковано під теперішнє
+ * звучання. Ні — пісню треба завантажити наново (markSong): двигун спільний на сторінку
+ * (програвач нот, мінус пісенника, проба інструментів), тож інший міг замінити пісню чи банк.
+ * Повторне завантаження вже розпакованого коштує ~20 мс.
+ */
+export function songReady(eng: Engine, key: string): boolean {
+  return eng.song?.key === key && eng.song.gen === (eng.soundGen ?? 0)
+}
+
+/**
+ * Завантажити в секвенсор пісню `key`: секвенсор розбирає її й розпаковує записи кожної ноти
+ * (усі пари «клавіша — сила» кожного інструмента) ДО гри, а не під час неї.
+ * Звучання має бути вже готовим: банки додано, інструменти записано в самі ноти (зміна програми).
+ */
+export async function markSong(eng: Engine, key: string, load: () => void): Promise<void> {
+  const gen = eng.soundGen ?? 0
+  const id = `song-load-${++loadSerial}`
+  const loaded = new Promise<void>((resolve) =>
+    eng.seq.eventHandler.addEvent("songChange", id, () => {
+      eng.seq.eventHandler.removeEvent("songChange", id)
+      resolve()
+    }),
+  )
+  // Поки вантажиться — ключа немає: недовантажена пісня не вважається готовою.
+  eng.song = undefined
+  load()
+  await loaded
+  eng.song = { key, gen }
 }
 
 let engine: Promise<Engine> | null = null
@@ -294,6 +340,7 @@ export function addSoundBank(eng: Engine, buffer: ArrayBuffer, id: string, bankO
   const job = (bankQueue.get(eng) ?? Promise.resolve())
     .catch(() => {})
     .then(() => (bankOffset ? eng.synth.soundBankManager.addSoundBank(buffer, id, bankOffset) : eng.synth.soundBankManager.addSoundBank(buffer, id)))
+    .then(() => soundChanged(eng))
   bankQueue.set(eng, job)
   return job
 }
@@ -345,6 +392,7 @@ export async function loadOverlays(
       // Живі записи — першими, основний банк — для решти інструментів.
       const manager = eng.synth.soundBankManager
       manager.priorityOrder = [id, ...manager.priorityOrder.filter((x) => x !== id)]
+      soundChanged(eng)
       await eng.synth.isReady
     })()
     // Не вдалося (немає мережі) — грає інструмент основного банку; спробуємо наступного разу.
@@ -420,8 +468,16 @@ export async function loadSong(
   channelShift: Record<number, number> = {},
   /** Канали, що мають грати лише нижній голос (бас: контрабас, бас-гітара, туба). */
   lowestOnly: number[] = [],
+  /**
+   * Перед завантаженням у секвенсор: догрузити записи інструментів (за інструментами самого файлу) і
+   * сказати, яким інструментом звучатиме кожен канал (вибір людини). Ці інструменти вписуються в самі
+   * ноти — і секвенсор розпаковує ДО гри записи саме того, що гратиме, а не того, що стояло у файлі.
+   */
+  prepare?: (filePrograms: Map<number, number>) => Promise<Map<number, number> | void>,
+  /** Ключ пісні для songReady. */
+  key = url,
 ): Promise<{ lines: LyricLine[]; duration: number; programs: Map<number, number> }> {
-  const { BasicMIDI } = await import("spessasynth_core")
+  const { BasicMIDI, MIDIMessage } = await import("spessasynth_core")
   const buf = await fetchMidi(url)
   const midi = BasicMIDI.fromArrayBuffer(buf.slice(0), url.split("/").pop() || "song.kar")
 
@@ -461,20 +517,46 @@ export async function loadSong(
   }
 
   shapeSong(midi, transpose, channelShift, lowestOnly)
+  const chosen = prepare ? await prepare(programs) : undefined
+  if (chosen?.size) setChannelPrograms(midi, chosen, MIDIMessage)
 
-  // Свій слухач на кожне завантаження: з одним спільним («songbook-load») друге завантаження,
-  // почате, поки йде перше, переписувало слухача першого — і перше не закінчувалось ніколи
-  // (у програвачі пісенника після цього назавжди «готувалась пісня»).
-  const id = `songbook-load-${++loadSerial}`
-  const loaded = new Promise<void>((resolve) =>
-    eng.seq.eventHandler.addEvent("songChange", id, () => {
-      eng.seq.eventHandler.removeEvent("songChange", id)
-      resolve()
-    }),
-  )
-  eng.seq.loadNewSongList([midi])
-  await loaded
+  // Свій слухач на кожне завантаження (markSong): з одним спільним («songbook-load») друге
+  // завантаження, почате, поки йде перше, переписувало слухача першого — і перше не закінчувалось
+  // ніколи (у програвачі пісенника після цього назавжди «готувалась пісня»).
+  await markSong(eng, key, () => eng.seq.loadNewSongList([midi]))
   return { lines: lines.filter((l) => l.syllables.length), duration: eng.seq.duration, programs }
+}
+
+/**
+ * Вписати в ноти інструмент каналів (`programs`: канал → програма, як у selectProgram): кожна зміна
+ * програми на каналі стає цією програмою з її банком, а канал без жодної — отримує її на самому
+ * початку. Канал усе одно «замикається» на вибраному (applyPart); це — щоб секвенсор, завантажуючи
+ * пісню, розпакував записи саме вибраного інструмента.
+ */
+export function setChannelPrograms(midi: BasicMIDI, programs: Map<number, number>, Message: typeof MIDIMessage) {
+  const seen = new Set<number>()
+  for (const track of midi.tracks) {
+    for (const e of track.events) {
+      const ch = e.statusByte & 0x0f
+      const kind = e.statusByte & 0xf0
+      if (e.statusByte >= 0xf0 || !programs.has(ch)) continue
+      const program = programs.get(ch)!
+      if (kind === 0xc0) {
+        e.data[0] = baseProgram(program) & 0x7f
+        seen.add(ch)
+      } else if (kind === 0xb0 && e.data[0] === 0) e.data[1] = bankOfProgram(program)
+    }
+  }
+  const missing = [...programs.keys()].filter((ch) => !seen.has(ch))
+  if (missing.length && midi.tracks.length) {
+    const track = midi.tracks.find((t) => missing.some((ch) => t.channels.has(ch))) ?? midi.tracks[0]
+    for (const ch of missing) {
+      const program = programs.get(ch)!
+      track.addEvent(Message.programChange(0, ch, baseProgram(program) & 0x7f), 0)
+      track.addEvent(Message.controllerChange(0, ch, 0, bankOfProgram(program)), 0)
+    }
+  }
+  midi.flush()
 }
 
 /**
@@ -501,6 +583,17 @@ export function shapeSong(
   }
   if (shifts.size) midi.modify({ channels: shifts } as never)
   if (lowestOnly.length) keepLowestVoice(midi, new Set(lowestOnly))
+}
+
+/**
+ * Інструменти, вибрані людиною для партій (канал → програма; «як у файлі» — без зміни): вони
+ * вписуються в ноти перед завантаженням (setChannelPrograms), щоб їхні записи розпакувались до гри.
+ */
+export function chosenPrograms(accompaniment: PartChoice, melody: PartChoice): Map<number, number> {
+  const out = new Map<number, number>()
+  if (accompaniment.program >= 0) out.set(ACCOMPANIMENT_CHANNEL, accompaniment.program)
+  if (melody.program >= 0) out.set(MELODY_CHANNEL, melody.program)
+  return out
 }
 
 /** Вибір для партії: чи звучить, яким інструментом і на скільки октав нижче. */

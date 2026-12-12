@@ -9,7 +9,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { getEngine, loadBank, loadOverlays, type Engine } from "@/lib/songbook-synth"
+import { getEngine, loadBank, loadOverlays, markSong, songReady, type Engine } from "@/lib/songbook-synth"
 import { toMidi, soundLines, phraseHint, pedalChoice, versePlan, type SoundLine, type Timeline } from "@/lib/nota/midi"
 import { pedalInstrument } from "@/lib/nota/perform"
 import { renderFile, type AudioFormat } from "@/lib/nota/audio-export"
@@ -197,10 +197,22 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
   const programsRef = useRef(programs)
   programsRef.current = programs
   /**
-   * Від інструментів мікшера ноти залежать лише зсувом «Як звучить» (контрабас — октавою
-   * нижче). Самі інструменти ставляться прямо на канали (applyMix, «замкнені») — тож інший
-   * інструмент без іншої октави MIDI не перебудовує й гру не перезавантажує.
+   * Інструменти мікшера — і в самих нотах (зміна програми на початку кожного каналу), а не лише на
+   * каналах (applyMix, «замкнені»): секвенсор, завантажуючи ноти, розпаковує записи саме тих
+   * інструментів, що вписані в ноти. Раніше інший інструмент мікшера MIDI не перебудовував — і його
+   * записи розпаковувались уже під час гри: на перших гучних акордах звук провалювався
+   * (власник 12.12: «задержка и резкое переключение звука» на фінальних акордах). Гучність, «соло»
+   * й вимкнення ноти не перебудовують — лише інструмент.
    */
+  const programsKey = useMemo(
+    () =>
+      Object.entries(programs)
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+        .map(([k, v]) => `${k}=${v}`)
+        .join("|"),
+    [programs],
+  )
+  /** Від інструментів мікшера ноти залежать ще й зсувом «Як звучить» (контрабас — октавою нижче). */
   const shiftKey = useMemo(() => (doc ? soundLines(doc, programs).map((l) => l.sounds ?? 0).join(",") : ""), [doc, programs])
 
   /**
@@ -223,7 +235,7 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
       return null
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [doc, state.repeats, state.verses, state.metronome, state.countIn, state.pedal, shiftKey, pedalKey])
+  }, [doc, state.repeats, state.verses, state.metronome, state.countIn, state.pedal, shiftKey, pedalKey, programsKey])
 
   /** Куплетів у нотах (для кнопки «Усі куплети»): не залежить від того, чи ввімкнено їх. */
   const verseCount = useMemo(() => {
@@ -304,7 +316,8 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
     const eng = engRef.current
     if (!eng) return
     // Новий інструмент може мати свій «живий» банк — доводимо його й переставляємо програму.
-    // Додавання банку на мить спиняє двигун (і буває відкочує місце) — граємо далі звідти ж.
+    // Додавання банку на мить спиняє двигун (і буває відкочує місце) — граємо далі звідти ж,
+    // але спершу розпакувавши записи нового звучання (continueReady → ensureLoaded).
     const at = eng.seq.currentTime
     busyRef.current++
     void loadOverlays(eng, overlayProgramsRef.current())
@@ -313,10 +326,7 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
         busyRef.current--
         if (engRef.current !== eng) return
         applyMix(eng)
-        if (stateRef.current.status === "playing" && eng.seq.paused) {
-          if (eng.seq.currentTime < at - 0.25) eng.seq.currentTime = at
-          eng.seq.play()
-        }
+        continueReadyRef.current(at)
       })
     applyMix(eng)
   }, [mix, applyMix])
@@ -388,22 +398,22 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
     if (!bankOk) throw new Error("Звуковий банк не завантажився")
     busyRef.current++
     try {
+      // Спершу — усі банки інструментів, що звучатимуть, і лише тоді ноти: секвенсор, завантажуючи
+      // ноти, розбирає їх і розпаковує записи кожної пари «клавіша — сила» кожного інструмента.
       await loadOverlays(eng, overlayProgramsRef.current())
-      const key = `${built.bytes.length}:${built.timeline.duration}:${hashBytes(built.bytes)}`
-      if (loadedRef.current !== key) {
+      const key = `nota:${built.bytes.length}:${built.timeline.duration}:${hashBytes(built.bytes)}`
+      // Ноти ті самі, але звучання змінилось (банк, інструмент, проба іншого інструмента) чи двигуном
+      // скористався інший програвач сторінки — завантажити наново: інакше записи розпаковувались би
+      // посеред гри, і звук провалювався (найчутніше — на перших гучних акордах). Розпаковане раніше
+      // лишається розпакованим, тож це ~20 мс.
+      if (!songReady(eng, key)) {
+        // Місце в п'єсі — те саме, що було (пауза → «Грати» після проби інструмента).
+        const ours = loadedRef.current !== "" && eng.song?.key === loadedRef.current
+        const at = ours ? eng.seq.currentTime : stateRef.current.position
         const buf = built.bytes.slice().buffer as ArrayBuffer
-        // Свій слухач на кожне завантаження: спільний переписувався другим завантаженням,
-        // і перше не закінчувалось ніколи.
-        const id = `nota-load-${++loadSerial}`
-        const loaded = new Promise<void>((resolve) =>
-          eng.seq.eventHandler.addEvent("songChange", id, () => {
-            eng.seq.eventHandler.removeEvent("songChange", id)
-            resolve()
-          }),
-        )
-        eng.seq.loadNewSongList([{ binary: buf, fileName: "nota.mid" }])
-        await loaded
+        await markSong(eng, key, () => eng.seq.loadNewSongList([{ binary: buf, fileName: "nota.mid" }]))
         eng.seq.pause()
+        if (at > 0) eng.seq.currentTime = at
         loadedRef.current = key
       }
     } finally {
@@ -458,30 +468,45 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
     setState((s) => ({ ...s, status: "idle", position: 0 }))
   }, [])
 
-  // Ноти змінились під час гри — перезавантажити й продовжити з того ж місця. По черзі: кілька
-  // змін поспіль (стрілки в списку інструментів) — одне за одним, а не навперегони.
-  useEffect(() => {
-    const eng = engRef.current
-    if (!eng || stateRef.current.status !== "playing" || !loadedRef.current) return
-    reloadChain.current = reloadChain.current
-      .then(async () => {
-        if (stateRef.current.status !== "playing" || engRef.current !== eng) return
-        busyRef.current++
-        try {
-          const at = eng.seq.currentTime
-          await ensureLoaded()
-          eng.seq.currentTime = at
-          if (stateRef.current.status === "playing") {
-            eng.seq.play()
-            cancelAnimationFrame(rafRef.current)
-            rafRef.current = requestAnimationFrame(tick)
+  /**
+   * Посеред гри змінились ноти, інструмент чи банк — довести все до ладу (ensureLoaded: ноти наново й
+   * розпаковані записи всього, що прозвучить) і грати далі з того ж місця. `at` — де грали до зміни:
+   * додавання банку буває відкочує місце. По черзі: кілька змін поспіль (стрілки в списку
+   * інструментів) — одна за одною, а не навперегони.
+   */
+  const continueReady = useCallback(
+    (at?: number) => {
+      const eng = engRef.current
+      if (!eng || stateRef.current.status !== "playing" || !loadedRef.current) return
+      reloadChain.current = reloadChain.current
+        .then(async () => {
+          if (stateRef.current.status !== "playing" || engRef.current !== eng) return
+          busyRef.current++
+          try {
+            const now = eng.seq.currentTime
+            const pos = at !== undefined && now < at - 0.25 ? at : now
+            await ensureLoaded()
+            if (Math.abs(eng.seq.currentTime - pos) > 0.05) eng.seq.currentTime = pos
+            if (stateRef.current.status === "playing") {
+              if (eng.seq.paused) eng.seq.play()
+              cancelAnimationFrame(rafRef.current)
+              rafRef.current = requestAnimationFrame(tick)
+            }
+          } finally {
+            busyRef.current--
           }
-        } finally {
-          busyRef.current--
-        }
-      })
-      .catch(() => {})
-  }, [built, ensureLoaded, tick])
+        })
+        .catch(() => {})
+    },
+    [ensureLoaded, tick],
+  )
+  const continueReadyRef = useRef(continueReady)
+  continueReadyRef.current = continueReady
+
+  // Ноти змінились під час гри — перезавантажити й продовжити з того ж місця.
+  useEffect(() => {
+    continueReady()
+  }, [built, continueReady])
 
   useEffect(() => () => {
     cancelAnimationFrame(rafRef.current)
@@ -761,9 +786,6 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
     exportAudio,
   }
 }
-
-/** Номер завантаження нот у двигун — для окремого слухача «пісню завантажено». */
-let loadSerial = 0
 
 /** Що програвач пам'ятає в браузері: на сайті й у програмі, для всіх нот. */
 const PLAYER_PREFS = "nota:player:v1"
