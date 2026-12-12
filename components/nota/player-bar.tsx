@@ -1,6 +1,6 @@
 "use client"
 
-import { Loader2, Minus, Pause, Play, Plus, Square, Volume2, VolumeX, Headphones, Timer, Repeat, ListOrdered, Piano, Guitar } from "lucide-react"
+import { Loader2, Minus, Pause, Play, Plus, Square, Volume2, VolumeX, Headphones, Timer, Repeat, ListOrdered, Piano, Guitar, LocateFixed } from "lucide-react"
 import { useT } from "@/components/i18n/lang-provider"
 import { INSTRUMENTS, instrumentLabel, instrumentOption } from "@/lib/nota/instruments"
 import { DRUM_KITS } from "@/lib/nota/drums"
@@ -146,6 +146,17 @@ export function PlayerBar({
             {t("Акорди")}
           </button>
         )}
+        {/* Місце гри, як у Songsterr (власник 12.12): курсор, такт, прокрутка за рядками; вимкнено — ноти стоять спокійно. */}
+        <button
+          type="button"
+          className={`${btn} ${p.cursor ? "border-primary text-primary" : ""}`}
+          onClick={() => p.setCursor(!p.cursor)}
+          aria-pressed={p.cursor}
+          title={t("Місце гри: курсор іде нотами, такт, що звучить, підсвічено, сторінка гортається за рядками. Вимкнено — ноти стоять спокійно, нічого не світиться й не гортається")}
+        >
+          <LocateFixed className="h-4 w-4" aria-hidden="true" />
+          {t("Місце гри")}
+        </button>
       </div>
 
       {p.lines.length > 0 && (

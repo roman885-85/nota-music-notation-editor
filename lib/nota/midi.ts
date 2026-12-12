@@ -1580,17 +1580,21 @@ type Played = {
 /**
  * Як тягнуть ноту без знаків (п. 66, «перетікання з ноти в ноту, як у живій грі й хорі»): голос і
  * смичок — зв'язно, до наступної ноти (вдихи, паузи, повторена нота — окремо, lib/nota/perform.ts);
- * духові — язиком: коротка щілина, а не 8 % довжини; решта (клавішні, щипкові, ударні — звук і так
- * згасає) — як раніше.
+ * духові — язиком: коротка щілина, а не 8 % довжини; фортепіано й інші клавішні з демпферами — легато пальцями (до
+ * наступної ноти з малим перекриттям); решта (щипкові, ударні — звук і так згасає) — як раніше.
  */
 // Власник 30.09 на демо: «стало трохи краще» (А), потім «звук став кращим», «варіант В теж дуже непогано звучить».
 export const CONNECTED_PLAY = true
 
-export function articulationOf(program: number): "connect" | "tongue" | "plain" {
+export function articulationOf(program: number): "connect" | "tongue" | "keys" | "plain" {
   const p = baseProgram(program)
   if ((p >= 52 && p <= 54) || p === 85) return "connect"
   if ((p >= 40 && p <= 44) || (p >= 48 && p <= 51)) return "connect"
   if (p >= 56 && p <= 79) return "tongue"
+  // Фортепіано, електропіано, клавесин, челеста (GM 0–8): пальці грають зв'язно — клавіша відпускається, коли наступну
+  // вже натиснуто (власник 12.12: «при швидкій грі попередня не повинна одразу згасати — на живому інструменті так не
+  // буває»). Досі — 8 % тиші перед кожною нотою: non legato, демпфер падав раніше, ніж звучала наступна.
+  if (p <= 8) return "keys"
   return "plain"
 }
 
@@ -2117,6 +2121,10 @@ export function toMidi(input: NotaDoc, opts: MidiOptions = {}): {
             if (!plainNote || line.kit) return soundLen
             const kind = articulationOf(line.program)
             if (kind === "connect") return len
+            // Клавішні: до наступної ноти й трохи далі — перекриття пальців у легато (Repp 1997: 20–70 мс у піаністів,
+            // у швидких пасажах менше) — 40 мс, не більше 15 % ноти. Повторена клавіша все одно відпускається перед
+            // новим ударом (lib/nota/perform.ts, pushNotes).
+            if (kind === "keys") return len + Math.min(msTicks(40), Math.round(len * 0.15))
             // Язик: щілина до 30 мс, на коротких нотах — не більше 10 % (швидкі пасажі не «рвуться»).
             if (kind === "tongue") return Math.max(10, len - Math.round(Math.min(msTicks(30), len * 0.1)))
             return soundLen

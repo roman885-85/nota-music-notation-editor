@@ -35,12 +35,15 @@ export function InstrumentDemo({
   const toggle = (program: number) =>
     setPicked((list) => (list.includes(program) ? list.filter((p) => p !== program) : list.length >= MAX ? list : [...list, program]))
 
-  const groups: [string, typeof INSTRUMENTS][] = []
+  // Розділи — за назвою групи, у порядку першої появи (12.12: записи «Струнні» стоять у списку двома шматками — розділ
+  // показувався двічі, React сварився на однакові ключі).
+  const byGroup = new Map<string, typeof INSTRUMENTS>()
   for (const i of INSTRUMENTS) {
-    const last = groups[groups.length - 1]
-    if (last && last[0] === i.group) last[1].push(i)
-    else groups.push([i.group, [i]])
+    const list = byGroup.get(i.group)
+    if (list) list.push(i)
+    else byGroup.set(i.group, [i])
   }
+  const groups = [...byGroup]
 
   return (
     <Dialog

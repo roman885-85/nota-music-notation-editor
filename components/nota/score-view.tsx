@@ -8,6 +8,7 @@ import { restoreTexts } from "@/lib/nota/text-proxy"
 import type { NotaDoc } from "@/lib/nota/types"
 import { ZOOM_MAX, ZOOM_MIN } from "./touch-ui"
 import { renderMei } from "./verovio"
+import { CursorGeometry, cursorAt, occurrenceAt, scrollBoxOf, type PlayCursor } from "./play-cursor"
 
 /**
  * Перетягнута нота (власник 25.11: «перетягувати ноти по нотному стану»): угору-вниз — висота на стільки ступенів
@@ -36,6 +37,7 @@ export function ScoreView({
   zoom = 100,
   lines = false,
   followPlaying = true,
+  cursor = null,
   className = "",
   onDrag,
   onContext,
@@ -51,6 +53,11 @@ export function ScoreView({
   /** «Рядки як у нотах» — записані переноси рядків (components/nota/view-prefs.ts). */
   lines?: boolean
   followPlaying?: boolean
+  /**
+   * Курсор місця гри, як у Songsterr (components/nota/play-cursor.ts): риска йде тактом, такт підсвічено, прокрутка —
+   * за рядками. Задано — стеження за нотою (followPlaying) не діє: його робить курсор. null — курсора немає.
+   */
+  cursor?: (PlayCursor & { position: number }) | null
   className?: string
   /** Перетягування нот (редактор): мишею — будь-яку, пальцем — виділену (інакше палець не гортав би ноти). */
   onDrag?: (d: NoteDrag) => void
@@ -63,6 +70,15 @@ export function ScoreView({
   const boxRef = useRef<HTMLDivElement>(null)
   // Поки людина щось робить — стеження за нотою не заважає їй (див. FOLLOW_PAUSE_MS).
   const followPausedUntil = useRef(0)
+  // Курсор місця гри: риска, такт, розміри нот і стан стеження (play-cursor.ts).
+  const frameRef = useRef<HTMLDivElement>(null)
+  const lineRef = useRef<HTMLDivElement>(null)
+  const barRef = useRef<HTMLDivElement>(null)
+  const geoRef = useRef<(CursorGeometry & { w: number; h: number }) | null>(null)
+  const follow = useRef({ on: true, force: false, sys: null as Element | null, idx: -1, t: 0, ours: 0, occ: 0 })
+  const cursorRef = useRef(cursor)
+  cursorRef.current = cursor
+  const cursorOn = !!cursor
   const [width, setWidth] = useState(0)
   const [pages, setPages] = useState<string[] | null>(null)
   const [error, setError] = useState("")
@@ -135,8 +151,107 @@ export function ScoreView({
         n.classList.add("nota-play")
         first ??= n
       })
-    if (first && followPlaying && Date.now() >= followPausedUntil.current) keepInView(first as Element)
-  }, [playing, pages, followPlaying])
+    if (first && followPlaying && !cursorOn && Date.now() >= followPausedUntil.current) keepInView(first as Element)
+  }, [playing, pages, followPlaying, cursorOn])
+
+  // ── Курсор місця гри (як у Songsterr) ──
+  useEffect(() => {
+    geoRef.current = null
+  }, [pages, width, zoom, lines])
+  // «Грати» після паузи чи зупинки — одразу до курсора (Songsterr: «pause and press Play»).
+  const cursorPlaying = !!cursor?.playing
+  useEffect(() => {
+    if (!cursorPlaying) return
+    follow.current.on = true
+    follow.current.force = true
+  }, [cursorPlaying])
+  const cursorTimeline = cursor?.timeline ?? null
+  const cursorPosition = cursor && !cursor.playing ? cursor.position : -1
+  useEffect(() => {
+    const line = lineRef.current
+    const bar = barRef.current
+    const frame = frameRef.current
+    const box = boxRef.current
+    const hide = () => {
+      if (line) line.style.opacity = "0"
+      if (bar) bar.style.opacity = "0"
+    }
+    if (!cursorOn || !cursorTimeline || !pages || !line || !bar || !frame || !box) {
+      hide()
+      return
+    }
+    let raf = 0
+    const f = follow.current
+    const step = () => {
+      const cur = cursorRef.current
+      if (!cur) return hide()
+      const fr = frame.getBoundingClientRect()
+      let geo = geoRef.current
+      // Ноти перемалювались чи блок змінив розмір — міряємо наново.
+      if (!geo || geo.w !== Math.round(fr.width) || geo.h !== Math.round(fr.height)) {
+        geo = Object.assign(new CursorGeometry(box, frame, findAll), { w: Math.round(fr.width), h: Math.round(fr.height) })
+        geoRef.current = geo
+      }
+      const t = cur.now()
+      f.occ = occurrenceAt(cur.timeline, t, f.occ)
+      const at = f.occ >= 0 ? cursorAt(geo, cur.timeline, f.occ, t) : null
+      if (!at) hide()
+      else {
+        const { m } = at
+        line.style.opacity = "1"
+        line.style.transform = `translate(${at.x - 1.5}px, ${m.top - 8}px)`
+        line.style.height = `${m.bottom - m.top + 16}px`
+        bar.style.opacity = "1"
+        bar.style.transform = `translate(${m.left}px, ${m.top - 8}px)`
+        bar.style.width = `${m.right - m.left}px`
+        bar.style.height = `${m.bottom - m.top + 16}px`
+        const sys = m.system
+        if (sys && (sys !== f.sys || f.force)) {
+          const idx = geo.systems.indexOf(sys)
+          // Стеження вимкнула прокрутка людини — вертається на зміні рядка, якщо гра стрибнула назад або з рядка, який
+          // щойно лишили, видно хоч половину.
+          if (!f.on && f.sys && sys !== f.sys && (t < f.t - 0.3 || idx < f.idx || halfVisible(f.sys))) f.on = true
+          if (f.on && cur.playing) {
+            f.ours = performance.now() + 1200
+            showLines(sys, geo.systems[idx + 1] ?? null, f.force)
+          }
+          f.sys = sys
+          f.idx = idx
+          f.force = false
+        }
+      }
+      f.t = t
+      if (cur.playing) raf = requestAnimationFrame(step)
+    }
+    step()
+    return () => cancelAnimationFrame(raf)
+  }, [cursorOn, cursorPlaying, cursorTimeline, cursorPosition, pages])
+  // Людина гортає сама (коліщатко, палець, смуга прокрутки, клавіші) — стеження стає (і через п'ять секунд не вертається).
+  useEffect(() => {
+    if (!cursorOn) return
+    const tops = new WeakMap<object, number>()
+    const off = () => {
+      if (performance.now() >= follow.current.ours) follow.current.on = false
+    }
+    const wheel = (e: WheelEvent) => {
+      if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) follow.current.on = false
+    }
+    const scroll = (e: Event) => {
+      const target = e.target === document ? document : (e.target as Element)
+      const top = target === document ? window.scrollY : (target as Element).scrollTop
+      const was = tops.get(target)
+      tops.set(target, top)
+      // Лише вертикальна прокрутка: клавіатура фортепіано гортається вбік сама.
+      if (was !== undefined && Math.abs(was - top) >= 1) off()
+    }
+    const opts = { passive: true, capture: true } as const
+    window.addEventListener("wheel", wheel, opts)
+    window.addEventListener("scroll", scroll, opts)
+    return () => {
+      window.removeEventListener("wheel", wheel, opts)
+      window.removeEventListener("scroll", scroll, opts)
+    }
+  }, [cursorOn])
 
   /**
    * Рух людини зупиняє стеження на кілька секунд. Інакше під час гри сторінка
@@ -410,7 +525,10 @@ export function ScoreView({
   }
 
   return (
-    <div className={`nota-score relative ${className}`}>
+    <div ref={frameRef} className={`nota-score relative ${className}`}>
+      {/* Курсор місця гри: такт, що звучить, і риска (під нотами — не заважає натискати на них). */}
+      <div ref={barRef} className="nota-cursor-bar pointer-events-none absolute left-0 top-0 z-0 rounded-md opacity-0 print:hidden" aria-hidden="true" />
+      <div ref={lineRef} className="nota-cursor pointer-events-none absolute left-0 top-0 z-[2] w-[3px] rounded-full opacity-0 print:hidden" aria-hidden="true" />
       <div
         ref={boxRef}
         onClick={onClick}
@@ -419,7 +537,7 @@ export function ScoreView({
         onPointerUp={onDrag || onContext ? (e) => endDrag(e) : undefined}
         onPointerCancel={onDrag || onContext ? (e) => endDrag(e, true) : undefined}
         onContextMenu={onContext ? onContextMenu : undefined}
-        className={`w-full select-none [&_svg]:h-auto [&_svg]:w-full ${onDrag ? "nota-can-drag" : ""} ${onContext ? "nota-ctx" : ""} ${onZoom ? "nota-pinch" : ""}`}
+        className={`relative z-[1] w-full select-none [&_svg]:h-auto [&_svg]:w-full ${onDrag ? "nota-can-drag" : ""} ${onContext ? "nota-ctx" : ""} ${onZoom ? "nota-pinch" : ""}`}
         aria-label={t("Ноти")}
       >
         {pages && <SvgPages pages={pages} />}
@@ -597,6 +715,49 @@ function keepInView(el: Element) {
   // рівно настільки, щоб нота стала видна (і лише тоді: видну ноту сторінка не женеться).
   const top = r.top - moved
   const bottom = r.bottom - moved
+  const rest = top < band.top + 4 ? top - (band.top + 8) : bottom > band.bottom - 4 ? Math.min(bottom - (band.bottom - 8), top - (band.top + 8)) : 0
+  if (Math.abs(rest) >= 4) window.scrollBy({ top: rest, behavior: "smooth" })
+}
+
+/** З рядка нот видно хоч половину (Songsterr: стеження вертається, якщо видно половину рядка, який щойно лишили). */
+function halfVisible(sys: Element): boolean {
+  const r = sys.getBoundingClientRect()
+  if (!r.height) return false
+  const band = visibleBand(scrollBoxOf(sys), r.left + Math.min(40, r.width / 2))
+  return Math.min(r.bottom, band.bottom) - Math.max(r.top, band.top) >= r.height / 2
+}
+
+/**
+ * Курсор перейшов на новий рядок нот: гортати, лише якщо не видно цього рядка й наступного (Songsterr), і тоді — рядок
+ * угору, щоб далі вмістилось, скільки вміщається. force — «Грати» після паузи: до курсора, навіть якщо ноти відгорнуто.
+ */
+function showLines(cur: Element, next: Element | null, force: boolean) {
+  const r = cur.getBoundingClientRect()
+  const box = scrollBoxOf(cur)
+  const band = visibleBand(box, r.left + Math.min(40, r.width / 2))
+  const h = band.bottom - band.top
+  if (h < Math.max(48, r.height * 0.5)) {
+    if (force) cur.scrollIntoView({ block: "center", behavior: "smooth" })
+    return
+  }
+  const n = next?.getBoundingClientRect()
+  if (r.top >= band.top + 2 && (n ?? r).bottom <= band.bottom - 2) return
+  // Рядок вищий за видиму смугу разом із наступним — він сам угору; поточний і так весь видно — не чіпаємо, якщо
+  // наступного немає (кінець п'єси).
+  if (!n && r.top >= band.top + 2 && r.bottom <= band.bottom - 2) return
+  const delta = r.top - (band.top + 8)
+  if (!box) {
+    window.scrollBy({ top: delta, behavior: "smooth" })
+    return
+  }
+  const max = box.scrollHeight - box.clientHeight
+  const inside = Math.max(0, Math.min(max, box.scrollTop + delta))
+  const moved = inside - box.scrollTop
+  if (Math.abs(moved) >= 1) box.scrollBy({ top: moved, behavior: "smooth" })
+  // Область нот уже вгорі (внизу), а рядок чи наступний за ним усе одно закриті — решту зсуває сторінка (не далі,
+  // ніж до верху видимої смуги для поточного рядка).
+  const top = r.top - moved
+  const bottom = (n ?? r).bottom - moved
   const rest = top < band.top + 4 ? top - (band.top + 8) : bottom > band.bottom - 4 ? Math.min(bottom - (band.bottom - 8), top - (band.top + 8)) : 0
   if (Math.abs(rest) >= 4) window.scrollBy({ top: rest, behavior: "smooth" })
 }

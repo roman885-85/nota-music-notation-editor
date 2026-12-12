@@ -76,6 +76,16 @@
   fill: #dc2626;
   color: #dc2626;
 }
+/* Курсор місця гри (як у Songsterr, components/nota/play-cursor.ts): риска й такт, що звучить. */
+.nota-score .nota-cursor {
+  background: rgba(13, 148, 136, 0.9);
+  box-shadow: 0 0 6px rgba(13, 148, 136, 0.5);
+  will-change: transform;
+}
+.nota-score .nota-cursor-bar {
+  background: rgba(13, 148, 136, 0.08);
+  will-change: transform;
+}
 .nota-score g.note,
 .nota-score g.rest,
 .nota-score g.mRest,

@@ -18,6 +18,7 @@ import { hasLineBreaks, useLinesPref } from "./view-prefs"
 import { buildScoreMenu } from "./score-menu-entries"
 import { parseSign } from "@/lib/nota/score-signs"
 import { PlayerBar } from "./player-bar"
+import { playCursor } from "./player-panel"
 import { useNotaPlayer } from "./use-nota-player"
 import { downloadAudio, type ExportKind } from "./file-io"
 import type { AudioFormat } from "@/lib/nota/audio-export"
@@ -1359,7 +1360,7 @@ export function NotaEditor({ initial, onSave, saveLabel, noDraft, host = webHost
             {review && review.length > 0 && <ReviewPanel items={review} storeKey={reviewKey} current={sel ? { m: sel.path.m, staff: sel.path.s } : null} onJump={jumpToReview} />}
             {/* Своя область прокрутки: під час гри за нотою їде лише вона, сторінка стоїть. */}
             <div className="max-h-[75vh] overflow-y-auto overscroll-contain print:max-h-none print:overflow-visible rounded-2xl border border-border bg-white p-2 shadow-[0_2px_12px_rgba(60,40,20,0.06)] sm:p-5">
-              <ScoreView doc={doc} selected={selectedIds} playing={player.playingIds} onPick={onPick} zoom={prefs.zoom} lines={lines} onDrag={onNoteDrag} onContext={onScoreContext} onZoom={(z) => savePrefs({ ...prefs, zoom: z })} />
+              <ScoreView doc={doc} selected={selectedIds} playing={player.cursor ? player.playingIds : []} cursor={playCursor(player)} followPlaying={false} onPick={onPick} zoom={prefs.zoom} lines={lines} onDrag={onNoteDrag} onContext={onScoreContext} onZoom={(z) => savePrefs({ ...prefs, zoom: z })} />
               {menu && menuView && <ScoreMenu x={menu.x} y={menu.y} title={menuView.title} entries={menuView.entries} onClose={closeMenu} />}
             </div>
             <div className="rounded-2xl border border-border bg-card p-3 sm:p-4">

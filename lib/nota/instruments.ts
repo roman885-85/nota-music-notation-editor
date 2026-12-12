@@ -130,9 +130,9 @@ export const NOTA_OVERLAYS: { program: number; url: string; bank?: number }[] = 
   // 04.10 — другий записаний рояль (Kawai) виявився темнішим за наш, а не світлішим. Раніше грав загальний банк (1001).
   // Рояль Kawai (3000) — VCSL (CC0): м'якший, темніший; 42 записані ноти, три шари сили удару.
   // Піаніно (2000) — Yamaha (VCSL, CC0): 14 записаних нот на три шари.
-  { program: 1, url: "/soundfonts/nota-piano-bright-v1.sf3" },
-  { program: 3000, url: "/soundfonts/nota-piano-kawai-v1.sf3" },
-  { program: 2000, url: "/soundfonts/nota-piano-upright-v1.sf3" },
+  { program: 1, url: "/soundfonts/nota-piano-bright-v2.sf3" },
+  { program: 3000, url: "/soundfonts/nota-piano-kawai-v2.sf3" },
+  { program: 2000, url: "/soundfonts/nota-piano-upright-v2.sf3" },
   // Мандоліна / домра — запис мандоліни (G-Town Church Sampling Project, Tobias Marberger, CC Sampling Plus 1.0;
   // SFZ — S. Christian Collins). Раніше «Домра / балалайка» грала записом кото загального банку (1107).
   { program: 107, url: "/soundfonts/nota-mandolin-v1.sf3" },
@@ -157,7 +157,10 @@ export const NOTA_OVERLAYS: { program: number; url: string; bank?: number }[] = 
   // Рояль — Salamander Grand Piano V3 (Yamaha C5, Alexander Holm, CC BY 3.0): 5 шарів сили удару
   // з 16 записаних (межі 44|45, 57|58, 85|86, 99|100 — між силами, якими грає Nota), записи через
   // малу терцію, 6 с звуку, стерео; 12,6 МБ. Раніше рояль грав загальний банк (GeneralUser GS).
-  { program: 0, url: "/soundfonts/nota-piano-v1.sf3" },
+  // v2 (12.12, усі чотири рояли й піаніно): затухання після відпускання клавіші — за регістром, як у живого роялю
+  // (tools/soundfont/piano_release.mjs): бас 1,0→0,5 с, середина 0,5 с, від фа-дієз третьої октави демпферів немає —
+  // 3–4 с. У v1 — 0,5 с на всіх клавішах: верхні ноти обривались, басові глохли різко.
+  { program: 0, url: "/soundfonts/nota-piano-v2.sf3" },
   // Хор із співаків VocalSet (nota-choir-aah-v1, nota-choir-ooh-v1; tools/soundfont/vocalset_choir.mjs)
   // ВИМКНЕНО 29.09: власник — «новий хор не має нічого спільного зі звучанням хору, старий хоч
   // якось схожий — критична регресія». 3–4 окремі голоси з гам — не хор.

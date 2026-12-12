@@ -10,7 +10,7 @@ import { keyName } from "@/lib/nota/music"
 import { eventId, parseEventId } from "@/lib/nota/score"
 import type { NotaDoc } from "@/lib/nota/types"
 import { ScoreView } from "./score-view"
-import { PlayerBar } from "./player-bar"
+import { PlayerPanel, playCursor } from "./player-panel"
 import { useNotaPlayer } from "./use-nota-player"
 import { hasLineBreaks, useLinesPref } from "./view-prefs"
 import { downloadAudio, exportDoc, type ExportKind } from "./file-io"
@@ -18,7 +18,8 @@ import type { AudioFormat } from "@/lib/nota/audio-export"
 
 /**
  * Інтерактивні ноти для відвідувачів (сторінка твору «Нот», пісня
- * пісенника): послухати всі партії чи кожну окремо, змінити темп і
+ * пісенника) — з тим самим програвачем, що в редакторі (PlayerPanel), і курсором місця гри
+ * (як у Songsterr): послухати всі партії чи кожну окремо, змінити темп і
  * тональність (ноти перемальовуються), натиснути на ноту — грати звідти,
  * забрати собі в MusicXML, MIDI, Nota, PDF чи звуком (WAV, MP3), відкрити
  * копію в редакторі.
@@ -72,7 +73,7 @@ export function NotaScore({ doc: original, scoreId, automatic }: { doc: NotaDoc;
         </p>
       )}
       <div className="rounded-2xl border border-border bg-card p-3 sm:p-4">
-        <PlayerBar player={player} keyLabel={t(keyName(key, mode))} transposed={semis} onTranspose={(d) => setSemis((s) => Math.max(-12, Math.min(12, s + d)))} compact />
+        <PlayerPanel player={player} doc={doc} keySig={key} keyLabel={t(keyName(key, mode))} transposed={semis} onTranspose={(d) => setSemis((s) => Math.max(-12, Math.min(12, s + d)))} />
       </div>
       {breaks && (
         <div className="flex justify-end">
@@ -91,7 +92,7 @@ export function NotaScore({ doc: original, scoreId, automatic }: { doc: NotaDoc;
       {/* Своя область прокрутки: під час гри за нотою їде лише вона, а сторінка з
           темпом і тональністю стоїть (зауваження власника: «фокус уїжджає за нотою»). */}
       <div className="max-h-[75vh] overflow-y-auto overscroll-contain print:max-h-none print:overflow-visible rounded-2xl border border-border bg-white p-2 shadow-sm sm:p-4">
-        <ScoreView doc={doc} playing={player.playingIds} onPick={onPick} lines={lines && breaks} />
+        <ScoreView doc={doc} playing={player.cursor ? player.playingIds : []} cursor={playCursor(player)} followPlaying={false} onPick={onPick} lines={lines && breaks} />
       </div>
       <p className="text-xs text-muted-foreground">{t("Натисніть на ноту — музика заграє з неї. Тональність і темп змінюються лише для вас.")}</p>
       <div className="flex flex-wrap items-center gap-2">
