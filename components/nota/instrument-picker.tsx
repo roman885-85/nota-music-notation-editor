@@ -155,14 +155,15 @@ function Choices({
 
   return (
     <Dialog title={title} onClose={onClose}>
-      <div className="min-h-[55vh] space-y-3">
+      {/* Висота стала: інакше з іншим типом вікно ставало нижчим і вкладки тікали з-під пальця. */}
+      <div className="flex h-[70vh] flex-col gap-3 sm:h-[60vh]">
         {special.map((o) => (
           <div key={o.program} className="rounded-xl border border-border">
             {row(o.program, t(o.label), false)}
           </div>
         ))}
         {tabs.length > 1 && (
-          <div role="tablist" aria-label={t("Тип інструмента")} className="sticky -top-4 z-10 -mx-5 flex flex-wrap gap-1.5 border-b border-border bg-card px-5 py-2.5">
+          <div role="tablist" aria-label={t("Тип інструмента")} className="flex shrink-0 flex-wrap gap-1.5">
             {tabs.map((c) => (
               <button
                 key={c.id}
@@ -180,7 +181,8 @@ function Choices({
             ))}
           </div>
         )}
-        <ul role="tabpanel" className="divide-y divide-border overflow-hidden rounded-xl border border-border">
+        <div key={tab} role="tabpanel" className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border">
           {tab === KITS
             ? DRUM_KITS.map((k) => <li key={k.program}>{row(k.program, t(k.label), true)}</li>)
             : menu
@@ -214,6 +216,7 @@ function Choices({
                   </li>
                 ))}
         </ul>
+        </div>
       </div>
     </Dialog>
   )
