@@ -1246,7 +1246,16 @@ check("введення: ударні — клавіша ударного", prev
   check("мідь: язиком — коротка щілина, не довша, ніж була", brass.every((g, i) => g.gap > 0 && g.gap <= brassWas[i].gap), true)
   const piano = gapsOf(oneStaff({ program: 0 }, "G", ["C4", "D4", "E4", "F4"]), true)
   const pianoWas = gapsOf(oneStaff({ program: 0 }, "G", ["C4", "D4", "E4", "F4"]), false)
-  check("фортепіано — як було", piano.map((g) => g.gap), pianoWas.map((g) => g.gap))
+  // Власник 12.12: «попередня не повинна одразу згасати — на живому інструменті так не буває». Як у живих піаністів
+  // (MAESTRO): чверті (0,5 с) — клавіша до наступної й на 7 % довше; без зв'язної гри — як було (щілина).
+  check("фортепіано без зв'язної гри — як було (щілина)", pianoWas.every((g) => g.gap > 0), true)
+  check("фортепіано зв'язно: клавіша тримається до наступної, перекриття невелике", piano.every((g) => g.gap < 0 && g.gap > -pianoWas[0].gap), true)
+  // Без демпферів (арфа, маримба…): попередня нота дзвенить і після наступної; щипкові на повільних нотах — як було.
+  const harp = gapsOf(oneStaff({ program: 46 }, "G", ["C4", "D4", "E4", "F4"]), true)
+  check("арфа: попередня струна дзвенить і після наступної (довше за ноту)", harp.every((g) => g.gap < -pianoWas[0].gap * 5), true)
+  const bass = gapsOf(oneStaff({ program: 33 }, "F", ["C3", "D3", "E3", "F3"]), true)
+  const bassWas = gapsOf(oneStaff({ program: 33 }, "F", ["C3", "D3", "E3", "F3"]), false)
+  check("бас-гітара, чверті: глушиться перед наступною, як було", bass.map((g) => g.gap), bassWas.map((g) => g.gap))
   // Легато-двійник (варіант В): ноти всередині зв'язної фрази — на каналі двійника рядка.
   const twinDoc = oneStaff({ program: 48 }, "G", ["C4", "D4", "E4", "E4", "F4", "G4"])
   const twinLines = soundLines(twinDoc)
