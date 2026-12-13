@@ -16,6 +16,7 @@
  * - такти неправильної довжини доповнюються паузами чи обрізаються.
  */
 
+import { partKind, transposeFor } from "./omr-systems"
 import { type Frac, add, cmp, frac, mul, sub, ZERO, measureLength, parseTime, formatTime, parseDur, durValue } from "./music"
 import { measureContexts, flattenVoice, cloneDoc } from "./score"
 import { rebar, fixMeasureLengths } from "./edit"
@@ -65,6 +66,7 @@ export function postProcess(input: NotaDoc, opts: PostOptions = {}, report: Post
   if (opts.recognized ?? !!opts.ocr) {
     strayEndings(doc, report)
     instrumentLyrics(doc, report)
+    scoreSounds(doc, report)
   }
   doc = cleanLyrics(doc, report)
   if (opts.ocr) doc = normalizeOcrLyrics(doc, lyricsLang(doc, opts.meta?.lang, opts.ocr.lang ?? undefined), report)
@@ -114,6 +116,22 @@ const ENSEMBLE_PARTS = 8
  * і проігрувач бачить у них куплети та повторює твір (власник 13.12). Слова лишаються під голосами й під партіями
  * без названого інструмента.
  */
+function scoreSounds(doc: NotaDoc, report: PostReport) {
+  let tuned = 0
+  for (const p of doc.parts) {
+    if (p.kit) continue
+    const step = p.transpose === undefined ? transposeFor(p.name, p.staves[0]?.clef ?? "G") : 0
+    if (step) {
+      p.transpose = step
+      tuned++
+    }
+    // Бас-гітара й контрабас звучать октавою нижче запису (імпортер без <transpose> ставив «як записано»).
+    const kind = partKind(p.name)
+    if ((kind === "contrabass" || kind === "bass-guitar") && p.sounds === 0) delete p.sounds
+  }
+  if (tuned) report.changes.push(`строй транспонуючих інструментів за назвою: партій ${tuned}`)
+}
+
 function instrumentLyrics(doc: NotaDoc, report: PostReport) {
   if (doc.parts.length < ENSEMBLE_PARTS) return
   const vocal = doc.parts.flatMap((p) => p.staves.map(() => !p.kit && (p.program === undefined || [52, 53, 54].includes(baseProgram(p.program)))))

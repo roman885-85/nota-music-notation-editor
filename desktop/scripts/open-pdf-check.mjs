@@ -1,6 +1,6 @@
 // Відкрити PDF чи фото нот у самій програмі так, як людина, і записати все, що вона побачить: повідомлення,
 // вікна з питаннями, помилки сторінки, знімки. Окрема тека даних; доповнення — ті, що вже встановлені.
-//   NOTA_APP=…/Nota.app/Contents/MacOS/Nota node scripts/open-pdf-check.mjs <файл> [тека для знімків] [хвилин] [куди зберегти .nota]
+//   NOTA_APP=…/Nota.app/Contents/MacOS/Nota [NOTA_PLAY=1] node scripts/open-pdf-check.mjs <файл> [тека для знімків] [хвилин] [куди зберегти .nota]
 import { _electron as electron } from "playwright-core"
 import { existsSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs"
 import { homedir, tmpdir } from "node:os"
@@ -120,6 +120,22 @@ if (opened && saveTo) {
   }, saveTo)
   for (let i = 0; i < 120 && !existsSync(saveTo); i++) await new Promise((r) => setTimeout(r, 1000))
   log(existsSync(saveTo) ? `✓ збережено: ${saveTo}` : "✗ файл не збережено")
+}
+// NOTA_PLAY=1 — натиснути «Грати», як людина, і подивитися, чи йде гра.
+if (opened && process.env.NOTA_PLAY === "1") {
+  const win = app.windows().at(-1)
+  const t = Date.now()
+  await win.getByRole("button", { name: "Грати" }).first().click({ timeout: 120_000 })
+  log(`«Грати» натиснуто (відповідь за ${Math.round((Date.now() - t) / 1000)} с)`)
+  for (const [n, wait] of [[1, 8000], [2, 20_000]]) {
+    await new Promise((r) => setTimeout(r, wait))
+    const state = await win.evaluate(() => ({
+      buttons: [...document.querySelectorAll("button")].map((b) => b.innerText.trim()).filter((x) => /^(Грати|Пауза)/.test(x)).slice(0, 3),
+      time: document.body.innerText.match(/\d+:\d\d\s*\/\s*\d+:\d\d/)?.[0] ?? null,
+    }))
+    log("гра:", JSON.stringify(state))
+    await win.screenshot({ path: join(SHOTS, `play-${n}.png`) })
+  }
 }
 await Promise.race([app.close(), new Promise((r) => setTimeout(r, 10_000))])
 process.exit(opened ? 0 : 1)

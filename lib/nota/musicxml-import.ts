@@ -11,6 +11,7 @@
  * незрозуміле мовчки пропускається, а не зупиняє імпорт.
  */
 
+import { alignSystems } from "./omr-systems"
 import { parseXml, child, children, childText, type XmlNode } from "./xml"
 import { navigationOf, type Navigation } from "./directions"
 import { brokenTuplet, fitVoice } from "./bar-repair"
@@ -220,6 +221,8 @@ type PartMeasure = {
   newSystem?: boolean
   newPage?: boolean
   multiRest?: number
+  /** <staff-details print-object>: чи не надруковано нотоносців партії в системі, що тут починається. */
+  unseen?: boolean
 }
 
 type PartInfo = { id: string; name: string; abbr: string; program?: number; drums?: Map<string, number> }
@@ -575,6 +578,7 @@ function readPart(partNode: XmlNode, info: PartInfo): PartData {
             pm.length = timeLen
           }
           for (const sd of children(el, "staff-details")) {
+            if (sd.attrs["print-object"]) pm.unseen = sd.attrs["print-object"] === "no"
             const n = Number(sd.attrs.number ?? 1)
             const lines = Number(childText(sd, "staff-lines"))
             if (lines > 0 && lines !== 5) staffLines[n - 1] = lines
@@ -797,6 +801,11 @@ function readPart(partNode: XmlNode, info: PartInfo): PartData {
   return { ...info, staves, clefs, lines: staffLines, tab, measures, ...(sounds !== undefined ? { sounds } : {}), ...(transpose ? { transpose } : {}) }
 }
 
+/** Порожній такт за зразком: спільне для всієї партитури (тональність, розмір, риски, повтори) лишається. */
+function blankMeasure(like: PartMeasure): PartMeasure {
+  return { ...like, notes: [], directions: [], harmonies: [], figures: [], clefs: new Map(), content: ZERO }
+}
+
 // ── Складання подій голосу ───────────────────────────────────────────────────
 
 type Built = { event: NoteEvent | RestEvent; raw: RawNote; onset: Frac }
@@ -989,12 +998,12 @@ export function stripPositions(doc: NotaDoc): NotaDoc {
   return doc
 }
 
-export function importMusicXml(xml: string, report: ImportReport = { warnings: [] }, opts: { positions?: boolean } = {}): NotaDoc {
-  const doc = importMusicXmlRaw(xml, report)
+export function importMusicXml(xml: string, report: ImportReport = { warnings: [] }, opts: { positions?: boolean; systems?: boolean } = {}): NotaDoc {
+  const doc = importMusicXmlRaw(xml, report, !!opts.systems)
   return opts.positions ? doc : stripPositions(doc)
 }
 
-function importMusicXmlRaw(xml: string, report: ImportReport): NotaDoc {
+function importMusicXmlRaw(xml: string, report: ImportReport, systems: boolean): NotaDoc {
   const doc = parseXml(xml)
   let root = doc.children.find((c) => c.name === "score-partwise" || c.name === "score-timewise")
   if (!root) throw new Error("Це не MusicXML: немає score-partwise")
@@ -1052,10 +1061,12 @@ function importMusicXmlRaw(xml: string, report: ImportReport): NotaDoc {
       drums,
     })
   }
-  const parts: PartData[] = children(root, "part").map((p) =>
+  let parts: PartData[] = children(root, "part").map((p) =>
     readPart(p, infos.get(p.attrs.id) ?? { id: p.attrs.id, name: "", abbr: "" }),
   )
   if (!parts.length) throw new Error("У MusicXML немає жодної партії")
+  // Розпізнана велика партитура: інструменти, заведені заново на кожній сторінці, — знову по одному (omr-systems.ts).
+  if (systems) parts = alignSystems(parts, blankMeasure)
 
   // Кратні паузи («4» над паузою) у розпізнаванні бувають одним тактом — розгортаємо.
   const measureCount = Math.max(...parts.map((p) => p.measures.length))
