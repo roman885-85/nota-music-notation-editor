@@ -215,6 +215,15 @@ export function songMelodyInstrument(doc: NotaDoc, program = 73): { doc: NotaDoc
   return { doc: out, changes: [`мелодія пісні — флейта (у файлі — програма ${p.program})`] }
 }
 
+/**
+ * Партія мелодії пісні з караоке (мелодія й фортепіано) — та, що не фортепіано, як і в songMelodyInstrument;
+ * −1 — окремої мелодії нема (без фортепіано чи саме фортепіано). У «Мінусі» її можна вимкнути.
+ */
+export function songMelodyPart(doc: NotaDoc): number {
+  if (!doc.parts.some((p) => !p.kit && p.program === 0)) return -1
+  return doc.parts.findIndex((p) => !p.kit && p.program !== undefined && p.program !== 0)
+}
+
 /** Найвища нота туби (фа першої октави): вище записів немає й справжня туба так не грає. */
 const TUBA_TOP = 65
 
