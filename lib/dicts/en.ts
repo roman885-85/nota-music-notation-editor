@@ -632,6 +632,7 @@ const dict: Dict = {
   "Скани й фото — завжди через сайт": "Scans and photos — always via the website",
   "Відкрито: {a} — прочитано за набором PDF, точно": "Opened: {a} — read exactly from the PDF typesetting",
   "Відкрито: {a} — розпізнано зі скану: звірте ноти з оригіналом": "Opened: {a} — recognized from a scan: check the notes against the original",
+  "{a}. Сторінки без нот пропущено: {b}": "{a}. Pages without music were skipped: {b}",
   "Розпізнати через сайт": "Recognize via the website",
   "Скасовано": "Cancelled",
   "Скрипка, альт, віолончель, контрабас, струнний оркестр, піцикато, арфа, литаври.": "Violin, viola, cello, double bass, string orchestra, pizzicato, harp, timpani.",

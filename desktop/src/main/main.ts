@@ -833,7 +833,7 @@ function registerIpc() {
           detail: t("На цьому комп'ютері не запрацювало розпізнавання тексту, тож слова під нотами пропущено. Слова можна вписати в редакторі або розпізнати файл на сайті церкви — у нотному редакторі baptist.com.ua (потрібен інтернет)."),
         })
       // Текстовий шар — лише за першим разом (удруге, з 400 dpi, файл той самий).
-      return { mxl: r.mxl, original: dpi ? undefined : await pdfTextLayer(name, req.data) }
+      return { mxl: r.mxl, original: dpi ? undefined : await pdfTextLayer(name, req.data), skippedPages: r.skipped }
     }
     if (settings.recognizeViaSite) return { via: "site" }
     // Старший за macOS 15 Mac: доповнення тут не працює — лише сайт, без пропозиції завантажити.

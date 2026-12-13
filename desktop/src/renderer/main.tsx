@@ -8,12 +8,12 @@ import { useEffect, useState } from "react"
 import { createRoot } from "react-dom/client"
 import { NotaEditor } from "@/components/nota/nota-editor"
 import { openFile } from "@/components/nota/file-io"
-import { openedNotice } from "@/components/nota/recognize"
+import { SCAN_RE, openedNotice } from "@/components/nota/recognize"
 import { warmUp } from "@/components/nota/verovio"
 import { parseNota } from "@/lib/nota/nota-json"
 import { setOverlays } from "@/lib/nota/instruments"
 import type { NotaDoc } from "@/lib/nota/types"
-import type { Boot, Lang, NotaBridge } from "../shared/ipc"
+import type { Boot, FilePayload, Lang, NotaBridge } from "../shared/ipc"
 import { LangProvider, tFor } from "./shims/lang-provider"
 import { createDesktopHost } from "./host"
 import { AddonsDialog } from "./addons-dialog"
@@ -24,7 +24,7 @@ declare global {
   }
 }
 
-type Start = { initial: NotaDoc | null; notice?: { text: string; bad?: boolean; long?: boolean } }
+type Start = { initial: NotaDoc | null; notice?: { text: string; bad?: boolean; long?: boolean; keep?: boolean }; pending?: FilePayload }
 
 /** Темна тема — як у системі (папір нот лишається білим). */
 function followSystemTheme() {
@@ -56,13 +56,16 @@ async function prepare(boot: Boot, bridge: NotaBridge): Promise<Start> {
       return { initial: null }
     }
   }
+  // PDF і фото розпізнаються хвилинами: спершу показати редактор, а файл відкрити вже в ньому. Раніше вікно
+  // стояло порожнє, доки не закінчиться розпізнавання.
+  if (boot.file && SCAN_RE.test(boot.file.name)) return { initial: null, pending: boot.file }
   if (boot.file) {
     try {
       const initial = await openFile(new File([boot.file.data as BlobPart], boot.file.name))
       bridge.adopt(boot.file.path)
       return { initial, notice: openedNotice(boot.file.name, t) }
     } catch (err) {
-      return { initial: null, notice: { text: t("Не вдалося відкрити файл: {a}", { a: (err as Error).message }), bad: true } }
+      return { initial: null, notice: { text: t("Не вдалося відкрити файл: {a}", { a: (err as Error).message }), bad: true, keep: true } }
     }
   }
   return { initial: null }
@@ -83,7 +86,7 @@ async function loadOverlays() {
 
 function App({ boot, start, bridge }: { boot: Boot; start: Start; bridge: NotaBridge }) {
   const [lang, setLang] = useState<Lang>(boot.lang)
-  const [host] = useState(() => createDesktopHost(bridge))
+  const [host] = useState(() => createDesktopHost(bridge, start.pending))
   const [addons, setAddons] = useState(boot.showAddons)
   useEffect(() => bridge.onLanguage(setLang), [bridge])
   useEffect(() => bridge.addons.onShow(() => setAddons(true)), [bridge])

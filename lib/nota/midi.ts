@@ -566,10 +566,20 @@ function lastVolta(ms: NotaMeasure[], i: number, a: number, b: number): boolean 
   return !!ms[i].ending?.includes(max)
 }
 
+/**
+ * Такт i — справді у вольті: біля його групи вольт є знак «:‖». Без нього (помилка набору чи розпізнавання) такт
+ * звичайний і грається — інакше такти «другої вольти» не звучали б ніколи (власник 13.12).
+ */
+function inVolta(ms: NotaMeasure[], i: number, a: number, b: number): boolean {
+  if (!ms[i].ending?.length) return false
+  const [g, h] = voltaGroup(ms, i, a, b)
+  return ms.slice(Math.max(a, g - 1), h + 1).some((m) => !!m.repEnd)
+}
+
 /** Останній прохід від такту from: кожна реприза раз, з вольт — остання. До кінця розділу b. */
 function finalPass(ms: NotaMeasure[], from: number, a: number, b: number): number[] {
   const out: number[] = []
-  for (let i = from; i < b; i++) if (!ms[i].ending?.length || lastVolta(ms, i, a, b)) out.push(i)
+  for (let i = from; i < b; i++) if (!inVolta(ms, i, a, b) || lastVolta(ms, i, a, b)) out.push(i)
   return out
 }
 
@@ -602,7 +612,7 @@ function unroll(ms: NotaMeasure[], a: number, b: number, from: number): number[]
   let guard = 0
   while (i < b && guard++ < 100000) {
     const m = ms[i]
-    if (m.ending?.length) {
+    if (m.ending?.length && inVolta(ms, i, a, b)) {
       const p = pass.get(voltaStart(i)) ?? 1
       // Вольта одразу після «:‖», без свого «:‖», до якої повтор уже не дійде (усі її номери менші за
       // прохід), — остання: так буває, коли розпізнавання приписало «1.» не тому такту («1» над

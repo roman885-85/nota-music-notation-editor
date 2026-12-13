@@ -20,6 +20,7 @@ import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises"
 import os from "node:os"
 import { delimiter, extname, join } from "node:path"
 import { ocrLanguages } from "@/lib/nota/omr-lang"
+import { exportSheetsArgs, sheetWatcher } from "@/lib/nota/omr-sheets"
 import { pdfOriginal, type PdfOriginal } from "@/lib/nota/pdf-text"
 
 /**
@@ -105,8 +106,9 @@ const OCR_BROKEN = /UnsatisfiedLinkError|UnavailableOcrException|jnileptonica|jn
 /**
  * Розпізнати файл. Повертає .mxl кожної частини (і чи довелось обійтись без слів); помилки — зрозумілими словами.
  * lang — мова програми (uk, ru, en): нею читаються слова (lib/nota/omr-lang.ts); без неї — усі три мови.
+ * skipped — номери сторінок, які не ввійшли в ноти (без нотоносців чи нечитані), а решта вдалась.
  */
-export async function recognizeLocal(mod: OmrModule, name: string, data: Uint8Array, lang?: string, dpi?: number): Promise<{ mxl: Uint8Array[]; textSkipped: boolean }> {
+export async function recognizeLocal(mod: OmrModule, name: string, data: Uint8Array, lang?: string, dpi?: number): Promise<{ mxl: Uint8Array[]; textSkipped: boolean; skipped: number[] }> {
   const java = mod.java
   if (!existsSync(java) || !omrReady(mod.dir)) throw new Error("Доповнення «Розпізнавання без інтернету» пошкоджене чи зникла Java — встановіть його знову («Файл → Доповнення»)")
   if (current) throw new Error("Уже розпізнається інший файл — зачекайте, будь ласка")
@@ -120,6 +122,7 @@ export async function recognizeLocal(mod: OmrModule, name: string, data: Uint8Ar
     const out = join(work, "out")
     const app = join(mod.dir, "app")
     const { classpath, main, options } = launchConfig(app)
+    let sheets = sheetWatcher()
     const run = (withText: boolean) =>
       audiveris(java, app, classpath, [
         ...options,
@@ -140,30 +143,48 @@ export async function recognizeLocal(mod: OmrModule, name: string, data: Uint8Ar
         out,
         "--",
         input,
-      ], join(mod.dir, "tessdata"))
+      ], join(mod.dir, "tessdata"), (chunk) => sheets.add(chunk))
     let textSkipped = false
     let r = await run(true)
     if (!cancelled && r.code !== 0 && OCR_BROKEN.test(r.text)) {
       textSkipped = true
       await rm(out, { recursive: true, force: true })
+      sheets = sheetWatcher()
       r = await run(false)
+    }
+    // Одна сторінка без нот (обкладинка, список інструментів) валить увесь твір: решту виводимо з книги (omr-sheets.ts).
+    let skipped: number[] = []
+    const split = !cancelled && r.code !== 0 ? sheets.split() : null
+    if (split && existsSync(join(out, "score.omr"))) {
+      const again = await audiveris(java, app, classpath, [
+        ...options,
+        heap(),
+        "-Djava.awt.headless=true",
+        `-Djava.io.tmpdir=${work}`,
+        main,
+        ...exportSheetsArgs(split.good, out, join(out, "score.omr")),
+      ], join(mod.dir, "tessdata"))
+      if (again.code === 0) {
+        skipped = split.bad
+        r = again
+      }
     }
     if (cancelled) throw new Error("Розпізнавання скасовано")
     if (r.code !== 0) {
       if (/too low interline|resolution is too low/i.test(r.text)) throw new Error("Ноти на скані надто дрібні — відскануйте чи сфотографуйте крупніше (300 dpi, сторінка на весь кадр)")
-      if (/No system found/i.test(r.text)) throw new Error("Нотоносців не знайдено — можливо, скан нечіткий, дрібний чи це не ноти")
+      if (/No system found|No regularly spaced lines/i.test(r.text)) throw new Error("Нотоносців не знайдено — можливо, скан нечіткий, дрібний чи це не ноти")
       throw new Error(`Audiveris завершився з кодом ${r.code}: ${r.text.split("\n").slice(-6).join(" ").slice(0, 600)}`)
     }
     const files = await findMxl(out)
     if (!files.length) throw new Error(`Нот не знайдено. ${r.text.split("\n").filter((l) => /WARN|ERROR/.test(l)).slice(-3).join(" ").slice(0, 300)}`)
-    return { mxl: await Promise.all(files.map(async (f) => new Uint8Array(await readFile(f)))), textSkipped }
+    return { mxl: await Promise.all(files.map(async (f) => new Uint8Array(await readFile(f)))), textSkipped, skipped }
   } finally {
     await rm(work, { recursive: true, force: true }).catch(() => {})
   }
 }
 
 /** Запустити Audiveris; повертає код виходу й журнал. */
-function audiveris(java: string, app: string, classpath: string, args: string[], tessdata: string): Promise<{ code: number | null; text: string }> {
+function audiveris(java: string, app: string, classpath: string, args: string[], tessdata: string, watch?: (chunk: string) => void): Promise<{ code: number | null; text: string }> {
   return new Promise((resolve, reject) => {
     const child = spawn(java, args, {
       cwd: app,
@@ -180,7 +201,9 @@ function audiveris(java: string, app: string, classpath: string, args: string[],
     }
     let text = ""
     const add = (b: Buffer) => {
-      text += b.toString()
+      const chunk = b.toString()
+      watch?.(chunk)
+      text += chunk
       if (text.length > 200_000) text = text.slice(-100_000)
     }
     child.stdout?.on("data", add)

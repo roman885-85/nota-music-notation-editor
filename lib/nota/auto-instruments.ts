@@ -55,8 +55,12 @@ const NAME_RULES: [RegExp, number][] = [
   [stem("саксоф|sax"), 65],
   [stem("орган|organ"), 19],
   [word("org"), 19],
+  [stem("литавр|timpani"), 47],
+  // Ударні, прочитані звичайним нотоносцем: коротким стукотом, а не голосом.
+  [stem("ударн|percussion|drum|tambourine|бубон"), 115],
   [stem("фортеп|піаніно|пианино|рояль|piano|клавір|клавир|ф-но|ф-п"), 0],
   [word("pf"), 0],
+  [stem("бас[- ]?гітар|бас[- ]?гитар|bass guitar|electric bass"), 33],
   [stem("гітар|гитар|guitar"), 24],
   [word("gtr"), 24],
   [stem("баян|акордеон|аккордеон|accordion|гармон"), 21],
@@ -115,9 +119,10 @@ function describe(doc: NotaDoc): PartInfo[] {
 export function programByName(name: string, vocal: boolean): number | null {
   const n = normalize(name)
   if (!n) return null
-  if (vocal && (ALTO.test(n) || BASS_VOICE.test(n))) return 53
+  // Спершу назва інструмента: «Bass Clarinet», «Bass Trombone», «Alto Sax» — не голос, хоч і з «bass», «alto».
   for (const [re, program] of NAME_RULES) if (re.test(n)) return program
   if (ALTO.test(n)) return vocal ? 53 : 41
+  if (vocal && BASS_VOICE.test(n)) return 53
   return null
 }
 

@@ -22,6 +22,7 @@ import { rebar, fixMeasureLengths } from "./edit"
 import { lyricSyllables, syllableText } from "./syllables"
 import { lyricsLang, normalizeOcrLyrics } from "./omr-lyrics"
 import { repairVerses, dropDuplicateRemarks } from "./lyrics-repair"
+import { baseProgram } from "./instruments"
 import type { NotaDoc, NotaEvent, NoteEvent } from "./types"
 
 export type PostOptions = {
@@ -61,6 +62,10 @@ export function postProcess(input: NotaDoc, opts: PostOptions = {}, report: Post
   doc = fixPickup(doc, report)
   doc = lyricsToTopVoice(doc, report)
   doc = remarksToLyrics(doc, report)
+  if (opts.recognized ?? !!opts.ocr) {
+    strayEndings(doc, report)
+    instrumentLyrics(doc, report)
+  }
   doc = cleanLyrics(doc, report)
   if (opts.ocr) doc = normalizeOcrLyrics(doc, lyricsLang(doc, opts.meta?.lang, opts.ocr.lang ?? undefined), report)
   // Розпізнане (скан, PDF): уривок куплету — сміття; у точних джерелах короткий куплет справжній.
@@ -79,6 +84,61 @@ export function postProcess(input: NotaDoc, opts: PostOptions = {}, report: Post
   const fixed = fixMeasureLengths(doc)
   if (JSON.stringify(fixed.measures) !== JSON.stringify(doc.measures)) report.changes.push("довжину тактів вирівняно паузами")
   return fixed
+}
+
+/**
+ * Вольта без жодного знака повтору — не вольта (репетиційна цифра чи номер такту в рамці, прочитані як «1.», «2.»):
+ * проігрувач пропускав би всі такти «другої вольти» — з оркестрової партитури звучав один такт (власник 13.12).
+ */
+function strayEndings(doc: NotaDoc, report: PostReport) {
+  const ms = doc.measures
+  let dropped = 0
+  for (let i = 0; i < ms.length; i++) {
+    if (!ms[i].ending?.length) continue
+    let j = i
+    while (j + 1 < ms.length && ms[j + 1].ending?.length) j++
+    if (!ms.slice(Math.max(0, i - 1), j + 1).some((m) => m.repEnd)) {
+      for (let k = i; k <= j; k++) delete ms[k].ending
+      dropped += j - i + 1
+    }
+    i = j
+  }
+  if (dropped) report.changes.push(`прибрано вольти без знаків повтору: тактів ${dropped}`)
+}
+
+/** Партій стільки й більше — ансамбль чи оркестр: слова там лише під голосами. */
+const ENSEMBLE_PARTS = 8
+
+/**
+ * Партитура оркестру: під інструментами «словами» читаються відтінки («f»), ремарки й авторські права внизу сторінки —
+ * і проігрувач бачить у них куплети та повторює твір (власник 13.12). Слова лишаються під голосами й під партіями
+ * без названого інструмента.
+ */
+function instrumentLyrics(doc: NotaDoc, report: PostReport) {
+  if (doc.parts.length < ENSEMBLE_PARTS) return
+  const vocal = doc.parts.flatMap((p) => p.staves.map(() => !p.kit && (p.program === undefined || [52, 53, 54].includes(baseProgram(p.program)))))
+  const notes: { note: NoteEvent; staff: number; m: number }[] = []
+  const walk = (list: NotaEvent[], staff: number, m: number) => {
+    for (const e of list) {
+      if ("tup" in e) walk(e.e, staff, m)
+      else if ("n" in e && e.l) notes.push({ note: e, staff, m })
+    }
+  }
+  doc.measures.forEach((measure, m) => measure.s.forEach((sm, s) => sm.v.forEach((v) => walk(v, s, m))))
+  // Другий і дальші рядки слів — куплети, лише коли вони тягнуться тактами, як перший: ремарка в кілька рядків
+  // («Note: …» над партією) стоїть в одному-двох тактах, а проігрувач через неї грав би твір двічі.
+  const bars: Set<number>[] = []
+  for (const { note, staff, m } of notes) if (vocal[staff]) note.l!.forEach((x, k) => x && (bars[k] ??= new Set()).add(m))
+  const verse = (k: number) => k === 0 || (bars[k]?.size ?? 0) >= Math.max(4, (bars[0]?.size ?? 0) / 4)
+  let dropped = 0
+  for (const { note, staff } of notes) {
+    const keep = note.l!.map((x, k) => (vocal[staff] && verse(k) ? x : null))
+    dropped += note.l!.filter(Boolean).length - keep.filter(Boolean).length
+    while (keep.length && !keep[keep.length - 1]) keep.pop()
+    if (keep.length) note.l = keep
+    else delete note.l
+  }
+  if (dropped) report.changes.push(`прибрано написи, прочитані як слова: ${dropped}`)
 }
 
 /**

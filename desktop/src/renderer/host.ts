@@ -16,7 +16,8 @@ function baseName(path: string): string {
   return path.split(/[\\/]/).pop() || path
 }
 
-export function createDesktopHost(bridge: NotaBridge): EditorHost {
+export function createDesktopHost(bridge: NotaBridge, pending?: FilePayload): EditorHost {
+  let waiting = pending ?? null
   /** Розібрати файл з диска; лише вдалий — стає файлом цього вікна. */
   const parse = async (f: FilePayload): Promise<OpenedFile> => {
     const doc = await openFile(new File([f.data as BlobPart], f.name))
@@ -72,9 +73,14 @@ export function createDesktopHost(bridge: NotaBridge): EditorHost {
     setState: (state) => bridge.setState(state),
     autosave: (doc) => bridge.autosave(doc ? stringifyNota(doc) : null),
     onCommand: (handler) => bridge.onCommand((cmd) => handler(cmd as EditorCommand)),
-    onOpenFile: (handler) =>
-      bridge.onOpenFile((f) => {
-        parse(f).then(handler, (err: Error) => handler({ error: err.message }))
-      }),
+    onOpenFile: (handler) => {
+      const open = (f: FilePayload) => void parse(f).then(handler, (err: Error) => handler({ error: err.message }))
+      // Файл, з яким запустили вікно (PDF чи фото): відкривається вже в редакторі — видно хід і «Скасувати».
+      if (waiting) {
+        open(waiting)
+        waiting = null
+      }
+      return bridge.onOpenFile(open)
+    },
   }
 }

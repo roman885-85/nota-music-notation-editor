@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
-import { AlertTriangle, Download, FileMusic, FilePlus2, FolderOpen, Loader2, Menu as MenuIcon, MousePointerClick, Music, Pause, Play, Printer, Redo2, Save, Square, Trash2, Type, Undo2, ZoomIn, ZoomOut, Clapperboard } from "lucide-react"
+import { AlertTriangle, Download, FileMusic, FilePlus2, FolderOpen, Loader2, Menu as MenuIcon, MousePointerClick, Music, Pause, Play, Printer, Redo2, Save, Square, Trash2, Type, Undo2, ZoomIn, ZoomOut, Clapperboard, X } from "lucide-react"
 import { useT } from "@/components/i18n/lang-provider"
 import * as E from "@/lib/nota/edit"
 import { eventAt, eventId, measureContexts, noteId, parseEventId, staffOwner, type EventPath } from "@/lib/nota/score"
@@ -62,7 +62,7 @@ export type EditorProps = {
   /** Ноти вже мають незбережені зміни (відновлені після збою). */
   startDirty?: boolean
   /** Повідомлення одразу після відкриття. */
-  notice?: { text: string; bad?: boolean; long?: boolean }
+  notice?: { text: string; bad?: boolean; long?: boolean; keep?: boolean }
   /** Такти «перевірити» з журналу твору (lib/nota/omr-agree.ts reviewMeasures) — панель над нотами. */
   review?: ReviewItem[]
   /** Ключ сховища браузера для позначок «перевірено» (напр. nota:review:<id>). */
@@ -106,7 +106,7 @@ export function NotaEditor({ initial, onSave, saveLabel, noDraft, host = webHost
   const linesRef = useRef(lines)
   linesRef.current = lines
   const [clip, setClip] = useState<E.Clip | null>(null)
-  const [toast, setToast] = useState<{ text: string; bad?: boolean; long?: boolean } | null>(notice ?? null)
+  const [toast, setToast] = useState<{ text: string; bad?: boolean; long?: boolean; keep?: boolean } | null>(notice ?? null)
   const [saving, setSaving] = useState(false)
   const [dirty, setDirty] = useState(!!startDirty)
   const [focusVerse, setFocusVerse] = useState<number | null>(null)
@@ -169,6 +169,9 @@ export function NotaEditor({ initial, onSave, saveLabel, noDraft, host = webHost
   }
 
   const say = useCallback((text: string, bad = false, long = false) => setToast({ text, bad, long }), [])
+  // Файл не відкрився: повідомлення лишається, доки його не закриють, — розпізнавання триває хвилинами, і людина
+  // могла відійти (власник 13.12: «після розпізнавання не відкривається» — причину було видно лише 7 секунд).
+  const openFailed = useCallback((reason: string) => setToast({ text: t("Не вдалося відкрити файл: {a}", { a: reason }), bad: true, keep: true }), [t])
   // ноти щойно відкритого файлу: звідки вони (PDF за набором чи розпізнано зі скану — тоді довше на екрані)
   const sayOpened = useCallback(
     (name: string) => {
@@ -178,7 +181,7 @@ export function NotaEditor({ initial, onSave, saveLabel, noDraft, host = webHost
     [say, t],
   )
   useEffect(() => {
-    if (!toast) return
+    if (!toast || toast.keep) return
     const timer = setTimeout(() => setToast(null), toast.bad || toast.long ? 7000 : 3500)
     return () => clearTimeout(timer)
   }, [toast])
@@ -532,9 +535,9 @@ export function NotaEditor({ initial, onSave, saveLabel, noDraft, host = webHost
       replaceDoc(f.doc)
       sayOpened(f.name)
     } catch (err) {
-      say(t("Не вдалося відкрити файл: {a}", { a: (err as Error).message }), true)
+      openFailed((err as Error).message)
     }
-  }, [askReplace, host, replaceDoc, say, sayOpened, t])
+  }, [askReplace, host, replaceDoc, openFailed, sayOpened])
 
   const openDropped = useCallback(
     async (file: File) => {
@@ -545,10 +548,10 @@ export function NotaEditor({ initial, onSave, saveLabel, noDraft, host = webHost
         replaceDoc(f.doc)
         sayOpened(f.name)
       } catch (err) {
-        say(t("Не вдалося відкрити файл: {a}", { a: (err as Error).message }), true)
+        openFailed((err as Error).message)
       }
     },
-    [askReplace, host, replaceDoc, say, sayOpened, t],
+    [askReplace, host, replaceDoc, openFailed, sayOpened],
   )
 
   // Редактор, встановлений програмою з сайту (Chrome, Edge), відкриває файли нот подвійним
@@ -795,11 +798,11 @@ export function NotaEditor({ initial, onSave, saveLabel, noDraft, host = webHost
   useEffect(
     () =>
       host.onOpenFile?.((f) => {
-        if ("error" in f) return say(t("Не вдалося відкрити файл: {a}", { a: f.error }), true)
+        if ("error" in f) return openFailed(f.error)
         replaceDoc(f.doc)
         sayOpened(f.name)
       }),
-    [host, replaceDoc, say, sayOpened, t],
+    [host, replaceDoc, openFailed, sayOpened],
   )
 
   // ── Клавіатура ──
@@ -1450,6 +1453,11 @@ export function NotaEditor({ initial, onSave, saveLabel, noDraft, host = webHost
         >
           {toast.bad ? <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" /> : <FileMusic className="h-4 w-4 shrink-0" aria-hidden="true" />}
           {toast.text}
+          {toast.keep && (
+            <button type="button" onClick={() => setToast(null)} className="-mr-1.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg hover:bg-white/20" aria-label={t("Закрити")} title={t("Закрити")}>
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          )}
         </div>
       )}
 

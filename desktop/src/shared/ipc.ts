@@ -51,7 +51,7 @@ export type AddonResult = { id: string; error?: string }
  * nota — PDF прочитано точно, за набором. remarks — места в нотах и их виде, которые просят проверить (приоритеты 1–2);
  * skipped — надписи и знаки игры, которые не вошли (приоритет 3): показываются после открытия.
  */
-export type RecognizeReply = { mxl: Uint8Array[]; original?: PdfOriginal | null } | { nota: string; remarks?: string[]; skipped?: string[] } | { via: "site" } | { cancelled: true }
+export type RecognizeReply = { mxl: Uint8Array[]; original?: PdfOriginal | null; skippedPages?: number[] } | { nota: string; remarks?: string[]; skipped?: string[] } | { via: "site" } | { cancelled: true }
 
 /** touch — режим «Сенсорний екран» у цьому вікні (позначка в меню «Перегляд»). */
 export type DocStatePayload = { dirty: boolean; title: string; empty: boolean; touch?: boolean }

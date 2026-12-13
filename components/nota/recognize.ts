@@ -18,7 +18,7 @@ import type { NotaDoc } from "@/lib/nota/types"
  * доповнення «Розпізнавання без інтернету»; інакше каже «через сайт» (чи людина скасувала).
  */
 type LocalOmr = {
-  recognize: (req: { name: string; data: Uint8Array; lang?: string; dpi?: number }) => Promise<{ mxl: Uint8Array[]; original?: PdfOriginal | null } | { nota: string; remarks?: string[]; skipped?: string[] } | { via: "site" } | { cancelled: true }>
+  recognize: (req: { name: string; data: Uint8Array; lang?: string; dpi?: number }) => Promise<{ mxl: Uint8Array[]; original?: PdfOriginal | null; skippedPages?: number[] } | { nota: string; remarks?: string[]; skipped?: string[] } | { via: "site" } | { cancelled: true }>
   recognizeCancel: () => void
 }
 
@@ -47,15 +47,19 @@ let lastSource: "exact" | "scan" | null = null
 let lastRemarks: string[] = []
 /** Надписи й знаки гри, які не ввійшли в ноти (пріоритет 3): пропущено із зауваженнями. */
 let lastSkipped: string[] = []
+/** Сторінки, які не ввійшли в розпізнані ноти: без нотоносців (обкладинка) чи нечитані. */
+let lastSkippedPages: number[] = []
 
 /** Повідомлення «Відкрито: …» з поясненням, звідки ноти (одноразово: джерело забирається). */
 export function openedNotice(name: string, t: (text: string, vars?: Record<string, string | number>) => string): { text: string; long?: boolean } {
   const src = lastSource
   const remarks = lastRemarks
   const skipped = lastSkipped
+  const pages = lastSkippedPages
   lastSource = null
   lastRemarks = []
   lastSkipped = []
+  lastSkippedPages = []
   const few = (list: string[]) => list.slice(0, 3).join("; ") + (list.length > 3 ? "…" : "")
   if (src === "exact" && remarks.length) {
     const text = t("Відкрито: {a} — прочитано за набором PDF, але є місця для перевірки: {b}", { a: name, b: few(remarks) })
@@ -63,7 +67,10 @@ export function openedNotice(name: string, t: (text: string, vars?: Record<strin
   }
   if (src === "exact" && skipped.length) return { text: t("Відкрито: {a} — прочитано за набором PDF; пропущено (надписи й знаки гри): {b}", { a: name, b: few(skipped) }), long: true }
   if (src === "exact") return { text: t("Відкрито: {a} — прочитано за набором PDF, точно", { a: name }) }
-  if (src === "scan") return { text: t("Відкрито: {a} — розпізнано зі скану: звірте ноти з оригіналом", { a: name }), long: true }
+  if (src === "scan") {
+    const text = t("Відкрито: {a} — розпізнано зі скану: звірте ноти з оригіналом", { a: name })
+    return { text: pages.length ? t("{a}. Сторінки без нот пропущено: {b}", { a: text, b: pages.join(", ") }) : text, long: true }
+  }
   return { text: t("Відкрито: {a}", { a: name }) }
 }
 
@@ -164,6 +171,7 @@ export async function recognizeScan(file: File): Promise<NotaDoc> {
         }
         const done = finishRecognized(doc, original).doc
         lastSource = "scan"
+        lastSkippedPages = reply.skippedPages ?? []
         return done
       }
       if ("cancelled" in reply) throw new Error("Розпізнавання скасовано")
