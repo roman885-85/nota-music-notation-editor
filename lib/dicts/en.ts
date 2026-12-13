@@ -574,6 +574,7 @@ const dict: Dict = {
   "Скасувати розпізнавання": "Cancel recognition",
   "Сторінок: рахуємо…": "Pages: counting…",
   "Сторінок: {a} · лишилось близько {b} хв": "Pages: {a} · about {b} min left",
+  "Сторінка {a} з {b} · лишилось близько {c} хв": "Page {a} of {b} · about {c} min left",
   "Після розпізнавання перевірте ноти: програма може помилитися в нотах чи словах.": "Check the result: recognition can make mistakes in notes or lyrics.",
   "Ноти, PDF і фото нот": "Scores, PDFs and photos of sheet music",
   "Ноти (Nota, MusicXML, MuseScore, Guitar Pro, NoteWorthy, Encore, MIDI, ABC, MEI)": "Scores (Nota, MusicXML, MuseScore, Guitar Pro, NoteWorthy, Encore, MIDI, ABC, MEI)",

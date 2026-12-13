@@ -51,7 +51,7 @@ export type AddonResult = { id: string; error?: string }
  * nota — PDF прочитано точно, за набором. remarks — места в нотах и их виде, которые просят проверить (приоритеты 1–2);
  * skipped — надписи и знаки игры, которые не вошли (приоритет 3): показываются после открытия.
  */
-export type RecognizeReply = { mxl: Uint8Array[]; original?: PdfOriginal | null; skippedPages?: number[] } | { nota: string; remarks?: string[]; skipped?: string[] } | { via: "site" } | { cancelled: true }
+export type RecognizeReply = { mxl: Uint8Array[]; original?: PdfOriginal | null; skippedPages?: number[]; large?: boolean } | { nota: string; remarks?: string[]; skipped?: string[] } | { via: "site" } | { cancelled: true }
 
 /** touch — режим «Сенсорний екран» у цьому вікні (позначка в меню «Перегляд»). */
 export type DocStatePayload = { dirty: boolean; title: string; empty: boolean; touch?: boolean }
@@ -93,6 +93,7 @@ export const CH = {
   addonsChanged: "nota:addons-changed",
   recognize: "nota:recognize",
   recognizeCancel: "nota:recognize-cancel",
+  recognizeProgress: "nota:recognize-progress",
 } as const
 
 /** Що бачить сторінка як window.nota (див. preload.ts). */
@@ -131,4 +132,6 @@ export type NotaBridge = {
   /** Розпізнати PDF чи фото на комп'ютері (доповнення) або сказати, що через сайт; lang — мова сторінки (програми): якими мовами читати слова. */
   recognize: (req: { name: string; data: Uint8Array; lang?: string; dpi?: number }) => Promise<RecognizeReply>
   recognizeCancel: () => void
+  /** Яку сторінку читають зараз. */
+  onRecognizeProgress: (cb: (p: { sheet: number; total: number }) => void) => () => void
 }

@@ -43,6 +43,7 @@ const bridge: NotaBridge = {
   },
   recognize: (req) => ipcRenderer.invoke(CH.recognize, req),
   recognizeCancel: () => ipcRenderer.send(CH.recognizeCancel),
+  onRecognizeProgress: (cb) => listen(CH.recognizeProgress, cb),
 }
 
 contextBridge.exposeInMainWorld("nota", bridge)

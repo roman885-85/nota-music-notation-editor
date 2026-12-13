@@ -35,7 +35,9 @@ export function ScanProgress({ scan }: { scan: ScanStatus }) {
         <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
         {scan.phase === "upload"
           ? t("Сторінок: рахуємо…")
-          : t("Сторінок: {a} · лишилось близько {b} хв", { a: scan.pages, b: minutes })}
+          : scan.sheet
+            ? t("Сторінка {a} з {b} · лишилось близько {c} хв", { a: scan.sheet, b: scan.pages, c: minutes })
+            : t("Сторінок: {a} · лишилось близько {b} хв", { a: scan.pages, b: minutes })}
       </p>
       <p className="mt-1 text-xs text-muted-foreground">{t("Після розпізнавання перевірте ноти: програма може помилитися в нотах чи словах.")}</p>
     </div>

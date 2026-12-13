@@ -18,8 +18,9 @@ import type { NotaDoc } from "@/lib/nota/types"
  * доповнення «Розпізнавання без інтернету»; інакше каже «через сайт» (чи людина скасувала).
  */
 type LocalOmr = {
-  recognize: (req: { name: string; data: Uint8Array; lang?: string; dpi?: number }) => Promise<{ mxl: Uint8Array[]; original?: PdfOriginal | null; skippedPages?: number[] } | { nota: string; remarks?: string[]; skipped?: string[] } | { via: "site" } | { cancelled: true }>
+  recognize: (req: { name: string; data: Uint8Array; lang?: string; dpi?: number }) => Promise<{ mxl: Uint8Array[]; original?: PdfOriginal | null; skippedPages?: number[]; large?: boolean } | { nota: string; remarks?: string[]; skipped?: string[] } | { via: "site" } | { cancelled: true }>
   recognizeCancel: () => void
+  onRecognizeProgress?: (cb: (p: { sheet: number; total: number }) => void) => () => void
 }
 
 function localOmr(): LocalOmr | null {
@@ -96,6 +97,8 @@ export type ScanStatus = {
   eta: number
   /** Скільки секунд уже минуло. */
   elapsed: number
+  /** Яку сторінку читають зараз (коли відомо). */
+  sheet?: number
 }
 
 type Listener = (s: ScanStatus | null) => void
@@ -133,10 +136,17 @@ export async function recognizeScan(file: File): Promise<NotaDoc> {
     const data = new Uint8Array(await file.arrayBuffer())
     const pages = /\.pdf$/i.test(file.name) ? pdfPages(data) : 1
     const started = Date.now()
+    let at: { sheet: number; total: number } | null = null
     const tick = () => {
       const elapsed = Math.round((Date.now() - started) / 1000)
-      emit({ name: file.name, phase: "running", ahead: 0, pages, eta: Math.max(5, pages * LOCAL_SEC_PER_PAGE - elapsed), elapsed })
+      // Знаємо сторінку — рахуємо за справжнім темпом (скільки пішло на вже прочитані), інакше — за середнім.
+      const eta = at && at.sheet > 1 ? (elapsed / (at.sheet - 1)) * (at.total - at.sheet + 1) : pages * LOCAL_SEC_PER_PAGE - elapsed
+      emit({ name: file.name, phase: "running", ahead: 0, pages: at?.total ?? pages, sheet: at?.sheet, eta: Math.max(5, Math.round(eta)), elapsed })
     }
+    const unwatch = local.onRecognizeProgress?.((p) => {
+      at = p
+      tick()
+    })
     let timer: ReturnType<typeof setInterval> | null = null
     cancelled = () => local.recognizeCancel()
     try {
@@ -162,7 +172,8 @@ export async function recognizeScan(file: File): Promise<NotaDoc> {
         // Загублено понад 12 % надрукованих нот (густий запис) — удруге з 400 dpi і беремо ближче до
         // надрукованого, як на сайті (lib/nota-convert.ts; п. 58, 65).
         const printed = original?.noteHeads ?? 0
-        if (printed >= 30 && countNoteHeads(doc) < printed * 0.88 && pages <= 12) {
+        // Великі аркуші вже читались із 400 dpi (lib/nota/omr-sheets.ts largePageArgs) — удруге нічого не дасть.
+        if (!reply.large && printed >= 30 && countNoteHeads(doc) < printed * 0.88 && pages <= 12) {
           const again = await local.recognize({ name: file.name, data, lang, dpi: 400 })
           if ("mxl" in again) {
             const second = await toDoc(again.mxl)
@@ -177,6 +188,7 @@ export async function recognizeScan(file: File): Promise<NotaDoc> {
       if ("cancelled" in reply) throw new Error("Розпізнавання скасовано")
       // «через сайт» — далі звичайним шляхом.
     } finally {
+      unwatch?.()
       if (timer) clearInterval(timer)
       cancelled = null
       emit(null)

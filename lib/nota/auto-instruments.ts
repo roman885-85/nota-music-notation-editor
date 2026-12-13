@@ -50,6 +50,7 @@ const NAME_RULES: [RegExp, number][] = [
   [stem("труб[аиы]|trumpet|tromba|корнет|cornet"), 56],
   [word("tpt|tr"), 56],
   [word("туб[аиы]|tuba"), 58],
+  [stem("english horn|cor anglais|corno inglese|англійський ріжок|английский рожок"), 69],
   [stem("валторн|french horn|corno"), 60],
   [word("horn|hn"), 60],
   [stem("саксоф|sax"), 65],
@@ -66,7 +67,7 @@ const NAME_RULES: [RegExp, number][] = [
   [stem("баян|акордеон|аккордеон|accordion|гармон"), 21],
   [stem("дзвон|колокол|chimes|bell"), 14],
   [stem("ксилоф|xylophon|glockenspiel|дзвіночк|колокольчик"), 9],
-  [stem("хорал|хоров|choir|chorus|голос|voice|vox|вокал|vocal|сопран|soprano|дискант|тенор|tenor|баритон|baritone|мец+о|mezzo|солист|соліст|solo"), 53],
+  [stem("хорал|хоров|choir|chorus|голос|voice|vox|вокал|vocal|сопран|soprano|дискант|тенор|tenor|баритон|baritone|мец+о|mezzo|солист|соліст|solo|bkg|backing|trio"), 53],
   [word("хор|chor|cong"), 53],
 ]
 

@@ -20,7 +20,7 @@ import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises"
 import os from "node:os"
 import { delimiter, extname, join } from "node:path"
 import { ocrLanguages } from "@/lib/nota/omr-lang"
-import { exportSheetsArgs, sheetWatcher } from "@/lib/nota/omr-sheets"
+import { exportSheetsArgs, largePageArgs, sheetWatcher } from "@/lib/nota/omr-sheets"
 import { pdfOriginal, type PdfOriginal } from "@/lib/nota/pdf-text"
 
 /**
@@ -107,8 +107,9 @@ const OCR_BROKEN = /UnsatisfiedLinkError|UnavailableOcrException|jnileptonica|jn
  * Розпізнати файл. Повертає .mxl кожної частини (і чи довелось обійтись без слів); помилки — зрозумілими словами.
  * lang — мова програми (uk, ru, en): нею читаються слова (lib/nota/omr-lang.ts); без неї — усі три мови.
  * skipped — номери сторінок, які не ввійшли в ноти (без нотоносців чи нечитані), а решта вдалась.
+ * onSheet — яку сторінку читають зараз (із журналу Audiveris).
  */
-export async function recognizeLocal(mod: OmrModule, name: string, data: Uint8Array, lang?: string, dpi?: number): Promise<{ mxl: Uint8Array[]; textSkipped: boolean; skipped: number[] }> {
+export async function recognizeLocal(mod: OmrModule, name: string, data: Uint8Array, lang?: string, dpi?: number, onSheet?: (sheet: number, total: number) => void): Promise<{ mxl: Uint8Array[]; textSkipped: boolean; skipped: number[]; large: boolean }> {
   const java = mod.java
   if (!existsSync(java) || !omrReady(mod.dir)) throw new Error("Доповнення «Розпізнавання без інтернету» пошкоджене чи зникла Java — встановіть його знову («Файл → Доповнення»)")
   if (current) throw new Error("Уже розпізнається інший файл — зачекайте, будь ласка")
@@ -122,7 +123,11 @@ export async function recognizeLocal(mod: OmrModule, name: string, data: Uint8Ar
     const out = join(work, "out")
     const app = join(mod.dir, "app")
     const { classpath, main, options } = launchConfig(app)
-    let sheets = sheetWatcher()
+    // Великі аркуші — з більшою роздільністю; часу — за кількістю сторінок (30 хв обривали 20-сторінкову партитуру).
+    const page = ext === ".pdf" ? await pdfPageSize(data) : null
+    const large = page ? largePageArgs(page.width, page.height) : null
+    const limit = Math.max(30, (page?.pages ?? 1) * (large ? 15 : 8)) * 60_000
+    let sheets = sheetWatcher(onSheet)
     const run = (withText: boolean) =>
       audiveris(java, app, classpath, [
         ...options,
@@ -139,17 +144,18 @@ export async function recognizeLocal(mod: OmrModule, name: string, data: Uint8Ar
         ...(withText ? [] : ["-constant", "org.audiveris.omr.text.tesseract.TesseractOCR.useOCR=false"]),
         // Удруге — з більшою роздільністю (густий запис: гітарні п'єси, оркестрові партитури), як на сайті (lib/nota-omr.ts).
         ...(dpi ? ["-constant", `org.audiveris.omr.image.ImageLoading.pdfResolution=${dpi}`] : []),
+        ...(large ?? []),
         "-output",
         out,
         "--",
         input,
-      ], join(mod.dir, "tessdata"), (chunk) => sheets.add(chunk))
+      ], join(mod.dir, "tessdata"), limit, (chunk) => sheets.add(chunk))
     let textSkipped = false
     let r = await run(true)
     if (!cancelled && r.code !== 0 && OCR_BROKEN.test(r.text)) {
       textSkipped = true
       await rm(out, { recursive: true, force: true })
-      sheets = sheetWatcher()
+      sheets = sheetWatcher(onSheet)
       r = await run(false)
     }
     // Одна сторінка без нот (обкладинка, список інструментів) валить увесь твір: решту виводимо з книги (omr-sheets.ts).
@@ -162,8 +168,9 @@ export async function recognizeLocal(mod: OmrModule, name: string, data: Uint8Ar
         "-Djava.awt.headless=true",
         `-Djava.io.tmpdir=${work}`,
         main,
+        ...(large ?? []),
         ...exportSheetsArgs(split.good, out, join(out, "score.omr")),
-      ], join(mod.dir, "tessdata"))
+      ], join(mod.dir, "tessdata"), limit)
       if (again.code === 0) {
         skipped = split.bad
         r = again
@@ -177,14 +184,14 @@ export async function recognizeLocal(mod: OmrModule, name: string, data: Uint8Ar
     }
     const files = await findMxl(out)
     if (!files.length) throw new Error(`Нот не знайдено. ${r.text.split("\n").filter((l) => /WARN|ERROR/.test(l)).slice(-3).join(" ").slice(0, 300)}`)
-    return { mxl: await Promise.all(files.map(async (f) => new Uint8Array(await readFile(f)))), textSkipped, skipped }
+    return { mxl: await Promise.all(files.map(async (f) => new Uint8Array(await readFile(f)))), textSkipped, skipped, large: !!large }
   } finally {
     await rm(work, { recursive: true, force: true }).catch(() => {})
   }
 }
 
 /** Запустити Audiveris; повертає код виходу й журнал. */
-function audiveris(java: string, app: string, classpath: string, args: string[], tessdata: string, watch?: (chunk: string) => void): Promise<{ code: number | null; text: string }> {
+function audiveris(java: string, app: string, classpath: string, args: string[], tessdata: string, limitMs: number, watch?: (chunk: string) => void): Promise<{ code: number | null; text: string }> {
   return new Promise((resolve, reject) => {
     const child = spawn(java, args, {
       cwd: app,
@@ -208,7 +215,11 @@ function audiveris(java: string, app: string, classpath: string, args: string[],
     }
     child.stdout?.on("data", add)
     child.stderr?.on("data", add)
-    const timer = setTimeout(() => child.kill(), 30 * 60_000)
+    let late = false
+    const timer = setTimeout(() => {
+      late = true
+      child.kill()
+    }, limitMs)
     child.on("error", (err) => {
       clearTimeout(timer)
       current = null
@@ -217,6 +228,7 @@ function audiveris(java: string, app: string, classpath: string, args: string[],
     child.on("close", (code) => {
       clearTimeout(timer)
       current = null
+      if (late) return reject(new Error(`Розпізнавання тривало довше за ${Math.round(limitMs / 60_000)} хв і зупинене — спробуйте менше сторінок за раз`))
       resolve({ code, text })
     })
   })
@@ -226,6 +238,24 @@ export function cancelLocal() {
   if (!current) return
   cancelled = true
   current.kill()
+}
+
+/** Сторінок у PDF і розмір аркуша нот у пунктах (друга сторінка: перша часто обкладинка); null — не прочиталось. */
+async function pdfPageSize(data: Uint8Array): Promise<{ pages: number; width: number; height: number } | null> {
+  try {
+    const g = globalThis as { pdfjsWorker?: unknown }
+    g.pdfjsWorker ??= await import("pdfjs-dist/legacy/build/pdf.worker.mjs")
+    const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs")
+    const doc = await pdfjs.getDocument({ data: data.slice(), verbosity: 0 }).promise
+    try {
+      const { width, height } = (await doc.getPage(Math.min(2, doc.numPages))).getViewport({ scale: 1 })
+      return { pages: doc.numPages, width, height }
+    } finally {
+      await doc.destroy()
+    }
+  } catch {
+    return null
+  }
 }
 
 /**

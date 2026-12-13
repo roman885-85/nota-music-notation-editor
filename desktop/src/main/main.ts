@@ -825,7 +825,9 @@ function registerIpc() {
       // Слова читаємо мовою програми (сторінка передає ту саму): мова твору невідома.
       const textLang = typeof req.lang === "string" && /^(uk|ru|en)$/.test(req.lang) ? req.lang : lang
       const dpi = typeof req.dpi === "number" && req.dpi >= 150 && req.dpi <= 400 ? req.dpi : undefined
-      const r = await recognizeLocal(mod, name, req.data, textLang, dpi)
+      const r = await recognizeLocal(mod, name, req.data, textLang, dpi, (sheet, total) => {
+        if (!e.sender.isDestroyed()) e.sender.send(CH.recognizeProgress, { sheet, total })
+      })
       if (r.textSkipped)
         void dialog.showMessageBox(d.win, {
           type: "info",
@@ -833,7 +835,7 @@ function registerIpc() {
           detail: t("На цьому комп'ютері не запрацювало розпізнавання тексту, тож слова під нотами пропущено. Слова можна вписати в редакторі або розпізнати файл на сайті церкви — у нотному редакторі baptist.com.ua (потрібен інтернет)."),
         })
       // Текстовий шар — лише за першим разом (удруге, з 400 dpi, файл той самий).
-      return { mxl: r.mxl, original: dpi ? undefined : await pdfTextLayer(name, req.data), skippedPages: r.skipped }
+      return { mxl: r.mxl, original: dpi ? undefined : await pdfTextLayer(name, req.data), skippedPages: r.skipped, large: r.large }
     }
     if (settings.recognizeViaSite) return { via: "site" }
     // Старший за macOS 15 Mac: доповнення тут не працює — лише сайт, без пропозиції завантажити.
