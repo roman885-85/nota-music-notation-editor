@@ -7,7 +7,7 @@ import { alignColumns } from "./omr-align"
 import { fixKeys } from "./omr-key"
 import { postProcess } from "./omr-post"
 import { mergeComplementaryParts } from "./omr-parts"
-import { withTempos, type BookTempo } from "./omr-book"
+import { withTempos, withWords, type BookTempo, type BookWord } from "./omr-book"
 import { finishOrchestra } from "./omr-orchestra"
 import type { NotaDoc } from "./types"
 
@@ -20,11 +20,14 @@ import type { NotaDoc } from "./types"
 export async function mxlToNota(
   mxl: ArrayBuffer[],
   fileName: string,
-  opts: { lang?: string | null; times?: string[]; chunks?: boolean; tempos?: BookTempo[] } = {},
+  opts: { lang?: string | null; times?: string[]; chunks?: boolean; tempos?: BookTempo[]; words?: BookWord[] } = {},
 ): Promise<NotaDoc> {
   const docs: NotaDoc[] = []
-  // Темп, який Audiveris прочитав, але не вивів (lib/nota/omr-book.ts), — назад у MusicXML, ніби його вивели.
-  const xmls = await Promise.all(mxl.map(async (m, i) => withTempos(await unzipMxl(m), (opts.tempos ?? []).filter((t) => t.file === i))))
+  // Темп і слова зміни інструмента («Piccolo» над флейтою), які Audiveris прочитав, але не вивів (lib/nota/omr-book.ts), —
+  // назад у MusicXML, ніби їх вивели.
+  const xmls = await Promise.all(
+    mxl.map(async (m, i) => withWords(withTempos(await unzipMxl(m), (opts.tempos ?? []).filter((t) => t.file === i)), (opts.words ?? []).filter((w) => w.file === i))),
+  )
   // Нотоносець, розірваний на дві партії за підписами систем («Soprano» / «S»), — знову один.
   // Ноти «не на своєму місці» (крапку пропущено, тривалість не та) — на свої вертикалі друку (lib/nota/omr-align.ts),
   // поки є місця нот з MusicXML; далі вони не потрібні.

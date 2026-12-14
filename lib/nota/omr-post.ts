@@ -125,9 +125,9 @@ function scoreSounds(doc: NotaDoc, report: PostReport) {
       p.transpose = step
       tuned++
     }
-    // Бас-гітара й контрабас звучать октавою нижче запису (імпортер без <transpose> ставив «як записано»).
+    // Бас-гітара й контрабас звучать октавою нижче запису, пікколо — вище (імпортер без <transpose> ставив «як записано»).
     const kind = partKind(p.name)
-    if ((kind === "contrabass" || kind === "bass-guitar") && p.sounds === 0) delete p.sounds
+    if ((kind === "contrabass" || kind === "bass-guitar" || kind === "piccolo") && p.sounds === 0) delete p.sounds
   }
   if (tuned) report.changes.push(`строй транспонуючих інструментів за назвою: партій ${tuned}`)
 }

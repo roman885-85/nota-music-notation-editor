@@ -1,0 +1,7 @@
+// Флейта-пікколо, стакато — VSCO 2 Community Edition (Versilian Studios), CC0 1.0 (README.md поруч).
+// Висоти — звучання, заміряні (pyin): назви файлів VSCO — запис, на октаву нижче звучання.
+<region> sample=Woodwinds/Piccolo/Stac/piccolo_A#4_staccato1.wav pitch_keycenter=82 lokey=74 hikey=86
+<region> sample=Woodwinds/Piccolo/Stac/piccolo_G5_staccato1.wav pitch_keycenter=91 lokey=87 hikey=92
+<region> sample=Woodwinds/Piccolo/Stac/piccolo_A#5_staccato1.wav pitch_keycenter=94 lokey=93 hikey=98
+<region> sample=Woodwinds/Piccolo/Stac/piccolo_G6_staccato1.wav pitch_keycenter=103 lokey=99 hikey=104
+<region> sample=Woodwinds/Piccolo/Stac/piccolo_A#6_staccato1.wav pitch_keycenter=106 lokey=105 hikey=108

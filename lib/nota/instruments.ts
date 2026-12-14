@@ -119,6 +119,12 @@ export const NOTA_OVERLAYS: { program: number; url: string; bank?: number }[] = 
   // Англійський ріжок — Sonatina Symphonic Orchestra (Mattias Westlund, CC Sampling Plus 1.0): 9 записів із
   // власним вібрато виконавця (3,7 Гц, ±14 ц). Попередній звук загального банку — 1069.
   { program: 69, url: "/soundfonts/nota-english-horn-v1.sf3" },
+  // Флейта-пікколо — VSCO 2 Community Edition (Versilian Studios, CC0): п'ять тягнутих записів (соль другої — соль
+  // четвертої октави звучання) і стакато записом (банк 20). Попередній звук загального банку — у тому самому файлі
+  // (банк 1, 1072). Флейтист партії бере пікколо за словом «Piccolo» над нотами (DOUBLINGS, midi.ts). Програма на
+  // комп'ютері везе цей файл у собі (desktop/src/main/main.ts BUNDLED_OVERLAYS): у наборах доповнень його ще немає.
+  { program: 72, url: "/soundfonts/nota-piccolo-v1.sf3" },
+  { program: 1072, url: "/soundfonts/nota-piccolo-v1.sf3" },
   // Фісгармонія — Euterpea Studio Harmonium (Єльський університет, запис Evan Yerburgh; CC0): кожна нота — свій
   // запис (до–фа, 3,5 октави), верхи пом'якшено (−9 дБ від 3,5 кГц: запис із близького мікрофона «дзижчить»).
   // Грає й у пісеннику (lib/songbook-synth.ts). Попередній звук загального банку — 1020.
@@ -379,6 +385,7 @@ export const LEGACY_SOUNDS: { program: number; label: string; group: string; liv
   { program: 1011, label: "Вібрафон — загальний банк (попередній)", group: "Інше", live: false },
   { program: 1074, label: "Блокфлейта — загальний банк (попередня)", group: "Дерев'яні духові", live: false },
   { program: 1069, label: "Англійський ріжок — загальний банк (попередній)", group: "Дерев'яні духові", live: false },
+  { program: 1072, label: "Флейта-пікколо — загальний банк (попередня)", group: "Дерев'яні духові", live: false },
   { program: 1020, label: "Фісгармонія — загальний банк (попередня)", group: "Клавішні", live: false },
   { program: 1001, label: "Світле фортепіано — загальний банк (попереднє)", group: "Клавішні", live: false },
   { program: 1107, label: "Домра / балалайка — загальний банк (попередня)", group: "Струнні", live: false },
@@ -527,6 +534,7 @@ export const TECHNIQUES: Record<number, Partial<Record<Technique, number>>> = {
   68: inFile(68, "short"),
   70: inFile(70, "short"),
   71: inFile(71, "short"),
+  72: inFile(72, "short"),
   73: inFile(73, "short"),
   74: inFile(74, "short"),
   // Варіант тенора VCSL (2066): стакато записано тим самим саксофоністом.
@@ -775,6 +783,8 @@ export const INSTRUMENTS: { program: number; label: string; group: string }[] = 
   { program: 70034, label: "Бас-гітара (медіатором) — попередній запис v1", group: "Гітари" },
   { program: 107, label: "Мандоліна / домра", group: "Струнні" },
   { program: 1107, label: "Домра / балалайка — загальний банк (попередня)", group: "Струнні" },
+  { program: 72, label: "Флейта-пікколо", group: "Дерев'яні духові" },
+  { program: 1072, label: "Флейта-пікколо — загальний банк (попередня)", group: "Дерев'яні духові" },
   { program: 73, label: "Флейта", group: "Дерев'яні духові" },
   { program: 70073, label: "Флейта — попередній запис v1", group: "Дерев'яні духові" },
   { program: PREVIOUS_BANK_2 * 1000 + 73, label: "Флейта — попередній запис v3 (нота починається повільніше)", group: "Дерев'яні духові" },
@@ -827,10 +837,33 @@ export const INSTRUMENTS: { program: number; label: string; group: string }[] = 
  * Як звучить інструмент відносно запису, коли партія цього не каже (NotaPart.sounds): контрабас
  * і бас-гітари за правилами нотного письма пишуться на октаву вище, ніж звучать. Без цього
  * контрабас грав октавою вище — і чувся як альт, а бас-гітара — як звичайна гітара.
+ * Флейта-пікколо навпаки — пишеться на октаву нижче звучання (інакше грала б як звичайна флейта).
  */
 export function defaultSounds(program: number): number {
   const p = baseProgram(program)
+  if (p === 72) return 1
   return (p >= 32 && p <= 39) || p === 43 ? -1 : 0
+}
+
+/**
+ * Інструменти, які музикант партії бере замість свого за словом над нотами (directions.ts instrumentChange):
+ * флейтист — пікколо й назад, гобоїст — англійський ріжок і назад. Лише ці пари: «Flute» над партією скрипки —
+ * не зміна інструмента. Ключ і значення — програми GM без варіантів (baseProgram).
+ */
+export const DOUBLINGS: Record<number, number[]> = { 73: [72], 72: [73], 68: [69], 69: [68] }
+
+/** Програма, на яку переходить партія програми main за словом зі зміною на word; undefined — така зміна не для неї. */
+export function doublingOf(main: number, word: number | undefined): number | undefined {
+  if (word === undefined) return undefined
+  return DOUBLINGS[baseProgram(main)]?.includes(word) ? word : undefined
+}
+
+/**
+ * Строй інструмента, на який перейшла партія, відносно запису (півтони; октави — defaultSounds): англійський ріжок
+ * гобоїст читає в строї фа — на квінту вище звучання; пікколо (октава вгору — у defaultSounds) і флейта — як записано.
+ */
+export function doublingTranspose(program: number): number {
+  return baseProgram(program) === 69 ? -7 : 0
 }
 
 /**

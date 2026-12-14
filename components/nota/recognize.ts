@@ -8,7 +8,7 @@
 import { cancelExact, readExactInBrowser } from "./exact-pdf"
 import { parseNota, stringifyNota } from "@/lib/nota/nota-json"
 import { mxlToNota } from "@/lib/nota/omr-join"
-import type { BookTempo } from "@/lib/nota/omr-book"
+import type { BookTempo, BookWord } from "@/lib/nota/omr-book"
 import { finishRecognized } from "@/lib/nota/omr-finish"
 import { countNoteHeads } from "@/lib/nota/original-check"
 import type { PdfOriginal } from "@/lib/nota/pdf-text"
@@ -19,7 +19,7 @@ import type { NotaDoc } from "@/lib/nota/types"
  * доповнення «Розпізнавання без інтернету»; інакше каже «через сайт» (чи людина скасувала).
  */
 type LocalOmr = {
-  recognize: (req: { name: string; data: Uint8Array; lang?: string; dpi?: number }) => Promise<{ mxl: Uint8Array[]; original?: PdfOriginal | null; skippedPages?: number[]; large?: boolean; chunks?: boolean; tempos?: BookTempo[] } | { nota: string; remarks?: string[]; skipped?: string[] } | { via: "site" } | { cancelled: true }>
+  recognize: (req: { name: string; data: Uint8Array; lang?: string; dpi?: number }) => Promise<{ mxl: Uint8Array[]; original?: PdfOriginal | null; skippedPages?: number[]; large?: boolean; chunks?: boolean; tempos?: BookTempo[]; words?: BookWord[] } | { nota: string; remarks?: string[]; skipped?: string[] } | { via: "site" } | { cancelled: true }>
   recognizeCancel: () => void
   onRecognizeProgress?: (cb: (p: { sheet: number; total: number; eta?: number }) => void) => () => void
 }
@@ -179,7 +179,7 @@ export async function recognizeScan(file: File): Promise<NotaDoc> {
         const times = original?.startTime ? original.times?.map((t) => t.text) : undefined
         // Шматки великої партитури (кілька процесів разом) і темп із книги розпізнавання — у mxlToNota (lib/nota/omr-join.ts).
         const toDoc = (r: MxlReply) =>
-          mxlToNota(r.mxl.map((m) => m.buffer.slice(m.byteOffset, m.byteOffset + m.byteLength) as ArrayBuffer), file.name, { lang, times, chunks: r.chunks, tempos: r.tempos })
+          mxlToNota(r.mxl.map((m) => m.buffer.slice(m.byteOffset, m.byteOffset + m.byteLength) as ArrayBuffer), file.name, { lang, times, chunks: r.chunks, tempos: r.tempos, words: r.words })
         let doc = await toDoc(reply)
         // Загублено понад 12 % надрукованих нот (густий запис) — удруге з 400 dpi і беремо ближче до
         // надрукованого, як на сайті (lib/nota-convert.ts; п. 58, 65).

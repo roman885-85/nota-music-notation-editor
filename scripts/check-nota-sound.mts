@@ -2371,6 +2371,43 @@ check("введення: ударні — клавіша ударного", prev
   }
   const { existsSync } = await import("node:fs")
   check("кожен файл із переліку записів лежить у public/soundfonts", [...new Set(NOTA_OVERLAYS.map((o) => o.url))].filter((u) => !existsSync(`public${u}`)), [])
+  // ── Зміна інструмента словом: флейтист бере пікколо («Piccolo» … «Flute») ─────────
+  {
+    // Третя флейта «Dancing Queen»: такт 1 — флейта, з другої ноти такту 2 — пікколо (слово над паузою перед нею), такт 4 —
+    // знову флейта. Пікколо пишуть октавою нижче звучання.
+    const fl = oneStaff({ program: 73 }, "G", ["E5", "F5", "G5", "A5", "C6", "D6", "E6", "F6", "G5", "A5", "B5", "C6", "E5", "F5", "G5", "A5"])
+    fl.parts[0].name = "Fl. 3 (Picc.)"
+    const bar2 = fl.measures[1].s[0].v[0]
+    bar2[0] = { d: "4", r: true, txt: "Piccolo" }
+    ;(bar2[2] as NoteEvent).art = ["staccato"]
+    ;(fl.measures[3].s[0].v[0][0] as NoteEvent).txt = "To Fl."
+    const ls = soundLines(fl)
+    check("«Piccolo» над флейтою: рядок пікколо одразу за основним (програма, октава вгору)", ls.map((l) => [l.label, l.program, l.sounds ?? 0, l.double ?? null]), [
+      ["Fl. 3 (Picc.)", 73, 0, null],
+      ["Fl. 3 (Picc.) — Флейта-пікколо", 72, 1, 72],
+    ])
+    const pt = tracksOf(toMidi(fl, { humanize: false }).bytes)
+    const keysOf = (pick: (t: (typeof pt)[number]) => boolean) => pt.filter(pick).flatMap((t) => t.keys).sort((a, b) => a - b)
+    check("ноти до «Piccolo» і від «To Fl.» — флейтою, як записано", keysOf((t) => t.program === 73 && t.port === 0), [76, 76, 77, 77, 79, 79, 81, 81])
+    check("ноти від «Piccolo» до «To Fl.» — пікколо, октавою вище записаного", keysOf((t) => t.program === 72), [91, 93, 95, 96, 98, 100, 101])
+    check("стакато пікколо — своїм записом (банк 20, порт 1)", pt.filter((t) => t.program === 72 && t.bank === 20).map((t) => [t.port, t.keys]), [[1, [100]]])
+    check("проба нот нотоносця — основним інструментом (флейтою), не пікколо", previewKeys(fl, 0, [parsePitch("C6")!]), { program: 73, keys: [84], kit: false })
+    // Без слова, чи слово «Piccolo» над партією, що його не бере (скрипка), — рядка немає.
+    const vn = oneStaff({ program: 40 }, "G", ["E5", "F5", "G5", "A5"])
+    ;(vn.measures[0].s[0].v[0][0] as NoteEvent).txt = "Piccolo"
+    // Гобоїст бере англійський ріжок: його ноти записано в строї фа (на квінту вище звучання).
+    const ob = oneStaff({ program: 68 }, "G", ["A4", "B4", "C5", "D5", "A4", "B4", "C5", "D5"])
+    ;(ob.measures[1].s[0].v[0][0] as NoteEvent).txt = "E.H."
+    const obl = soundLines(ob)
+    const obt = tracksOf(toMidi(ob, { humanize: false }).bytes)
+    check(
+      "«E.H.» над гобоєм: такт 2 — англійським ріжком, на квінту нижче записаного",
+      [obl.map((l) => [l.program, l.transpose ?? 0]), obt.filter((t) => t.program === 69).flatMap((t) => t.keys), obt.filter((t) => t.program === 68 && t.port === 0).flatMap((t) => t.keys)],
+      [[[68, 0], [69, -7]], [62, 64, 65, 67], [69, 71, 72, 74]],
+    )
+    check("«Piccolo» над скрипкою, «Flute solo» над флейтою — не зміна інструмента",[soundLines(vn).length, soundLines({ ...fl, measures: fl.measures.map((m, i) => (i === 1 ? { ...m, s: [{ v: [[{ d: "4", r: true, txt: "Flute solo" } as NotaEvent, ...bar2.slice(1)]] }] } : m)).map((m, i) => (i === 3 ? { ...m, s: [{ v: [m.s[0].v[0].map((e) => ({ ...e, txt: undefined }))] }] } : m)) }).length], [1, 1])
+    check("партія «Piccolo» — живим пікколо (72); є і живий запис, і попередній звук (1072)", [importMusicXml(`<?xml version="1.0"?><score-partwise><part-list><score-part id="P1"><part-name>Piccolo</part-name></score-part></part-list><part id="P1"><measure number="1"><attributes><divisions>1</divisions><clef><sign>G</sign><line>2</line></clef></attributes><note><pitch><step>C</step><octave>6</octave></pitch><duration>1</duration><type>quarter</type></note></measure></part></score-partwise>`, { warnings: [] }).parts[0].program, NOTA_OVERLAYS.some((o) => o.program === 72), NOTA_OVERLAYS.some((o) => o.program === 1072)], [72, true, true])
+  }
 }
 
 // ── (z) Усі знаки й позначки в нотах звучать (власник 26.11: «як грав би живий музикант, дотримуючись усього, що

@@ -1,0 +1,10 @@
+// Флейта-пікколо, тягнуті ноти — VSCO 2 Community Edition (Versilian Studios), CC0 1.0 (README.md поруч).
+// Висоти — звучання, заміряні (pyin): назви файлів VSCO — запис, на октаву нижче звучання.
+<region> sample=Woodwinds/Piccolo/Sus/piccolo_G4_sustain1.wav pitch_keycenter=79 lokey=74 hikey=81
+<region> sample=Woodwinds/Piccolo/Sus/piccolo_C5_sustain1.wav pitch_keycenter=84 lokey=82 hikey=87
+// G5: перші ~75 мс — майже лише подих (3–8 % сталої гучності), тон вступає на 80–90 мс, половина гучності — на 95 мс
+// (у сусідніх записів 30–60 мс): швидкі ноти в цьому регістрі запізнювались і змазувались. Початок — на 50 мс пізніше
+// (2205 відліків при 44,1 кГц): ~25 мс подиху перед тоном лишається, як у сусідів.
+<region> sample=Woodwinds/Piccolo/Sus/piccolo_G5_sustain1.wav pitch_keycenter=91 lokey=88 hikey=93 offset=2205
+<region> sample=Woodwinds/Piccolo/Sus/piccolo_C6_sustain1.wav pitch_keycenter=96 lokey=94 hikey=99
+<region> sample=Woodwinds/Piccolo/Sus/piccolo_G6_sustain1.wav pitch_keycenter=103 lokey=100 hikey=108

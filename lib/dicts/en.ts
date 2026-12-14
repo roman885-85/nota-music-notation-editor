@@ -978,6 +978,7 @@ const dict: Dict = {
   "Вібрафон — смичком": "Vibraphone — bowed",
   "Вібрафон — загальний банк (попередній)": "Vibraphone — general bank (previous)",
   "Блокфлейта — загальний банк (попередня)": "Recorder — general bank (previous)",
+  "Флейта-пікколо — загальний банк (попередня)": "Piccolo — general bank (previous)",
   "Оркестрові ударні — загальний банк (попередні)": "Orchestral percussion — general bank (previous)",
   "Великий барабан (концертний)": "Concert bass drum",
   "Малий барабан (зі струнами)": "Snare drum (snares on)",

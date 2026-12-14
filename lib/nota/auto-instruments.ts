@@ -37,6 +37,9 @@ const NAME_RULES: [RegExp, number][] = [
   [stem("viola"), 41],
   [word("vla|va"), 41],
   [stem("арф|harp"), 46],
+  // Партія самої пікколо («Piccolo», «Picc.», «Flauto piccolo», «Флейта-пікколо»); «Fl. 3 (Picc.)» — флейта, що
+  // бере пікколо лише місцями (instruments.ts DOUBLINGS).
+  [/^(?:flauto )?picc|^ottavino|^(?:флейта[- ]?)?п[іи]кк?оло/u, 72],
   [stem("флейт|flute|flauto|piccolo"), 73],
   [word("fl"), 73],
   [stem("гобо|oboe"), 68],

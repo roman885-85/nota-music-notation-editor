@@ -20,7 +20,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promis
 import os from "node:os"
 import { delimiter, extname, join } from "node:path"
 import { unzipMxl } from "@/lib/nota/musicxml-import"
-import { bookTempos, measureCount, parseOcrLog, placeTempos, type BookTempo } from "@/lib/nota/omr-book"
+import { bookMarks, measureCount, parseOcrLog, placeTempos, type BookTempo, type BookWord } from "@/lib/nota/omr-book"
 import { ocrLanguages } from "@/lib/nota/omr-lang"
 import { AUDIVERIS_DRUM_SET, AUDIVERIS_LOGBACK, audiverisConfigDir, exportSheetsArgs, largePageArgs, omrWorkers, pageChunks, progressPool, sheetWatcher } from "@/lib/nota/omr-sheets"
 import { pdfOriginal, type PdfOriginal } from "@/lib/nota/pdf-text"
@@ -76,29 +76,29 @@ function workersFor(pages: number, large: boolean): { count: number; heapMb: num
 }
 
 /**
- * Темп із книги Audiveris (він його читає, але не виводить у MusicXML; lib/nota/omr-book.ts): sheets — виведені
- * сторінки по порядку, files — виведені .mxl (рухи) цього запуску, first — номер першого з них серед усіх файлів.
- * Не вийшло — без темпу, як і раніше (розпізнавання від цього не падає).
+ * Темп і слова зміни інструмента («Piccolo» над флейтою) із книги Audiveris (він їх читає, але не виводить у MusicXML;
+ * lib/nota/omr-book.ts): sheets — виведені сторінки по порядку, files — виведені .mxl (рухи) цього запуску, first —
+ * номер першого з них серед усіх файлів. Не вийшло — без них, як і раніше (розпізнавання від цього не падає).
  */
-async function tempoMarks(out: string, sheets: number[], files: Uint8Array[], first: number, ocrLog: string): Promise<BookTempo[]> {
+async function tempoMarks(out: string, sheets: number[], files: Uint8Array[], first: number, ocrLog: string): Promise<{ tempos: BookTempo[]; words: BookWord[] }> {
   try {
     const omr = join(out, "score.omr")
     if (!existsSync(omr) || !files.length) {
       console.log(`[nota] темп: книги ${existsSync(omr) ? "є" : "немає"}, файлів ${files.length}`)
-      return []
+      return { tempos: [], words: [] }
     }
     // Слова Tesseract (AUDIVERIS_LOGBACK): позначка, яку Audiveris викинув разом зі сміттям у рядку, — звідти.
     const ocr = existsSync(ocrLog) ? parseOcrLog(await readFile(ocrLog, "utf8")) : undefined
-    const marks = await bookTempos(new Uint8Array(await readFile(omr)), sheets, ocr)
-    if (!marks.length) {
+    const marks = await bookMarks(new Uint8Array(await readFile(omr)), sheets, ocr)
+    if (!marks.tempos.length && !marks.words.length) {
       console.log(`[nota] темпу в книзі розпізнавання немає (сторінки ${sheets.join(",")})`)
-      return []
+      return { tempos: [], words: [] }
     }
     const counts = await Promise.all(files.map(async (f) => measureCount(await unzipMxl(f.buffer.slice(f.byteOffset, f.byteOffset + f.byteLength) as ArrayBuffer))))
-    return placeTempos(marks, counts, first)
+    return { tempos: placeTempos(marks.tempos, counts, first), words: placeTempos(marks.words, counts, first) }
   } catch (err) {
     console.warn("[nota] темп із книги розпізнавання не прочитано:", (err as Error).message)
-    return []
+    return { tempos: [], words: [] }
   }
 }
 
@@ -140,7 +140,8 @@ const OCR_BROKEN = /UnsatisfiedLinkError|UnavailableOcrException|jnileptonica|jn
  * onSheet — скільки сторінок уже прочитано (із журналу Audiveris; «сторінка X з Y» — наступна за прочитаними) і
  * скільки ще чекати, с (omr-sheets.ts progressPool).
  * chunks — велику партитуру читали кілька процесів, кожен свої сторінки підряд (omrWorkers): файли — шматки однієї
- * партитури по черзі (lib/nota/omr-join.ts зводить їх разом). tempos — позначки темпу з книги Audiveris, по файлах.
+ * партитури по черзі (lib/nota/omr-join.ts зводить їх разом). tempos — позначки темпу з книги Audiveris, по файлах;
+ * words — слова зміни інструмента («Piccolo») над нотоносцями, теж по файлах.
  */
 export async function recognizeLocal(
   mod: OmrModule,
@@ -149,7 +150,7 @@ export async function recognizeLocal(
   lang?: string,
   dpi?: number,
   onSheet?: (sheet: number, total: number, eta?: number) => void,
-): Promise<{ mxl: Uint8Array[]; textSkipped: boolean; skipped: number[]; large: boolean; chunks: boolean; tempos: BookTempo[] }> {
+): Promise<{ mxl: Uint8Array[]; textSkipped: boolean; skipped: number[]; large: boolean; chunks: boolean; tempos: BookTempo[]; words: BookWord[] }> {
   const java = mod.java
   if (!existsSync(java) || !omrReady(mod.dir)) throw new Error("Доповнення «Розпізнавання без інтернету» пошкоджене чи зникла Java — встановіть його знову («Файл → Доповнення»)")
   if (busy) throw new Error("Уже розпізнається інший файл — зачекайте, будь ласка")
@@ -253,6 +254,7 @@ export async function recognizeLocal(
     }
     const mxl: Uint8Array[] = []
     const tempos: BookTempo[] = []
+    const words: BookWord[] = []
     // Шматок, що так і не вдався, — його сторінки пропущено, решта твору відкривається.
     const skipped: number[] = []
     for (const [k, res] of results.entries()) {
@@ -262,10 +264,12 @@ export async function recognizeLocal(
       }
       skipped.push(...res.skipped)
       const files = await Promise.all((await findMxl(res.out)).map(async (f) => new Uint8Array(await readFile(f))))
-      tempos.push(...(await tempoMarks(res.out, res.exported, files, mxl.length, res.ocrLog)))
+      const marks = await tempoMarks(res.out, res.exported, files, mxl.length, res.ocrLog)
+      tempos.push(...marks.tempos)
+      words.push(...marks.words)
       mxl.push(...files)
     }
-    console.log(`[nota] розпізнано: процесів ${chunks.length}, файлів ${mxl.length}, пропущено сторінок ${skipped.length}, темп: ${JSON.stringify(tempos)}`)
+    console.log(`[nota] розпізнано: процесів ${chunks.length}, файлів ${mxl.length}, пропущено сторінок ${skipped.length}, темп: ${JSON.stringify(tempos)}, зміни інструмента: ${JSON.stringify(words)}`)
     if (!mxl.length) throw new Error(`Нот не знайдено. ${done[0].r.text.split("\n").filter((l) => /WARN|ERROR/.test(l)).slice(-3).join(" ").slice(0, 300)}`)
     return {
       mxl,
@@ -274,6 +278,7 @@ export async function recognizeLocal(
       large: !!large,
       chunks: chunks.length > 1,
       tempos,
+      words,
     }
   } finally {
     busy = false

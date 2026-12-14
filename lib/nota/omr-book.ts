@@ -15,7 +15,7 @@
  * Спільне для програми (desktop/src/main/omr.ts) і сайту.
  */
 import { readZip } from "./musicxml-import"
-import { styleText, swingOf, wordTempo } from "./directions"
+import { instrumentChange, styleText, swingOf, wordTempo } from "./directions"
 
 /**
  * Позначка темпу: такт від початку виведеного (з нуля), ударів за хвилину, слова («Moderate»). Без bpm — лише слова
@@ -271,18 +271,152 @@ export function sheetTempos(xml: string, ocr?: OcrWord[][]): { marks: TempoMark[
 
 /** Позначки темпу книги .omr на виведених аркушах sheets (по порядку виводу); такти — від початку виводу. */
 export async function bookTempos(omr: Uint8Array, sheets: number[], ocr?: OcrLines): Promise<TempoMark[]> {
-  const wanted = new Set(sheets.map((s) => `sheet#${s}/sheet#${s}.xml`))
+  return (await bookMarks(omr, sheets, ocr)).tempos
+}
+
+/**
+ * Зміна інструмента словом над нотоносцем: «Piccolo» над третьою флейтою «Dancing Queen» (аркуш 9, такт 43) і «Flute»
+ * над нею ж на аркуші 2. У MusicXML Audiveris цих слів немає, у книзі — теж (лише в журналі Tesseract), а флейтист
+ * за ними бере пікколо (lib/nota/instruments.ts DOUBLINGS). part — партія MusicXML («P2»), staff — нотоносець партії
+ * (з 1), measure — такт від початку виводу, time — момент у такті (частка цілої ноти), text — слово, як надруковано.
+ */
+export type InstrumentWord = { part: string; staff: number; measure: number; time: number; text: string }
+/** Слово зміни інструмента в конкретному файлі .mxl (як BookTempo). */
+export type BookWord = InstrumentWord & { file: number }
+
+/** Партії систем кожного аркуша з book.xml: аркуш → системи → logical-id партій по порядку, як у XML аркуша. */
+export function bookSystems(bookXml: string): Map<number, string[][]> {
+  const out = new Map<number, string[][]>()
+  const re = /<sheet\b[^>]*?(\/?)>/g
+  let m: RegExpExecArray | null
+  while ((m = re.exec(bookXml))) {
+    if (m[1]) continue
+    const number = Number(attr(m[0], "number"))
+    const end = bookXml.indexOf("</sheet>", m.index)
+    if (end < 0) break
+    const block = bookXml.slice(m.index, end)
+    re.lastIndex = end
+    const systems = [...block.matchAll(/<system\b[^>]*>([\s\S]*?)<\/system>/g)].map((s) => [...s[1].matchAll(/<part\b[^>]*\blogical-id="(\d+)"/g)].map((p) => p[1]))
+    if (Number.isFinite(number) && systems.length) out.set(number, systems)
+  }
+  return out
+}
+
+function fraction(s: string | undefined): number {
+  const m = /^\s*(-?\d+)(?:\s*\/\s*(\d+))?\s*$/.exec(s ?? "")
+  return m ? Number(m[1]) / (m[2] ? Number(m[2]) : 1) : NaN
+}
+
+/** Слова рядка Tesseract, що разом — вказівка зміни інструмента («Piccolo», «To Picc.», «Muta in Flauto»), окремо від інших. */
+function changeWords(line: OcrWord[], interline: number): { x: number; y: number; bottom: number; text: string }[] {
+  const ws = [...line].filter((w) => w.conf >= 0.4).sort((a, b) => a.x - b.x)
+  const gap = (a: OcrWord, b: OcrWord) => b.x - (a.x + a.w)
+  const out: { x: number; y: number; bottom: number; text: string }[] = []
+  for (let i = 0; i < ws.length; i++) {
+    for (let k = Math.min(3, ws.length - i); k >= 1; k--) {
+      const group = ws.slice(i, i + k)
+      if (group.some((w, j) => j > 0 && gap(group[j - 1], w) > 1.5 * interline)) continue
+      const text = group.map((w) => w.value).join(" ")
+      if (instrumentChange(text) === undefined) continue
+      // Частина довшого напису («Flute solo», «Piccolo Trumpet») — не зміна.
+      const before = ws[i - 1]
+      const after = ws[i + k]
+      if ((before && gap(before, group[0]) < 1.5 * interline) || (after && gap(group[k - 1], after) < 1.5 * interline)) break
+      out.push({ x: group[0].x, y: Math.min(...group.map((w) => w.y)), bottom: Math.max(...group.map((w) => w.y + w.h)), text })
+      i += k - 1
+      break
+    }
+  }
+  return out
+}
+
+/**
+ * Слова зміни інструмента одного аркуша: XML аркуша з книги, рядки Tesseract (ocr) і партії його систем із book.xml
+ * (systems, bookSystems). Слово — над нотоносцем (низ слова не нижче за верх нотоносця більш як на інтервал і не вище
+ * за нього більш як на чотири, верх — не вище за попередній нотоносець), правіше початку тактів системи (ліворуч —
+ * назви партій: «Fl. 3 (Picc.)»). Момент — остання доля такту не правіше за початок слова з запасом в інтервал: слово
+ * пишуть над першою нотою нового інструмента чи в паузах перед нею — раніше не біда, пізніше — перша нота не тим.
+ */
+export function sheetWords(xml: string, ocr: OcrWord[][] | undefined, systems: string[][] | undefined): { words: InstrumentWord[]; measures: number } {
+  const words: InstrumentWord[] = []
+  let offset = 0
+  const interline = Number(/<interline\b[^>]*\smain="([\d.]+)"/.exec(xml)?.[1]) || 20
+  const found = (ocr ?? []).flatMap((line) => changeWords(line, interline))
+  let index = 0
+  const systemRe = /<system\b[^>]*>/g
+  let sm: RegExpExecArray | null
+  while ((sm = systemRe.exec(xml))) {
+    const end = xml.indexOf("</system>", sm.index)
+    if (end < 0) break
+    const block = xml.slice(sm.index, end)
+    systemRe.lastIndex = end
+    const parts = systems?.[index++]
+    const stacks: { left: number; right: number; slots: { x: number; time: number }[] }[] = []
+    const stackRe = /<stack\b[^>]*?(\/?)>/g
+    let st: RegExpExecArray | null
+    while ((st = stackRe.exec(block))) {
+      const left = Number(attr(st[0], "left"))
+      const right = Number(attr(st[0], "right"))
+      const close = st[1] ? -1 : block.indexOf("</stack>", st.index)
+      const body = close < 0 ? "" : block.slice(st.index, close)
+      const slots = [...body.matchAll(/<slot\b[^>]*>/g)]
+        .map((q) => ({ x: left + Number(attr(q[0], "x-offset")), time: fraction(attr(q[0], "time-offset")) }))
+        .filter((q) => Number.isFinite(q.x) && Number.isFinite(q.time))
+      stacks.push({ left, right, slots })
+      if (close >= 0) stackRe.lastIndex = close
+    }
+    if (!stacks.length) continue
+    // Нотоносці системи згори вниз: партія (за порядком у системі) і нотоносець у ній.
+    const staves: { top: number; bottom: number; part: number; staff: number }[] = []
+    const partStarts = [...block.matchAll(/<part\s[^>]*>/g)].map((q) => q.index ?? 0)
+    partStarts.forEach((from, p) => {
+      const body = block.slice(from, partStarts[p + 1] ?? block.length)
+      let k = 0
+      for (const s of body.matchAll(/<staff\b[^>]*>\s*<lines>([\s\S]*?)<\/lines>/g)) {
+        const ys = [...s[1].matchAll(/<point\b[^>]*\sy="([\d.]+)"/g)].map((q) => Number(q[1]))
+        if (ys.length) staves.push({ top: Math.min(...ys), bottom: Math.max(...ys), part: p, staff: ++k })
+      }
+    })
+    staves.sort((a, b) => a.top - b.top)
+    // Порядок партій аркуша й книги не збігся — краще без слова, ніж зміна не тій партії.
+    if (parts && parts.length === partStarts.length && staves.length) {
+      for (const w of found) {
+        if (w.x < stacks[0].left - interline || w.x > stacks[stacks.length - 1].right) continue
+        const j = staves.findIndex((s) => s.top >= w.bottom - interline)
+        if (j < 0) continue
+        const staff = staves[j]
+        if (staff.top - w.bottom > 4 * interline || (j > 0 && w.y < staves[j - 1].bottom - interline / 2)) continue
+        let at = stacks.findIndex((q) => w.x < q.right)
+        if (at < 0) at = stacks.length - 1
+        const time = stacks[at].slots.filter((q) => q.x <= w.x + interline).reduce((t, q) => Math.max(t, q.time), 0)
+        words.push({ part: `P${parts[staff.part]}`, staff: staff.staff, measure: offset + at, time, text: w.text })
+      }
+    }
+    offset += stacks.length
+  }
+  return { words: words.sort((a, b) => a.measure - b.measure || a.time - b.time), measures: offset }
+}
+
+/** Темп і слова зміни інструмента книги .omr на виведених аркушах sheets (по порядку виводу); такти — від початку виводу. */
+export async function bookMarks(omr: Uint8Array, sheets: number[], ocr?: OcrLines): Promise<{ tempos: TempoMark[]; words: InstrumentWord[] }> {
+  const wanted = new Set([...sheets.map((s) => `sheet#${s}/sheet#${s}.xml`), "book.xml"])
   const files = await readZip(omr, (name) => wanted.has(name))
-  const out: TempoMark[] = []
+  const book = files.get("book.xml")
+  const systems = book ? bookSystems(new TextDecoder().decode(book)) : undefined
+  const tempos: TempoMark[] = []
+  const words: InstrumentWord[] = []
   let base = 0
   for (const s of sheets) {
     const bytes = files.get(`sheet#${s}/sheet#${s}.xml`)
     if (!bytes) continue
-    const { marks, measures } = sheetTempos(new TextDecoder().decode(bytes), ocr?.get(s))
-    for (const m of marks) out.push({ ...m, measure: base + m.measure })
+    const xml = new TextDecoder().decode(bytes)
+    const { marks, measures } = sheetTempos(xml, ocr?.get(s))
+    for (const m of marks) tempos.push({ ...m, measure: base + m.measure })
+    // Слова — лише з журналом Tesseract і партіями систем із книги.
+    if (ocr?.get(s) && systems?.get(s)) for (const w of sheetWords(xml, ocr.get(s), systems.get(s)).words) words.push({ ...w, measure: base + w.measure })
     base += measures
   }
-  return out
+  return { tempos, words }
 }
 
 /** Скільки тактів у MusicXML (у першій партії). */
@@ -293,9 +427,9 @@ export function measureCount(xml: string): number {
   return [...xml.slice(start, end < 0 ? undefined : end).matchAll(/<measure(?=[\s>])/g)].length
 }
 
-/** Позначки від початку виводу → по файлах (рухи, score.mvt1.mxl…), за кількістю тактів у кожному. */
-export function placeTempos(marks: TempoMark[], counts: number[], firstFile = 0): BookTempo[] {
-  const out: BookTempo[] = []
+/** Позначки (темпу, слова) від початку виводу → по файлах (рухи, score.mvt1.mxl…), за кількістю тактів у кожному. */
+export function placeTempos<T extends { measure: number }>(marks: T[], counts: number[], firstFile = 0): (T & { file: number })[] {
+  const out: (T & { file: number })[] = []
   for (const m of marks) {
     let rest = m.measure
     for (let f = 0; f < counts.length; f++) {
@@ -359,6 +493,39 @@ export function withTempos(xml: string, marks: TempoMark[]): string {
         `<per-minute>${mark.bpm}</per-minute></metronome></direction-type><sound tempo="${mark.bpm}"/></direction>`
       : `<direction placement="above" system="only-top">${words}</direction>`
     inserts.push({ pos, dir })
+  }
+  let out = xml
+  for (const x of inserts.sort((a, b) => b.pos - a.pos)) out = out.slice(0, x.pos) + x.dir + out.slice(x.pos)
+  return out
+}
+
+/**
+ * Вписати слова зміни інструмента (bookMarks) у MusicXML: вказівка над нотоносцем партії перед першою нотою такту,
+ * з відступом (offset) до моменту слова, як її пише нотна програма. Імпорт кладе слово до події того моменту (txt) —
+ * його видно над нотами, а програвач за ним бере інструмент (lib/nota/midi.ts). Партії чи такту немає, у такті
+ * немає нот — слово пропускаємо.
+ */
+export function withWords(xml: string, words: InstrumentWord[]): string {
+  const inserts: { pos: number; dir: string }[] = []
+  for (const w of words) {
+    const start = xml.search(new RegExp(`<part\\s[^>]*\\bid="${w.part.replace(/[^\w-]/g, "")}"`))
+    if (start < 0) continue
+    const stop = xml.indexOf("</part>", start)
+    const re = /<measure(?=[\s>])[^>]*>/g
+    re.lastIndex = start
+    let m: RegExpExecArray | null
+    let k = 0
+    while ((m = re.exec(xml)) && (stop < 0 || m.index < stop) && k < w.measure) k++
+    if (!m || k !== w.measure || (stop >= 0 && m.index >= stop)) continue
+    const close = xml.indexOf("</measure>", m.index)
+    const note = xml.indexOf("<note", m.index)
+    if (note < 0 || (close >= 0 && note > close)) continue
+    const divisions = [...xml.slice(start, note).matchAll(/<divisions>\s*(\d+)\s*<\/divisions>/g)].pop()?.[1]
+    const offset = Math.round(w.time * 4 * (Number(divisions) || 1))
+    const dir =
+      `<direction placement="above"><direction-type><words>${escapeXml(w.text)}</words></direction-type>` +
+      `${offset > 0 ? `<offset>${offset}</offset>` : ""}<staff>${w.staff}</staff></direction>`
+    inserts.push({ pos: note, dir })
   }
   let out = xml
   for (const x of inserts.sort((a, b) => b.pos - a.pos)) out = out.slice(0, x.pos) + x.dir + out.slice(x.pos)

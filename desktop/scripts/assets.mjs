@@ -23,6 +23,9 @@ const copies = [
   // інструменти людина вибирає сама у вікні «Доповнення» (src/main/addons.ts).
   ["soundfonts/nota-gm-v1.sf3", "soundfonts/nota-gm-v1.sf3"],
   ["soundfonts/nota-church-ir-v2.wav", "soundfonts/nota-church-ir-v2.wav"],
+  // Флейта-пікколо (0,6 МБ) — у самій програмі: у наборах доповнень на сайті її ще немає, а третя флейта оркестру
+  // бере її за словом «Piccolo» (src/main/main.ts BUNDLED_OVERLAYS).
+  ["soundfonts/nota-piccolo-v1.sf3", "soundfonts/nota-piccolo-v1.sf3"],
   // мініатюри відеоуроків для довідки «Відеоуроки й посібник» (самі відео — на сайті); ~2 МБ
   ["media/nota/thumbs", "media/nota/thumbs"],
 ]
@@ -62,6 +65,9 @@ const notes = `Nota — нотний редактор церкви «Відро�
   оркестрові ударні, рояль Kawai, піаніно Yamaha) — записи Versilian Studios: VS Chamber Orchestra 2 Community
   Edition (Sam Gossner, Simon Dalzell; орган записав Simon Dalzell, Ivy Audio) і VCSL. CC0 1.0 (CC0-1.0.txt).
   https://github.com/sgossner/VCSL, https://github.com/sgossner/VSCO-2-CE
+- Флейта-пікколо (у самій програмі) — записи VS Chamber Orchestra 2 Community Edition (Versilian Studios). CC0 1.0
+  (CC0-1.0.txt). https://github.com/sgossner/VSCO-2-CE (змінено: петлі, коротший подих на початку однієї ноти,
+  стиснено; попередній звук пікколо — з GeneralUser GS 2.0.3).
 - Рояль (доповнення) — Salamander Grand Piano V3 (Yamaha C5), записав Alexander Holm. CC BY 3.0,
   https://creativecommons.org/licenses/by/3.0/ — archive.org/details/SalamanderGrandPianoV3
   (змінено: 5 шарів сили удару з 16, записи вкорочено до 6 с, стиснено).

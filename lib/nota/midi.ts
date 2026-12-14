@@ -13,14 +13,14 @@
  */
 
 import { drumKey, kitKey, rollKey } from "./drums"
-import { baseProgram, bankOfProgram, brassSection, choirSection, instrumentLabel, lineSounds, meaningfulName, LEGATO_TWIN, GUITAR_STRINGS, GUITAR_BY_STRING, TECHNIQUE_KINDS, AUTO_TECHNIQUES, RECORDED_VIBRATO_MIN, techniqueProgram, techniqueVolume, type PhraseHint, type Technique } from "./instruments"
+import { baseProgram, bankOfProgram, brassSection, choirSection, doublingOf, doublingTranspose, instrumentLabel, lineSounds, meaningfulName, LEGATO_TWIN, GUITAR_STRINGS, GUITAR_BY_STRING, TECHNIQUE_KINDS, AUTO_TECHNIQUES, RECORDED_VIBRATO_MIN, techniqueProgram, techniqueVolume, type PhraseHint, type Technique } from "./instruments"
 import { onsetLeadMs } from "./onset-lead"
 import { toNum, parsePitch, parseDur, midiOf, formatPitch, beatValue, measureLength, keyAlter, type Pitch } from "./music"
 import { measureContexts, flattenVoice, eventId, staffOwner, type MeasureContext } from "./score"
 import { frettedKind, tabKey, tabPositions, type TabPos } from "./guitar"
 import { chordsOf, fifthOf, voiceChord, type ChordSymbol } from "./chord-play"
 import { autoPedal, organInstrument, pedalInstrument, perform } from "./perform"
-import { directionsOf, discoOf, measureNavigation, navigationOf, swingOf, wordTempo, type Direction } from "./directions"
+import { directionsOf, discoOf, instrumentChange, measureNavigation, navigationOf, swingOf, wordTempo, type Direction } from "./directions"
 export { discoOf, swingOf } from "./directions"
 import type { NotaDoc, NotaEvent, NotaMeasure, NoteEvent, Tempo } from "./types"
 import { ensembleMix } from "./mix"
@@ -68,6 +68,12 @@ export type SoundLine = {
    * нотоносців він не дістається (staff −1, part −1); у мікшері — як партія: увімкнути, інструмент, гучність.
    */
   chords?: boolean
+  /**
+   * Інструмент, який музикант партії бере замість свого за словом над нотами (програма GM; instruments.ts DOUBLINGS):
+   * пікколо третьої флейти. Ноти нотоносця від «Piccolo» до «Flute» грає цей рядок, решту — основний; у мікшері —
+   * окремий рядок (свій інструмент, гучність, «соло»).
+   */
+  double?: number
 }
 
 /**
@@ -280,6 +286,28 @@ export function chordsPlayable(doc: NotaDoc): boolean {
   return found && !played
 }
 
+/**
+ * Нотоносці, музикант яких бере інший інструмент за словом над нотами (directions.ts instrumentChange; пари —
+ * instruments.ts DOUBLINGS): нотоносець → програма того інструмента. «Piccolo» над третьою флейтою «Dancing Queen» — 72.
+ */
+export function staffDoublings(doc: NotaDoc): Map<number, number> {
+  const out = new Map<number, number>()
+  doc.measures.forEach((m) =>
+    m.s.forEach((st, s) => {
+      if (out.has(s)) return
+      const part = doc.parts[staffOwner(doc, s).part]
+      if (!part || part.kit || part.program === undefined) return
+      for (const v of st?.v ?? [])
+        for (const top of v)
+          for (const e of "tup" in top ? top.e : [top]) {
+            const d = e.txt ? doublingOf(part.program, instrumentChange(e.txt)) : undefined
+            if (d !== undefined && !out.has(s)) out.set(s, d)
+          }
+    }),
+  )
+  return out
+}
+
 /** Які прийоми гри трапляються в нотах кожного нотоносця: стакато/спікато, тремоло від трьох рисок, pizz., con sord. */
 export function staffTechniques(doc: NotaDoc): Map<number, Set<Technique>> {
   const out = new Map<number, Set<Technique>>()
@@ -350,6 +378,7 @@ export function soundLines(doc: NotaDoc, programs: Record<string, number> = {}, 
     if (!kitChannels.has(pi)) kitChannels.set(pi, ports ? Math.min(57, 9 + 16 * kitChannels.size) : 9)
     return kitChannels.get(pi)!
   }
+  const doublings = staffDoublings(doc)
   doc.parts.forEach((part, pi) => {
     part.staves.forEach((st, local) => {
       const roles = st.voices?.length ? st.voices : [""]
@@ -375,6 +404,17 @@ export function soundLines(doc: NotaDoc, programs: Record<string, number> = {}, 
           ...(sounds ? { sounds } : {}),
           ...(part.transpose && !part.kit ? { transpose: part.transpose } : {}),
         })
+      }
+      // Інструмент, який музикант бере за словом над нотами (пікколо третьої флейти), — свій рядок одразу за основним:
+      // свій канал, свій звук (живе пікколо) і своє звучання відносно запису (пікколо — октавою вище записаного).
+      const dbl = roles.length === 1 && !part.kit ? doublings.get(staff) : undefined
+      if (dbl !== undefined) {
+        const base = meaningfulName(part.name) || instrumentLabel(part.program ?? 0)
+        const label = unique(`${part.staves.length > 1 ? `${base} (${local + 1})` : base} — ${instrumentLabel(dbl)}`)
+        const program = programs[label] ?? dbl
+        const sounds = lineSounds(part, program)
+        const transpose = part.concert ? 0 : doublingTranspose(dbl)
+        lines.push({ channel: nextChannel(), label, role: "", staff, part: pi, program, double: dbl, ...(sounds ? { sounds } : {}), ...(transpose ? { transpose } : {}) })
       }
       staff++
     })
@@ -481,7 +521,8 @@ export function previewKeys(
   programs: Record<string, number> = {},
   voice = 0,
 ): { program: number; keys: number[]; kit: boolean } {
-  const lines = soundLines(doc, programs).filter((l) => l.staff === staff)
+  // Рядок інструмента, який партія бере словом (double), — не голос нотоносця: проба звучить основним.
+  const lines = soundLines(doc, programs).filter((l) => l.staff === staff && l.double === undefined)
   // Так само, як програвач роздає ноти голосам (assign): голос vi — рядку vi.
   const line = lines[Math.min(Math.max(0, voice), lines.length - 1)]
   const part = doc.parts[staffOwner(doc, staff).part]
@@ -1818,6 +1859,8 @@ export function toMidi(input: NotaDoc, opts: MidiOptions = {}): {
   let passNow = 0
   // Прийом словом до наступної вказівки, у кожного нотоносця свій: «pizz.» … «arco», «con sord.» … «senza sord.».
   const techState = new Map<number, { pizz?: boolean; mute?: boolean }>()
+  // Інструмент словом («Piccolo» … «Flute»), у кожного нотоносця свій: true — грає рядок double (soundLines).
+  const doubled = new Map<number, boolean>()
   const useTech = opts.techniques ?? true
   // Приглушення долонею словом («P.M.» над нотою): до кінця такту, на своєму нотоносці (гітара по струнах).
   const palmMute = new Set<number>()
@@ -2097,7 +2140,29 @@ export function toMidi(input: NotaDoc, opts: MidiOptions = {}): {
       )
     measure.s.forEach((sm, s) => {
       const voices = sm?.v ?? []
-      const staffLines = lines.filter((l) => l.staff === s)
+      const staffLines = lines.filter((l) => l.staff === s && l.double === undefined)
+      // Зміна інструмента словом над нотами (будь-якого голосу цього такту): від тієї миті ноти нотоносця грає рядок
+      // doubleLine («Piccolo») чи знову основний («Flute»); далі — з такту в такт, доки не скажуть іншого.
+      const doubleLine = lines.find((l) => l.staff === s && l.double !== undefined)
+      const switches: { at: number; on: boolean }[] = []
+      if (doubleLine) {
+        const own = baseProgram(doc.parts[doubleLine.part]?.program ?? 0)
+        for (const flat of flatsOf[s] ?? [])
+          for (const f of flat) {
+            const w = f.ev.txt ? instrumentChange(f.ev.txt) : undefined
+            const on = w === undefined ? undefined : w === doubleLine.double ? true : w === own ? false : undefined
+            if (on !== undefined) switches.push({ at: mStart + Math.round(toNum(f.onset) * WHOLE), on })
+          }
+        switches.sort((a, b) => a.at - b.at)
+      }
+      const doubledBefore = doubled.get(s) ?? false
+      if (switches.length) doubled.set(s, switches[switches.length - 1].on)
+      /** Ноти цієї миті грає рядок doubleLine. */
+      const doubledAt = (at: number): boolean => {
+        let on = doubledBefore
+        for (const w of switches) if (w.at <= at) on = w.on
+        return !!doubleLine && on
+      }
       const scope = scopeOf(s)
       voices.forEach((voice, vi) => {
         const flat = flatsOf[s][vi]
@@ -2307,8 +2372,9 @@ export function toMidi(input: NotaDoc, opts: MidiOptions = {}): {
                 const gp = parsePitch(t)
                 if (!gp) return
                 const gm = kit ? kitKey(drumKey(t, gr.dk?.[gk]), staffLines[0]?.program ?? 0) : midiOf(gp) + ottava
-                for (const line of staffLines.slice(0, Math.max(1, staffLines.length))) {
-                  if (targets.flat().length && !targets.flat().includes(line)) continue
+                const graceDoubled = doubledAt(at)
+                for (const line of graceDoubled ? [doubleLine!] : staffLines.slice(0, Math.max(1, staffLines.length))) {
+                  if (!graceDoubled && targets.flat().length && !targets.flat().includes(line)) continue
                   const sounding = line.kit ? gm : Math.max(0, Math.min(127, gm + (line.sounds ?? 0) * 12 + (line.transpose ?? 0)))
                   const start = at + Math.round(gi * g)
                   const gv = appoggiatura ? Math.min(124, velocity + 4) : Math.max(1, velocity - 10)
@@ -2373,7 +2439,7 @@ export function toMidi(input: NotaDoc, opts: MidiOptions = {}): {
             }
             const roll = kit && useTech && (note.trem ?? 0) >= 3 ? rollKey(struck, kitProgram) : undefined
             const midi = kit ? kitKey(roll ?? struck, kitProgram) : midiOf(p) + ottava
-            const receivers = targets[k] ?? staffLines.slice(0, 1)
+            const receivers = doubledAt(at) ? [doubleLine!] : (targets[k] ?? staffLines.slice(0, 1))
             // Голівка окремої ноти акорду (heads — з Guitar Pro: «примарна» чи мертва лише одна струна) — і сила своя.
             const ownHead = staffLines[0]?.kit ? undefined : (note.heads?.[k] ?? note.head)
             const noteVel = ownHead === shaped ? velocity : Math.max(1, velocity + headSoft(shaped) - headSoft(ownHead))

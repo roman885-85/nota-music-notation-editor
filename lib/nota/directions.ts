@@ -93,6 +93,43 @@ export function styleText(text: string | undefined): boolean {
   return wordTempo(text) !== null || swingOf(text) !== undefined || discoOf(text) === true
 }
 
+/**
+ * Слова зміни інструмента (instrumentChange): вказівка цілком → програма GM інструмента. Повні назви — будь-якими
+ * літерами (FULL), скорочення («Picc.», «Fl.», «Ob.», «E.H.») — лише з великої (SHORT): Tesseract читає «fl;» зі
+ * сміття біля нот (аркуш 9 «Dancing Queen»), і пікколо через такт ставала флейтою.
+ */
+const FULL_INSTRUMENT_WORDS: [RegExp, number][] = [
+  [/^(?:flauto\s+)?piccolo$|^ottavino$|^kleine\s+fl[oö]te$|^(?:флейта[-\s]?)?п[іи]кколо$/i, 72],
+  [/^(?:flute|flauto|fl[oö]te|gro[sß]e\s+fl[oö]te|флейта)$/i, 73],
+  [/^(?:english\s+horn|cor\s+anglais|corno\s+inglese|англ(?:ійський|ийский)\s+р[іо]ж(?:ок)?)$/i, 69],
+  [/^(?:oboe|hautbois|гобой)$/i, 68],
+]
+const SHORT_INSTRUMENT_WORDS: [RegExp, number][] = [
+  [/^(?:P(?:icc|ICC)\.?|Kl\.\s?Fl\.?)$/, 72],
+  [/^(?:F[lL]\.?|Gr\.\s?Fl\.?)$/, 73],
+  [/^(?:E\.\s?H\.?|Eng\.\s?H(?:n|rn)\.?|C\.\s?A\.|Cor\.?\s+angl\.?)$/, 69],
+  [/^O[bB]\.?$/, 68],
+]
+
+/**
+ * Зміна інструмента словом над нотами: музикант партії бере інший інструмент — флейтист пікколо («Piccolo», «Picc.»,
+ * «To Picc.», «Muta in Piccolo»; назад — «Flute», «Fl.», «To Fl.»), гобоїст англійський ріжок («E.H.», «Eng. Hn.»).
+ * Програма GM того, на кого переходить, або undefined. Лише вказівка цілком: «Flute solo» чи назва партії
+ * «Flute 3 (Picc.)» — не зміна. Чи справді партія так переходить, вирішує програвач (instruments.ts DOUBLINGS).
+ */
+export function instrumentChange(text: string | undefined): number | undefined {
+  const t = String(text ?? "")
+    .trim()
+    .replace(/^(?:to|muta\s+in|change\s+to|switch\s+to|take|на|→)\s+/i, "")
+    .replace(/\s*[:;!,]$/, "")
+    .trim()
+  if (!t || t.length > 24) return undefined
+  const word = t.replace(/\.$/, "")
+  for (const [re, program] of FULL_INSTRUMENT_WORDS) if (re.test(word)) return program
+  for (const [re, program] of SHORT_INSTRUMENT_WORDS) if (re.test(t)) return program
+  return undefined
+}
+
 /** Що вказівка каже програвачу. */
 export type Direction =
   /** Поступово сповільнювати (rit., rall., ritard., allarg., «замедляя»). */

@@ -2,7 +2,7 @@
  * Що передають одне одному вікно редактора (renderer) і сама програма
  * (main) — назви каналів і вигляд даних. Спільне для обох боків.
  */
-import type { BookTempo } from "@/lib/nota/omr-book"
+import type { BookTempo, BookWord } from "@/lib/nota/omr-book"
 import type { PdfOriginal } from "@/lib/nota/pdf-text"
 
 export type Lang = "uk" | "ru" | "en"
@@ -54,10 +54,11 @@ export type AddonResult = { id: string; error?: string }
  */
 /**
  * Відповідь на «розпізнати». mxl — файли MusicXML (рухи; chunks — шматки однієї партитури підряд, коли велику партитуру
- * читали кілька процесів разом); tempos — позначки темпу з книги розпізнавання (Audiveris не виводить їх у MusicXML).
+ * читали кілька процесів разом); tempos — позначки темпу з книги розпізнавання (Audiveris не виводить їх у MusicXML),
+ * words — слова зміни інструмента над нотоносцями («Piccolo»).
  */
 export type RecognizeReply =
-  | { mxl: Uint8Array[]; original?: PdfOriginal | null; skippedPages?: number[]; large?: boolean; chunks?: boolean; tempos?: BookTempo[] }
+  | { mxl: Uint8Array[]; original?: PdfOriginal | null; skippedPages?: number[]; large?: boolean; chunks?: boolean; tempos?: BookTempo[]; words?: BookWord[] }
   | { nota: string; remarks?: string[]; skipped?: string[] } | { via: "site" } | { cancelled: true }
 
 /** touch — режим «Сенсорний екран» у цьому вікні (позначка в меню «Перегляд»). */

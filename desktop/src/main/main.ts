@@ -601,6 +601,16 @@ const MIME: Record<string, string> = {
   ".txt": "text/plain; charset=utf-8",
 }
 
+/**
+ * Живі інструменти, що їдуть у самій програмі (scripts/assets.mjs), — поки їх немає в наборах доповнень на сайті.
+ * Флейта-пікколо: третя флейта оркестру бере її за словом «Piccolo» над нотами (lib/nota/instruments.ts DOUBLINGS);
+ * в одному файлі й попередній звук (1072).
+ */
+const BUNDLED_OVERLAYS: { program: number; url: string }[] = [
+  { program: 72, url: "/soundfonts/nota-piccolo-v1.sf3" },
+  { program: 1072, url: "/soundfonts/nota-piccolo-v1.sf3" },
+]
+
 function registerProtocol() {
   protocol.handle("app", async (req) => {
     const url = new URL(req.url)
@@ -611,8 +621,13 @@ function registerProtocol() {
       return html ? new Response(html, { headers: { "content-type": MIME[".html"] } }) : new Response("Gone", { status: 404 })
     }
     if (p === "/" || p === "") p = "/index.html"
-    // Звуки: список живих інструментів — лише зі встановлених доповнень; файли — спершу з доповнень.
-    if (p === "/soundfonts/overlays.json") return Response.json(installedOverlays(), { headers: { "cache-control": "no-cache" } })
+    // Звуки: список живих інструментів — із самої програми й зі встановлених доповнень (доповнення — першими:
+    // новіший запис того самого інструмента з набору заміняє вбудований); файли — спершу з доповнень.
+    if (p === "/soundfonts/overlays.json") {
+      const installed = installedOverlays()
+      const own = BUNDLED_OVERLAYS.filter((o) => !installed.some((i) => i.program === o.program))
+      return Response.json([...installed, ...own], { headers: { "cache-control": "no-cache" } })
+    }
     if (p.startsWith("/soundfonts/")) {
       const extra = addonSoundFile(p.slice("/soundfonts/".length))
       if (extra) return new Response(new Uint8Array(await readFile(extra)), { headers: { "content-type": "application/octet-stream", "cache-control": "no-cache" } })
@@ -835,7 +850,7 @@ function registerIpc() {
           detail: t("На цьому комп'ютері не запрацювало розпізнавання тексту, тож слова під нотами пропущено. Слова можна вписати в редакторі або розпізнати файл на сайті церкви — у нотному редакторі baptist.com.ua (потрібен інтернет)."),
         })
       // Текстовий шар — лише за першим разом (удруге, з 400 dpi, файл той самий).
-      return { mxl: r.mxl, original: dpi ? undefined : await pdfTextLayer(name, req.data), skippedPages: r.skipped, large: r.large, chunks: r.chunks, tempos: r.tempos }
+      return { mxl: r.mxl, original: dpi ? undefined : await pdfTextLayer(name, req.data), skippedPages: r.skipped, large: r.large, chunks: r.chunks, tempos: r.tempos, words: r.words }
     }
     if (settings.recognizeViaSite) return { via: "site" }
     // Старший за macOS 15 Mac: доповнення тут не працює — лише сайт, без пропозиції завантажити.
