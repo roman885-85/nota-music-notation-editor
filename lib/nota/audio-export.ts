@@ -19,7 +19,7 @@
  * живому програвачі (makeHall у lib/songbook-synth.ts).
  */
 
-import { CHURCH_IR, HALL_AMOUNT, HALL_LOW_CUT, hallImpulse } from "@/lib/songbook-synth"
+import { CHURCH_IR, HALL_AMOUNT, HALL_LOW_CUT, hallImpulse, makePresence } from "@/lib/songbook-synth"
 import { NOTA_OVERLAYS, kitOverlayProgram, selectProgram } from "@/lib/nota/instruments"
 
 export type AudioFormat = "wav" | "mp3"
@@ -46,6 +46,10 @@ export type RenderRequest = {
   channels: ChannelMix[]
   /** Хід роботи, 0…1. */
   onProgress?: (part: number) => void
+  /** Скільки залу (0…1); типово — HALL_AMOUNT, як у програвачі (склад — lib/nota/mix.ts). */
+  hall?: number
+  /** Присутність, дБ на 3 кГц (lib/nota/mix.ts); типово 0. */
+  presence?: number
 }
 
 /** 44 100 — звичайна частота для WAV і MP3; більша тут нічого не дала б. */
@@ -140,7 +144,7 @@ export async function renderScore(req: RenderRequest): Promise<Track> {
   }
   report(0.8)
 
-  const hall = await addHall(left, right)
+  const hall = await addHall(left, right, req.hall ?? HALL_AMOUNT, req.presence ?? 0)
   report(0.9)
   return limit(hall)
 }
@@ -168,7 +172,7 @@ function pause(): Promise<void> {
  * Зал церкви — точно той самий ланцюжок, що в програвачі: прямий звук плюс
  * відлуння. Тут офлайновий контекст надійний: це вузли без повідомлень.
  */
-async function addHall(left: Float32Array, right: Float32Array): Promise<Track> {
+async function addHall(left: Float32Array, right: Float32Array, amount: number, presence: number): Promise<Track> {
   const ctx = new OfflineAudioContext(2, left.length, SAMPLE_RATE)
   const buf = ctx.createBuffer(2, left.length, SAMPLE_RATE)
   buf.copyToChannel(left, 0)
@@ -181,7 +185,7 @@ async function addHall(left: Float32Array, right: Float32Array): Promise<Track> 
   dry.connect(ctx.destination)
 
   const wet = ctx.createGain()
-  wet.gain.value = HALL_AMOUNT
+  wet.gain.value = amount
   const pre = ctx.createDelay(0.2)
   const soft = ctx.createBiquadFilter()
   soft.type = "lowpass"
@@ -207,8 +211,11 @@ async function addHall(left: Float32Array, right: Float32Array): Promise<Track> 
     pre.delayTime.value = 0.022
     soft.frequency.value = 5200
   }
-  src.connect(dry)
-  src.connect(wet)
+  // Присутність — як у грі (lib/songbook-synth.ts getEngine): перед прямим звуком і залом.
+  const tone = makePresence(ctx, presence)
+  src.connect(tone)
+  tone.connect(dry)
+  tone.connect(wet)
   wet.connect(lowCut).connect(pre).connect(soft).connect(conv).connect(ctx.destination)
   src.start()
   const out = await ctx.startRendering()

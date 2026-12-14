@@ -134,6 +134,8 @@ export type Engine = {
   /** Гучність «сухого» звуку й відлуння залу (див. makeHall). */
   dry?: GainNode
   wet?: GainNode
+  /** Присутність: «дзвін» EQ на весь звук перед залом (setPresence). */
+  presence?: BiquadFilterNode
   /**
    * Скільки разів змінювалось звучання: додано чи замінено банк, змінено порядок банків (songReady).
    * Секвенсор розбирає ноти й розпаковує записи всього, що в них прозвучить, лише коли пісню
@@ -297,6 +299,25 @@ export function setHall(eng: Engine, amount: number) {
   if (eng.wet) eng.wet.gain.value = Math.max(0, Math.min(1, amount))
 }
 
+/** Присутність: середина «дзвону» EQ (Гц) і його ширина (Q). Скільки дБ — за складом (lib/nota/mix.ts). */
+export const PRESENCE_HZ = 3000
+export const PRESENCE_Q = 0.7
+
+/** «Дзвін» присутності на db дБ — однаковий у грі й у файлі (lib/nota/audio-export.ts). */
+export function makePresence(ctx: BaseAudioContext, db: number): BiquadFilterNode {
+  const f = ctx.createBiquadFilter()
+  f.type = "peaking"
+  f.frequency.value = PRESENCE_HZ
+  f.Q.value = PRESENCE_Q
+  f.gain.value = db
+  return f
+}
+
+/** Скільки присутності, дБ (0 — як записано). */
+export function setPresence(eng: Engine, db: number) {
+  if (eng.presence) eng.presence.gain.value = Math.max(-12, Math.min(12, db))
+}
+
 /**
  * Двигун. Викликати з натиску кнопки: iPhone дозволяє звук лише після дотику.
  * Банк — окремо, loadBank: слухач може перемикати звучання, не створюючи двигун заново.
@@ -315,13 +336,16 @@ export function getEngine(): Promise<Engine> {
     // із залом. Без цього навіть справжні записи звучать штучно, як із
     // синтезатора. Тому звук іде двома шляхами: прямий і через відлуння залу.
     const { dry, wet } = makeHall(ctx)
-    synth.connect(dry)
-    synth.connect(wet)
+    // Присутність (setPresence): 0 дБ — звук як записано.
+    const presence = makePresence(ctx, 0)
+    synth.connect(presence)
+    presence.connect(dry)
+    presence.connect(wet)
     // Відлуння дає зала вище — вбудоване штучне відлуння синтезатора не накладаємо зверху.
     synth.setSystemParameter("reverbGain", 0)
     const seq = new Sequencer(synth, { skipToFirstNoteOn: false })
     seq.loopCount = 0
-    return { ctx, synth, seq, bank: "", dry, wet }
+    return { ctx, synth, seq, bank: "", dry, wet, presence }
   })()
   engine.catch(() => {
     engine = null

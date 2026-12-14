@@ -62,6 +62,8 @@ const NAME_RULES: [RegExp, number][] = [
   [stem("фортеп|піаніно|пианино|рояль|piano|клавір|клавир|ф-но|ф-п"), 0],
   [word("pf"), 0],
   [stem("бас[- ]?гітар|бас[- ]?гитар|bass guitar|electric bass"), 33],
+  // Електрогітара — чиста (у поп- і диско-аранжуваннях — акорди «на рівному» звуці); раніше звучала класичною.
+  [stem("електрогітар|электрогитар|electric guitar|elec guitar|el guitar|e gtr|el gtr|elec gtr"), 27],
   [stem("гітар|гитар|guitar"), 24],
   [word("gtr"), 24],
   [stem("баян|акордеон|аккордеон|accordion|гармон"), 21],
@@ -191,6 +193,16 @@ export function chooseInstruments(doc: NotaDoc, ctx: AutoContext = {}): { doc: N
       pick.set(p.index, { program, why })
     }
   }
+
+  // Оркестр (3 смичкові партії й більше поруч із 4 духовими й більше): «Violin I», «Viola», «Violoncello» — це групи
+  // музикантів, а не солісти; грає запис групи (48: VSCO 2 CE, групи скрипок, альтів, віолончелей). Сольна скрипка
+  // на партії перших скрипок — «одним смичком», не як оркестр (запит власника 14.12: «Dancing Queen» має звучати,
+  // як живий оркестр). Контрабас лишається своїм записом (43): у групи низ — той самий тембр, а свій запис глибший.
+  const picked = [...pick.values()].map((c) => c.program)
+  const strings = picked.filter((p) => p >= 40 && p <= 43).length
+  const winds = picked.filter((p) => p >= 56 && p <= 79).length
+  if (strings >= 3 && winds >= 4)
+    for (const [i, c] of pick) if (c.program >= 40 && c.program <= 42) pick.set(i, { program: 48, why: `${c.why}: оркестрова група` })
 
   const out: NotaDoc = { ...doc, parts: doc.parts.map((p) => ({ ...p })) }
   const changes: string[] = []

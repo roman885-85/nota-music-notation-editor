@@ -9,7 +9,8 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { getEngine, loadBank, loadOverlays, markSong, songReady, type Engine } from "@/lib/songbook-synth"
+import { getEngine, HALL_AMOUNT, loadBank, loadOverlays, markSong, setHall, setPresence, songReady, type Engine } from "@/lib/songbook-synth"
+import { ensembleMix } from "@/lib/nota/mix"
 import { toMidi, soundLines, phraseHint, pedalChoice, versePlan, type SoundLine, type Timeline } from "@/lib/nota/midi"
 import { pedalInstrument } from "@/lib/nota/perform"
 import { renderFile, type AudioFormat } from "@/lib/nota/audio-export"
@@ -420,6 +421,11 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
     const eng = await getEngine()
     engRef.current = eng
     if (eng.ctx.state === "suspended") await eng.ctx.resume()
+    // Зал за складом: хор і орган — церква (HALL_AMOUNT), поп-оркестр з ударною установкою — студійніше й яскравіше
+    // (lib/nota/mix.ts).
+    const mix = doc ? ensembleMix(doc, HALL_AMOUNT) : null
+    setHall(eng, mix?.hall ?? HALL_AMOUNT)
+    setPresence(eng, mix?.presence ?? 0)
     // Банк: власний банк нот (повний General MIDI), якщо його ще нема на сервері — банк пісенника.
     let bankOk = false
     for (const url of NOTA_BANKS) {
@@ -464,7 +470,7 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
     eng.seq.playbackRate = stateRef.current.tempo / 100
     applyMix(eng)
     return eng
-  }, [built, applyMix])
+  }, [built, applyMix, doc])
 
   const play = useCallback(
     async (fromId?: string) => {
@@ -780,11 +786,14 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
           rate: stateRef.current.tempo / 100,
           channels,
           onProgress,
+          // Зал і присутність — як у грі: поп-оркестр звучить студійно (lib/nota/mix.ts).
+          hall: doc ? ensembleMix(doc, HALL_AMOUNT).hall : HALL_AMOUNT,
+          presence: doc ? ensembleMix(doc, HALL_AMOUNT).presence : 0,
         },
         format,
       )
     },
-    [built, lines],
+    [built, lines, doc],
   )
 
   // Межі клавіатури: від найнижчої до найвищої клавіші, що звучать у п'єсі.

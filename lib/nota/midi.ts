@@ -20,8 +20,10 @@ import { measureContexts, flattenVoice, eventId, staffOwner, type MeasureContext
 import { frettedKind, tabKey, tabPositions, type TabPos } from "./guitar"
 import { chordsOf, fifthOf, voiceChord, type ChordSymbol } from "./chord-play"
 import { autoPedal, organInstrument, pedalInstrument, perform } from "./perform"
-import { directionsOf, measureNavigation, navigationOf, wordTempo, type Direction } from "./directions"
+import { directionsOf, discoOf, measureNavigation, navigationOf, swingOf, wordTempo, type Direction } from "./directions"
+export { discoOf, swingOf } from "./directions"
 import type { NotaDoc, NotaEvent, NotaMeasure, NoteEvent, Tempo } from "./types"
+import { ensembleMix } from "./mix"
 import { measureRepeat } from "./types"
 
 export const PPQ = 480
@@ -168,6 +170,8 @@ export type MidiOptions = {
    * false — букви лише малюються, як до 26.11 (рядок у мікшері лишається, але мовчить).
    */
   chords?: boolean
+  /** Зведення складу (lib/nota/mix.ts): поп-оркестр — ритм-секція гучніша за оркестр. Типово так. */
+  mix?: boolean
 }
 
 /**
@@ -310,6 +314,13 @@ export function pedalChoice(doc: NotaDoc, programs: Record<string, number> = {})
 }
 
 /** Рядки звучання: партія/нотоносець, а в хорі — кожен голос окремо. */
+/**
+ * Останній канал програвача: 8 портів MIDI по 16 каналів. Синтезатор (spessasynth) додає порт, щойно той трапився в
+ * нотах. Було 4 порти (63): в оркестрі на 30 партій канали партій займають два порти, і на записане вібрато
+ * смичковим (вони в партитурі останні) каналів уже не лишалось.
+ */
+const LAST_CHANNEL = 127
+
 export function soundLines(doc: NotaDoc, programs: Record<string, number> = {}, guitarStrings = GUITAR_BY_STRING, ports = true): SoundLine[] {
   const lines: SoundLine[] = []
   let channel = 0
@@ -321,10 +332,23 @@ export function soundLines(doc: NotaDoc, programs: Record<string, number> = {}, 
     used.set(label, n)
     return n > 1 ? `${label} ${n}` : label
   }
+  // У першому порту для партій 15 каналів (десятий — ударні). Більший склад (оркестр: 30 партій) — на наступних портах
+  // MIDI (порт = канал / 16), як і прийоми гри; без портів (ports = false: файл MIDI для інших програм) зайві рядки
+  // ділять 15-й канал, як раніше. До 14.12 так було й у програвачі: в оркестровій партитурі «Dancing Queen» 16 рядків
+  // (литаври, голоси, гітара, фортепіано, бас-гітара, арфа, усі смичкові) грали одним каналом — одним інструментом.
+  const lastChannel = ports ? LAST_CHANNEL : 15
   const nextChannel = () => {
     const c = channel++
-    if (channel === 9) channel++
-    return c > 15 ? 15 : c
+    if (channel % 16 === 9) channel++
+    return c > lastChannel ? lastChannel : c
+  }
+  // Ударні: кожна установка — свій канал ударних (десятий канал порту: 9, 25, 41, 57), обидва нотоносці однієї партії —
+  // один канал. Оркестрова перкусія й установка гурту на одному каналі грали одним набором: програвач ставить каналу
+  // інструмент рядка, і перемагав останній. Без портів — усі на 9-му.
+  const kitChannels = new Map<number, number>()
+  const kitChannel = (pi: number) => {
+    if (!kitChannels.has(pi)) kitChannels.set(pi, ports ? Math.min(57, 9 + 16 * kitChannels.size) : 9)
+    return kitChannels.get(pi)!
   }
   doc.parts.forEach((part, pi) => {
     part.staves.forEach((st, local) => {
@@ -340,8 +364,8 @@ export function soundLines(doc: NotaDoc, programs: Record<string, number> = {}, 
         // октавою нижче запису); ноти з MIDI — як записано (lib/nota/instruments.ts lineSounds).
         const sounds = lineSounds(part, program)
         lines.push({
-          // Ударні — завжди 10-й канал (9 з нуля): там кожна клавіша — свій ударний.
-          channel: part.kit ? 9 : nextChannel(),
+          // Ударні — 10-й канал порту (9 з нуля): там кожна клавіша — свій ударний.
+          channel: part.kit ? kitChannel(pi) : nextChannel(),
           label,
           role,
           staff,
@@ -378,7 +402,8 @@ export function soundLines(doc: NotaDoc, programs: Record<string, number> = {}, 
       l.mutedChannel = free[5]
     }
   }
-  let tc = 16
+  // Канали гітар і прийомів — після каналів партій на наступних портах.
+  let tc = ports ? Math.max(16, channel) : 16
   // Гітари, яким не вистачило каналів першого порту (друга й третя гітара табулатури: у рок-табі дві гітари, бас і
   // ударні — звичайна річ), — теж по струнах: канали струн 2–6 і приглушених беремо на наступних портах, перед
   // каналами прийомів (гра по струнах — основний звук гітари, прийоми — окремі ноти). Без цього перша гітара
@@ -390,7 +415,7 @@ export function soundLines(doc: NotaDoc, programs: Record<string, number> = {}, 
       if (l.kit || l.stringChannels || !part || part.program == null || !GUITAR_STRINGS[part.program]) continue
       const got: number[] = []
       let c = tc
-      while (got.length < 6 && c <= 63) {
+      while (got.length < 6 && c <= LAST_CHANNEL) {
         if (c % 16 !== 9) got.push(c)
         c++
       }
@@ -419,18 +444,21 @@ export function soundLines(doc: NotaDoc, programs: Record<string, number> = {}, 
     for (const k of TECHNIQUE_KINDS) {
       if (!techOf.get(l.staff)?.has(k)) continue
       if (tc % 16 === 9) tc++
-      if (tc > 63) break
+      if (tc > LAST_CHANNEL) break
       ;(l.techChannels ??= {})[k] = tc++
     }
   }
   // Записане вібрато витриманих нот (AUTO_TECHNIQUES) у нотах не позначають — його вибирає «виконавець» за довжиною
   // ноти. Канали — кожному рядку, після каналів позначених прийомів (тим — першість, коли каналів забракне: тоді
-  // вібрато дає колесо модуляції, як раніше).
-  for (const l of lines) {
+  // вібрато дає колесо модуляції, як раніше). Спершу — рядкам, у чийого інструмента такий запис є (за нотами, а не
+  // за вибором у мікшері: канали мають бути ті самі): у великому складі на всіх каналів не стає, і фортепіано, арфа
+  // чи голоси, яким записане вібрато не потрібне, забирали їх у смичкових.
+  const recorded = (l: SoundLine) => AUTO_TECHNIQUES.some((k) => techniqueProgram(doc.parts[l.part]?.program ?? 0, k) !== undefined)
+  for (const l of [...lines.filter(recorded), ...lines.filter((l) => !recorded(l))]) {
     if (l.kit || l.stringChannels || l.chords) continue
     for (const k of AUTO_TECHNIQUES) {
       if (tc % 16 === 9) tc++
-      if (tc > 63) break
+      if (tc > LAST_CHANNEL) break
       ;(l.techChannels ??= {})[k] = tc++
     }
   }
@@ -1201,6 +1229,29 @@ function beatQuarters(beat: string | undefined): number {
   return (d.base === 0 ? 8 : 4 / d.base) * (2 - 1 / 2 ** d.dots)
 }
 
+/**
+ * Тік у свінгу: у кожній чверті перша вісімка розтягується до ratio долі, друга стискається (лінійно в обох
+ * половинах; долі — від кінця такту, тож і затакт стоїть на сітці). Сильні долі й темп не міняються.
+ */
+export function swingTick(t: number, spans: { start: number; end: number; ratio: number }[]): number {
+  let lo = 0
+  let hi = spans.length - 1
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1
+    const sp = spans[mid]
+    if (t < sp.start) hi = mid - 1
+    else if (t >= sp.end) lo = mid + 1
+    else {
+      const pos = (((t - sp.end) % PPQ) + PPQ) % PPQ
+      const base = t - pos
+      const half = PPQ / 2
+      const at = sp.ratio * PPQ
+      return Math.round(base + (pos <= half ? (pos / half) * at : at + ((pos - half) / half) * (PPQ - at)))
+    }
+  }
+  return t
+}
+
 function tempoQpm(t: Tempo | undefined): number | null {
   if (!t) return null
   // Лише слово («Andante», «Умеренно») — темп за словом (lib/nota/directions.ts); раніше 96.
@@ -1665,6 +1716,7 @@ export function toMidi(input: NotaDoc, opts: MidiOptions = {}): {
   // Повтор такту (%) звучить нотами тактів, які він повторює.
   const doc = resolveMeasureRepeats(input)
   const ctx = measureContexts(doc)
+  const mix = opts.mix === false ? null : ensembleMix(doc, 0)
   const lines = soundLines(doc, opts.programs, opts.guitarStrings, opts.techniques ?? true)
   /** Рядок буквених акордів (якщо в нотах є букви) і самі букви в порядку звучання — граються після тактів. */
   const chordLine = lines.find((l) => l.chords)
@@ -1893,6 +1945,35 @@ export function toMidi(input: NotaDoc, opts: MidiOptions = {}): {
     })))
   }
 
+  // Свінг (swingOf): слово над тактом — у позначенні темпу чи ремарці над нотою; діє до слова «рівно».
+  const swingWord = doc.measures.map((m) => {
+    let said = swingOf(m.tempo?.text)
+    const look = (list: NotaEvent[]) => {
+      for (const e of list) {
+        if (said !== undefined) return
+        if ("tup" in e) look(e.e)
+        else said = swingOf(e.tempo?.text) ?? swingOf(e.txt)
+      }
+    }
+    for (const sm of m.s) for (const v of sm?.v ?? []) if (said === undefined) look(v)
+    return said
+  })
+  let swing = 0
+  const swingSpans: { start: number; end: number; ratio: number }[] = []
+  // Диско (discoOf): лише позначення темпу (над тактом чи при ноті), не будь-яка ремарка.
+  const discoWord = doc.measures.map((m) => {
+    let said = discoOf(m.tempo?.text)
+    const look = (list: NotaEvent[]) => {
+      for (const e of list) {
+        if (said !== undefined) return
+        if ("tup" in e) look(e.e)
+        else said = discoOf(e.tempo?.text)
+      }
+    }
+    for (const sm of m.s) for (const v of sm?.v ?? []) if (said === undefined) look(v)
+    return said
+  })
+  let disco = false
   for (const { mi, pass, occ, cut, mute } of order) {
     const measure = doc.measures[mi]
     const mc = ctx[mi]
@@ -1904,6 +1985,10 @@ export function toMidi(input: NotaDoc, opts: MidiOptions = {}): {
     const cutLen = cut === undefined ? undefined : Math.round(cut * WHOLE)
     const muteLen = mute === undefined ? undefined : Math.round(mute * WHOLE)
     const mLen = cutLen ?? Math.round(toNum(mc.length) * WHOLE)
+    if (swingWord[mi] !== undefined) swing = swingWord[mi]!
+    if (discoWord[mi] !== undefined) disco = discoWord[mi]!
+    // У складних розмірах (6/8, 12/8) вісімки й так потрійні — свінгу там немає.
+    if (swing && !(mc.time.unit >= 8 && mc.time.beats % 3 === 0)) swingSpans.push({ start: mStart, end: mStart + mLen, ratio: swing })
     // Ноти такту від цього місця мовчать (окремий затакт куплету) — і акорди теж.
     if (muteLen !== undefined && chordLine) chordStops.push(mStart + muteLen)
     sayTempo(measure.tempo, mStart, mi === 0)
@@ -2280,7 +2365,12 @@ export function toMidi(input: NotaDoc, opts: MidiOptions = {}): {
             // Ударні: тремоло від трьох рисок — дріб; у наборі із записаним дробом (оркестрові) звучить ним — одна
             // нота на всю тривалість замість частих повторів удару (lib/nota/drums.ts ROLL_KEYS).
             const kitProgram = staffLines[0]?.program ?? 0
-            const struck = kit ? drumKey(note.n[k], note.dk?.[k]) : 0
+            let struck = kit ? drumKey(note.n[k], note.dk?.[k]) : 0
+            // Диско: закритий хет на слабкій вісімці без власної голівки чи ключа — відкритий (discoOf).
+            if (disco && struck === 42 && note.dk?.[k] == null && !note.head && !note.heads?.[k] && len <= WHOLE / 8 + 1) {
+              const inBeat = (at - mStart) % (WHOLE / 4)
+              if (Math.abs(inBeat - WHOLE / 8) < WHOLE / 64) struck = 46
+            }
             const roll = kit && useTech && (note.trem ?? 0) >= 3 ? rollKey(struck, kitProgram) : undefined
             const midi = kit ? kitKey(roll ?? struck, kitProgram) : midiOf(p) + ottava
             const receivers = targets[k] ?? staffLines.slice(0, 1)
@@ -2523,6 +2613,13 @@ export function toMidi(input: NotaDoc, opts: MidiOptions = {}): {
   }
   tempos.sort((a, b) => a.tick - b.tick)
 
+  // Свінг: ноти зсуваються всередині долі (swingTick), темп і сильні долі — ті самі.
+  if (swingSpans.length)
+    for (const n of notes) {
+      n.start = swingTick(n.start, swingSpans)
+      n.end = Math.max(n.start + 1, swingTick(n.end, swingSpans))
+      n.due = Math.max(n.start + 1, swingTick(n.due, swingSpans))
+    }
   const totalTicks = tick
   // «Виконавець» (lib/nota/perform.ts): фраза дихає, вдих на розділових знаках, легато й
   // повторені ноти, наприкінці сповільнення. Лише для гри й файлів «як музиканти»
@@ -2603,7 +2700,7 @@ export function toMidi(input: NotaDoc, opts: MidiOptions = {}): {
   // названий порт дістає канали 0–15, наступний — 16–31; доріжки без порту беруть найменший названий. Тож основні
   // доріжки рядків самі називають порт 0 — інакше єдиний названий порт 1 став би «першим», і прийоми лягли б на
   // ті самі канали, що й партії.
-  const ported = useTech && lines.some((l) => l.techChannels || (l.mutedChannel ?? 0) > 15)
+  const ported = useTech && lines.some((l) => l.techChannels || (l.mutedChannel ?? 0) > 15 || l.channel > 15)
   // Випередження (lib/nota/onset-lead.ts): нота записаного інструмента береться раніше на стільки, скільки її запис
   // розгортається до половини гучності, — тоді вона звучить у долю разом із роялем і сусідніми нотами своєї партії.
   // Не більше MAX_LEAD_MS: довший розгін — уже характер звуку (струнні «повільні»), а не запізнення.
@@ -2632,8 +2729,15 @@ export function toMidi(input: NotaDoc, opts: MidiOptions = {}): {
     // Гучність і місце в стерео партії з нот (NotaPart.volume / pan; Guitar Pro зводить доріжки сам): гучність
     // каналу CC 7 — 100 × √(частка амплітуди) (крива гучності GM: амплітуда ~ квадрат значення), не вище 127.
     const part = doc.parts[line.part]
-    const lineVolume = (base: number) => Math.max(1, Math.min(127, Math.round(base * Math.sqrt(Math.max(0, part?.volume ?? 1)))))
-    const linePan = part?.pan !== undefined ? Math.max(0, Math.min(127, Math.round(64 + part.pan * 63))) : (PAN[line.role] ?? 64)
+    // Зведення складу (lib/nota/mix.ts): у поп-оркестрі ритм-секція гучніша, оркестр тихший — множиться на гучність людини.
+    const lineVolume = (base: number) =>
+      Math.max(1, Math.min(127, Math.round(base * Math.sqrt(Math.max(0, (part?.volume ?? 1) * (mix?.gains[line.part] ?? 1))))))
+    // Панорама: своя в партії; голос хору — за роллю; в оркестрі — місце інструмента на сцені (lib/nota/mix.ts).
+    const seatPan = mix?.pans[line.part]
+    const linePan =
+      part?.pan !== undefined
+        ? Math.max(0, Math.min(127, Math.round(64 + part.pan * 63)))
+        : (PAN[line.role] ?? (seatPan !== undefined ? Math.round(64 + seatPan * 63) : 64))
     // Гітара по струнах (п. 70): кожна струна — свій канал, легато й слайд — вигином висоти.
     const gcfg = line.stringChannels ? GUITAR_STRINGS[line.program] : undefined
     if (gcfg) {
@@ -2694,8 +2798,9 @@ export function toMidi(input: NotaDoc, opts: MidiOptions = {}): {
       twinTrack = trackChunk(tev)
     }
     const evs: MidiEv[] = []
-    const ch = line.channel
-    if (ported) evs.push({ tick: 0, order: -1, bytes: meta(0x21, [0]) })
+    // Канал рядка — на порту channel / 16 (великий склад, soundLines), у байтах подій — channel % 16.
+    const ch = line.channel & 15
+    if (ported) evs.push({ tick: 0, order: -1, bytes: meta(0x21, [line.channel >> 4]) })
     evs.push({ tick: 0, order: 0, bytes: meta(0x03, textBytes(line.label)) })
     // Банк (CC 0), потім програма: попередні звуки (1000 + програма) — банк 1 (п. 62).
     if (!line.kit) evs.push({ tick: 0, order: 1, bytes: [0xb0 | ch, 0, bankOfProgram(line.program)] })
@@ -2769,8 +2874,13 @@ export function toMidi(input: NotaDoc, opts: MidiOptions = {}): {
     tracks.push(trackChunk(evs))
   }
 
-  const header = [0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 1, 0, tracks.length, (PPQ >> 8) & 0xff, PPQ & 0xff]
-  const bytes = new Uint8Array([...header, ...tracks.flat()])
+  // Доріжки — за зростанням порту: синтезатор (spessasynth) дає порту 16 каналів у тому порядку, в якому порт уперше
+  // трапився серед доріжок, а програвач і мікшер рахують канал як порт × 16 + канал. Канали прийомів першого рядка
+  // (порт 2) йшли б раніше за рядки великого складу на порту 1 — і порти помінялись би місцями.
+  const portOf = (t: number[]) => (t[9] === 0xff && t[10] === 0x21 ? t[12] : 0)
+  const ordered = ported ? [tracks[0], ...tracks.slice(1).map((t, i) => ({ t, i, p: portOf(t) })).sort((a, b) => a.p - b.p || a.i - b.i).map((x) => x.t)] : tracks
+  const header = [0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 1, 0, ordered.length, (PPQ >> 8) & 0xff, PPQ & 0xff]
+  const bytes = new Uint8Array([...header, ...ordered.flat()])
 
   // ── Часова шкала для підсвічування (ноти) і клавіатури (клавіші кожної партії) ──
   const lineIndex = new Map(lines.map((l, i) => [l, i]))
