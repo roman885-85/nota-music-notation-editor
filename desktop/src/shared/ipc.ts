@@ -2,6 +2,7 @@
  * Що передають одне одному вікно редактора (renderer) і сама програма
  * (main) — назви каналів і вигляд даних. Спільне для обох боків.
  */
+import type { BookTempo } from "@/lib/nota/omr-book"
 import type { PdfOriginal } from "@/lib/nota/pdf-text"
 
 export type Lang = "uk" | "ru" | "en"
@@ -51,7 +52,13 @@ export type AddonResult = { id: string; error?: string }
  * nota — PDF прочитано точно, за набором. remarks — места в нотах и их виде, которые просят проверить (приоритеты 1–2);
  * skipped — надписи и знаки игры, которые не вошли (приоритет 3): показываются после открытия.
  */
-export type RecognizeReply = { mxl: Uint8Array[]; original?: PdfOriginal | null; skippedPages?: number[]; large?: boolean } | { nota: string; remarks?: string[]; skipped?: string[] } | { via: "site" } | { cancelled: true }
+/**
+ * Відповідь на «розпізнати». mxl — файли MusicXML (рухи; chunks — шматки однієї партитури підряд, коли велику партитуру
+ * читали кілька процесів разом); tempos — позначки темпу з книги розпізнавання (Audiveris не виводить їх у MusicXML).
+ */
+export type RecognizeReply =
+  | { mxl: Uint8Array[]; original?: PdfOriginal | null; skippedPages?: number[]; large?: boolean; chunks?: boolean; tempos?: BookTempo[] }
+  | { nota: string; remarks?: string[]; skipped?: string[] } | { via: "site" } | { cancelled: true }
 
 /** touch — режим «Сенсорний екран» у цьому вікні (позначка в меню «Перегляд»). */
 export type DocStatePayload = { dirty: boolean; title: string; empty: boolean; touch?: boolean }
@@ -133,5 +140,5 @@ export type NotaBridge = {
   recognize: (req: { name: string; data: Uint8Array; lang?: string; dpi?: number }) => Promise<RecognizeReply>
   recognizeCancel: () => void
   /** Яку сторінку читають зараз. */
-  onRecognizeProgress: (cb: (p: { sheet: number; total: number }) => void) => () => void
+  onRecognizeProgress: (cb: (p: { sheet: number; total: number; eta?: number }) => void) => () => void
 }

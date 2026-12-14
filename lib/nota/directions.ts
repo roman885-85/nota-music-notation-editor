@@ -25,6 +25,8 @@ const TEMPO_WORDS: [RegExp, number][] = [
   [/\bandante\b|анданте/i, 76],
   [/\ballegretto\b/i, 112],
   [/\bmoderato\b|модерато|\bmoderate\b/i, 100],
+  // Allegro vivace (molto, assai) — швидше за allegro: «(Opt. accel. to) Allegro Vivace» після ♩ = 150 у «Waterloo».
+  [/\ballegro\s+(vivace|molto|assai)\b/i, 160],
   [/\ballegro\b|аллегро|алегро/i, 132],
   [/\bvivace\b/i, 150],
   [/\bvivo\b/i, 140],
@@ -53,6 +55,42 @@ export function wordTempo(text: string | undefined): number | null {
   const t = text.trim()
   for (const [re, qpm] of TEMPO_WORDS) if (re.test(t)) return qpm
   return null
+}
+
+/**
+ * Свінг словом над тактом: «Shuffle», «Bright shuffle», «Swing» — вісімки нерівні (перша довша, друга — на третій
+ * третині долі); «Straight», «even 8ths», «not shuffle feel» — знову рівні. Повертає частку долі, з якої звучить
+ * друга вісімка (2/3 — «тріольний» shuffle, 0,62 — легший свінг), 0 — рівно, undefined — слово не про це.
+ * «Dancing Queen – Waterloo» (Alfred): «Bright shuffle ♩ = 150 (♫ = ♩♪)» — раніше грався рівними вісімками.
+ */
+export function swingOf(text: string | undefined): number | undefined {
+  const t = String(text ?? "").toLowerCase()
+  if (!t) return undefined
+  if (/not\s+(?:a\s+)?(?:shuffle|swing)|straight|even\s*(?:8|eighth)|no\s+swing|без\s+свінг|без\s+свинг|рівн(?:ими|і)\s+вісім|ровн(?:ыми|ые)\s+восьм/.test(t)) return 0
+  if (/shuffle|шафл|шаффл/.test(t)) return 2 / 3
+  if (/light\s+swing|easy\s+swing|легк(?:ий|ім)\s+свін|легк(?:ий|ом)\s+свин/.test(t)) return 0.6
+  if (/swing|свінг|свинг/.test(t)) return 0.64
+  return undefined
+}
+
+/**
+ * Диско (слово в позначенні темпу: «Moderate disco»): хет на слабкій вісімці звучить відкритим. Так диско грають і
+ * так пишуть: «+» (закритий) на долі, «o» (відкритий) на «і», пунктирна ліга до наступного закритого («Dancing Queen»
+ * в оркестровці Alfred). Значків «+» і «o» розпізнавання (Audiveris) не читає, тож без цього правила весь хет звучав
+ * закритим і глухим: хет у звірці з записом оркестру був на 6 дБ тихіший за бочку, ніж треба (14.12.2026).
+ * true — диско, false — інший темп словами (стиль змінився: «Bright shuffle»), undefined — слів немає.
+ */
+export function discoOf(text: string | undefined): boolean | undefined {
+  if (!text?.trim()) return undefined
+  return /disco|диско/i.test(text)
+}
+
+/**
+ * Слова темпу чи манери гри — позначення темпу, а не ремарка: «Allegro Vivace», «Bright shuffle», «not shuffle feel»,
+ * «Moderate disco». Так розпізнавання (lib/nota/omr-book.ts) відрізняє позначку над системою від інших слів.
+ */
+export function styleText(text: string | undefined): boolean {
+  return wordTempo(text) !== null || swingOf(text) !== undefined || discoOf(text) === true
 }
 
 /** Що вказівка каже програвачу. */

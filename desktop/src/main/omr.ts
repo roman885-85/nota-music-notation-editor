@@ -16,11 +16,13 @@
 import { nativeImage } from "electron"
 import { spawn, type ChildProcess } from "node:child_process"
 import { existsSync, readFileSync } from "node:fs"
-import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises"
 import os from "node:os"
 import { delimiter, extname, join } from "node:path"
+import { unzipMxl } from "@/lib/nota/musicxml-import"
+import { bookTempos, measureCount, parseOcrLog, placeTempos, type BookTempo } from "@/lib/nota/omr-book"
 import { ocrLanguages } from "@/lib/nota/omr-lang"
-import { exportSheetsArgs, largePageArgs, sheetWatcher } from "@/lib/nota/omr-sheets"
+import { AUDIVERIS_DRUM_SET, AUDIVERIS_LOGBACK, audiverisConfigDir, exportSheetsArgs, largePageArgs, omrWorkers, pageChunks, progressPool, sheetWatcher } from "@/lib/nota/omr-sheets"
 import { pdfOriginal, type PdfOriginal } from "@/lib/nota/pdf-text"
 
 /**
@@ -39,7 +41,9 @@ export function localOmrSupported(): boolean {
 /** dir — Audiveris і мови; java — шлях до java (своя з доповнення чи системна). */
 export type OmrModule = { dir: string; java: string }
 
-let current: ChildProcess | null = null
+/** Процеси Audiveris, що працюють зараз (великі партитури читають кілька разом, кожен — свої сторінки). */
+const running = new Set<ChildProcess>()
+let busy = false
 let cancelled = false
 
 /** Модуль на місці й цілий (Java перевіряється окремо). */
@@ -66,10 +70,36 @@ function launchConfig(app: string): { classpath: string; main: string; options: 
   return { classpath: cp.join(delimiter), main, options }
 }
 
-/** Скільки пам'яті дати Java: половину, але від 1 до 4 ГБ. */
-function heap(): string {
-  const mb = Math.floor(os.totalmem() / 1024 / 1024 / 2)
-  return `-Xmx${Math.max(1024, Math.min(4096, mb))}m`
+/** Скільки процесів і пам'яті: один процес — половину пам'яті, від 1 до 4 ГБ; велика партитура — кілька (omrWorkers). */
+function workersFor(pages: number, large: boolean): { count: number; heapMb: number } {
+  return omrWorkers(pages, large, os.totalmem() / 2 ** 20, os.cpus().length)
+}
+
+/**
+ * Темп із книги Audiveris (він його читає, але не виводить у MusicXML; lib/nota/omr-book.ts): sheets — виведені
+ * сторінки по порядку, files — виведені .mxl (рухи) цього запуску, first — номер першого з них серед усіх файлів.
+ * Не вийшло — без темпу, як і раніше (розпізнавання від цього не падає).
+ */
+async function tempoMarks(out: string, sheets: number[], files: Uint8Array[], first: number, ocrLog: string): Promise<BookTempo[]> {
+  try {
+    const omr = join(out, "score.omr")
+    if (!existsSync(omr) || !files.length) {
+      console.log(`[nota] темп: книги ${existsSync(omr) ? "є" : "немає"}, файлів ${files.length}`)
+      return []
+    }
+    // Слова Tesseract (AUDIVERIS_LOGBACK): позначка, яку Audiveris викинув разом зі сміттям у рядку, — звідти.
+    const ocr = existsSync(ocrLog) ? parseOcrLog(await readFile(ocrLog, "utf8")) : undefined
+    const marks = await bookTempos(new Uint8Array(await readFile(omr)), sheets, ocr)
+    if (!marks.length) {
+      console.log(`[nota] темпу в книзі розпізнавання немає (сторінки ${sheets.join(",")})`)
+      return []
+    }
+    const counts = await Promise.all(files.map(async (f) => measureCount(await unzipMxl(f.buffer.slice(f.byteOffset, f.byteOffset + f.byteLength) as ArrayBuffer))))
+    return placeTempos(marks, counts, first)
+  } catch (err) {
+    console.warn("[nota] темп із книги розпізнавання не прочитано:", (err as Error).message)
+    return []
+  }
 }
 
 /** Audiveris не бере картинки понад 20 мегапікселів — такі зменшуємо (PNG і JPG). */
@@ -107,99 +137,169 @@ const OCR_BROKEN = /UnsatisfiedLinkError|UnavailableOcrException|jnileptonica|jn
  * Розпізнати файл. Повертає .mxl кожної частини (і чи довелось обійтись без слів); помилки — зрозумілими словами.
  * lang — мова програми (uk, ru, en): нею читаються слова (lib/nota/omr-lang.ts); без неї — усі три мови.
  * skipped — номери сторінок, які не ввійшли в ноти (без нотоносців чи нечитані), а решта вдалась.
- * onSheet — яку сторінку читають зараз (із журналу Audiveris).
+ * onSheet — скільки сторінок уже прочитано (із журналу Audiveris; «сторінка X з Y» — наступна за прочитаними) і
+ * скільки ще чекати, с (omr-sheets.ts progressPool).
+ * chunks — велику партитуру читали кілька процесів, кожен свої сторінки підряд (omrWorkers): файли — шматки однієї
+ * партитури по черзі (lib/nota/omr-join.ts зводить їх разом). tempos — позначки темпу з книги Audiveris, по файлах.
  */
-export async function recognizeLocal(mod: OmrModule, name: string, data: Uint8Array, lang?: string, dpi?: number, onSheet?: (sheet: number, total: number) => void): Promise<{ mxl: Uint8Array[]; textSkipped: boolean; skipped: number[]; large: boolean }> {
+export async function recognizeLocal(
+  mod: OmrModule,
+  name: string,
+  data: Uint8Array,
+  lang?: string,
+  dpi?: number,
+  onSheet?: (sheet: number, total: number, eta?: number) => void,
+): Promise<{ mxl: Uint8Array[]; textSkipped: boolean; skipped: number[]; large: boolean; chunks: boolean; tempos: BookTempo[] }> {
   const java = mod.java
   if (!existsSync(java) || !omrReady(mod.dir)) throw new Error("Доповнення «Розпізнавання без інтернету» пошкоджене чи зникла Java — встановіть його знову («Файл → Доповнення»)")
-  if (current) throw new Error("Уже розпізнається інший файл — зачекайте, будь ласка")
-  const work = await mkdtemp(join(os.tmpdir(), "nota-omr-"))
+  if (busy) throw new Error("Уже розпізнається інший файл — зачекайте, будь ласка")
+  busy = true
   cancelled = false
+  const work = await mkdtemp(join(os.tmpdir(), "nota-omr-"))
   try {
     // Ім'я — латиницею: Java без UTF-8 у системі ламає кириличні шляхи.
     const ext = (extname(name).toLowerCase() || ".pdf").replace(/[^.a-z0-9]/g, "")
     const input = join(work, `score${ext}`)
     await writeFile(input, fitImage(Buffer.from(data), ext))
-    const out = join(work, "out")
     const app = join(mod.dir, "app")
+    const tessdata = join(mod.dir, "tessdata")
     const { classpath, main, options } = launchConfig(app)
     // Великі аркуші — з більшою роздільністю; часу — за кількістю сторінок (30 хв обривали 20-сторінкову партитуру).
     const page = ext === ".pdf" ? await pdfPageSize(data) : null
     const large = page ? largePageArgs(page.width, page.height) : null
-    const limit = Math.max(30, (page?.pages ?? 1) * (large ? 15 : 8)) * 60_000
-    let sheets = sheetWatcher(onSheet)
-    const run = (withText: boolean) =>
-      audiveris(java, app, classpath, [
-        ...options,
-        heap(),
-        "-Djava.awt.headless=true",
-        "-Dsun.java2d.uiScale=1",
-        `-Djava.io.tmpdir=${work}`,
-        main,
-        "-batch",
-        "-transcribe",
-        "-export",
-        "-constant",
-        `org.audiveris.omr.text.Language.defaultSpecification=${ocrLanguages(lang)}`,
-        ...(withText ? [] : ["-constant", "org.audiveris.omr.text.tesseract.TesseractOCR.useOCR=false"]),
-        // Удруге — з більшою роздільністю (густий запис: гітарні п'єси, оркестрові партитури), як на сайті (lib/nota-omr.ts).
-        ...(dpi ? ["-constant", `org.audiveris.omr.image.ImageLoading.pdfResolution=${dpi}`] : []),
-        ...(large ?? []),
-        "-output",
-        out,
-        "--",
-        input,
-      ], join(mod.dir, "tessdata"), limit, (chunk) => sheets.add(chunk))
-    let textSkipped = false
-    let r = await run(true)
-    if (!cancelled && r.code !== 0 && OCR_BROKEN.test(r.text)) {
-      textSkipped = true
+    const pages = page?.pages ?? 1
+    // Велика партитура — кількома процесами разом, кожен свої сторінки підряд (omr-sheets.ts omrWorkers).
+    const plan = workersFor(pages, !!large)
+    const chunks: (number[] | null)[] = plan.count > 1 ? pageChunks(pages, plan.count) : [null]
+    const pool = progressPool(pages, onSheet, large ? 50 : 25)
+    // Своя домашня тека Audiveris на цей запуск — з доповненням до його карти ударних (omr-sheets.ts).
+    const home = join(work, "home")
+    const config = join(home, ...audiverisConfigDir(process.platform))
+    await mkdir(config, { recursive: true })
+    await writeFile(join(config, "drum-set.xml"), AUDIVERIS_DRUM_SET)
+    // Журнал Audiveris — як у нього, і ще слова Tesseract у файл кожного процесу (для темпу, omr-book.ts).
+    const logback = join(work, "logback.xml")
+    await writeFile(logback, AUDIVERIS_LOGBACK)
+
+    /** Шматок книги (sheets; null — уся): розпізнати й вивести; сторінки без нот — пропустити, решту вивести з книги. */
+    const book = async (k: number, sheets: number[] | null, heapMb: number) => {
+      const out = join(work, `out${k}`)
+      const tmp = join(work, `tmp${k}`)
       await rm(out, { recursive: true, force: true })
-      sheets = sheetWatcher(onSheet)
-      r = await run(false)
-    }
-    // Одна сторінка без нот (обкладинка, список інструментів) валить увесь твір: решту виводимо з книги (omr-sheets.ts).
-    let skipped: number[] = []
-    const split = !cancelled && r.code !== 0 ? sheets.split() : null
-    if (split && existsSync(join(out, "score.omr"))) {
-      const again = await audiveris(java, app, classpath, [
-        ...options,
-        heap(),
-        "-Djava.awt.headless=true",
-        `-Djava.io.tmpdir=${work}`,
-        main,
-        ...(large ?? []),
-        ...exportSheetsArgs(split.good, out, join(out, "score.omr")),
-      ], join(mod.dir, "tessdata"), limit)
-      if (again.code === 0) {
-        skipped = split.bad
-        r = again
+      await mkdir(tmp, { recursive: true })
+      const ocrLog = join(tmp, "ocr-words.log")
+      await rm(ocrLog, { force: true })
+      const progress = pool.worker(k, sheets?.length ?? pages)
+      const limit = Math.max(30, (sheets?.length ?? pages) * (large ? 15 : 8)) * 60_000
+      const java0 = [...options, `-Xmx${heapMb}m`, `-Dlogback.configurationFile=${logback}`, `-Dnota.ocrwords=${ocrLog}`, "-Djava.awt.headless=true", "-Dsun.java2d.uiScale=1", `-Djava.io.tmpdir=${tmp}`, main]
+      let watch = sheetWatcher(() => progress.sheet())
+      const run = (withText: boolean) =>
+        audiveris(java, app, classpath, [
+          ...java0,
+          "-batch",
+          "-transcribe",
+          "-export",
+          "-constant",
+          `org.audiveris.omr.text.Language.defaultSpecification=${ocrLanguages(lang)}`,
+          ...(withText ? [] : ["-constant", "org.audiveris.omr.text.tesseract.TesseractOCR.useOCR=false"]),
+          // Удруге — з більшою роздільністю (густий запис: гітарні п'єси, оркестрові партитури), як на сайті (lib/nota-omr.ts).
+          ...(dpi ? ["-constant", `org.audiveris.omr.image.ImageLoading.pdfResolution=${dpi}`] : []),
+          ...(large ?? []),
+          ...(sheets ? ["-sheets", ...sheets.map(String)] : []),
+          "-output",
+          out,
+          "--",
+          input,
+        ], tessdata, limit, home, (chunk) => watch.add(chunk))
+      let textSkipped = false
+      let r = await run(true)
+      if (!cancelled && r.code !== 0 && OCR_BROKEN.test(r.text)) {
+        textSkipped = true
+        await rm(out, { recursive: true, force: true })
+        progress.reset()
+        watch = sheetWatcher(() => progress.sheet())
+        r = await run(false)
       }
+      // Одна сторінка без нот (обкладинка, список інструментів) валить увесь твір: решту виводимо з книги (omr-sheets.ts).
+      // Забракло пам'яті — це не сторінки без нот: шматок читається вдруге, сам (нижче).
+      const oom = watch.outOfMemory()
+      let skipped: number[] = []
+      let exported: number[] = sheets ?? Array.from({ length: pages }, (_, i) => i + 1)
+      const split = !cancelled && !oom && r.code !== 0 ? watch.split(sheets ?? undefined) : null
+      if (split && existsSync(join(out, "score.omr"))) {
+        const again = await audiveris(java, app, classpath, [...java0, ...(large ?? []), ...exportSheetsArgs(split.good, out, join(out, "score.omr"))], tessdata, limit, home)
+        if (again.code === 0) {
+          skipped = split.bad
+          exported = split.good
+          r = again
+        }
+      }
+      progress.end()
+      return { r, out, oom, textSkipped, skipped, exported, ocrLog }
     }
+
+    const results = await Promise.all(chunks.map((sheets, k) => book(k, sheets, plan.heapMb)))
+    // Шматок, якому разом з іншими забракло пам'яті чи який не вдався, — ще раз, сам, з пам'яттю одного процесу.
+    if (chunks.length > 1)
+      for (let k = 0; k < results.length && !cancelled; k++)
+        if (results[k].r.code !== 0 || results[k].oom) results[k] = await book(k, chunks[k], workersFor(1, false).heapMb)
     if (cancelled) throw new Error("Розпізнавання скасовано")
-    if (r.code !== 0) {
+    const done = results.filter((x) => x.r.code === 0)
+    if (!done.length) {
+      const r = results[0].r
       if (/too low interline|resolution is too low/i.test(r.text)) throw new Error("Ноти на скані надто дрібні — відскануйте чи сфотографуйте крупніше (300 dpi, сторінка на весь кадр)")
       if (/No system found|No regularly spaced lines/i.test(r.text)) throw new Error("Нотоносців не знайдено — можливо, скан нечіткий, дрібний чи це не ноти")
       throw new Error(`Audiveris завершився з кодом ${r.code}: ${r.text.split("\n").slice(-6).join(" ").slice(0, 600)}`)
     }
-    const files = await findMxl(out)
-    if (!files.length) throw new Error(`Нот не знайдено. ${r.text.split("\n").filter((l) => /WARN|ERROR/.test(l)).slice(-3).join(" ").slice(0, 300)}`)
-    return { mxl: await Promise.all(files.map(async (f) => new Uint8Array(await readFile(f)))), textSkipped, skipped, large: !!large }
+    const mxl: Uint8Array[] = []
+    const tempos: BookTempo[] = []
+    // Шматок, що так і не вдався, — його сторінки пропущено, решта твору відкривається.
+    const skipped: number[] = []
+    for (const [k, res] of results.entries()) {
+      if (res.r.code !== 0) {
+        skipped.push(...(chunks[k] ?? []))
+        continue
+      }
+      skipped.push(...res.skipped)
+      const files = await Promise.all((await findMxl(res.out)).map(async (f) => new Uint8Array(await readFile(f))))
+      tempos.push(...(await tempoMarks(res.out, res.exported, files, mxl.length, res.ocrLog)))
+      mxl.push(...files)
+    }
+    console.log(`[nota] розпізнано: процесів ${chunks.length}, файлів ${mxl.length}, пропущено сторінок ${skipped.length}, темп: ${JSON.stringify(tempos)}`)
+    if (!mxl.length) throw new Error(`Нот не знайдено. ${done[0].r.text.split("\n").filter((l) => /WARN|ERROR/.test(l)).slice(-3).join(" ").slice(0, 300)}`)
+    return {
+      mxl,
+      textSkipped: results.some((x) => x.textSkipped),
+      skipped: skipped.sort((a, b) => a - b),
+      large: !!large,
+      chunks: chunks.length > 1,
+      tempos,
+    }
   } finally {
+    busy = false
     await rm(work, { recursive: true, force: true }).catch(() => {})
   }
 }
 
-/** Запустити Audiveris; повертає код виходу й журнал. */
-function audiveris(java: string, app: string, classpath: string, args: string[], tessdata: string, limitMs: number, watch?: (chunk: string) => void): Promise<{ code: number | null; text: string }> {
+/**
+ * Запустити Audiveris; повертає код виходу й журнал. home — його домашня тека на цей запуск (з нашою картою ударних,
+ * AUDIVERIS_DRUM_SET; туди ж він пише журнал, і вона зникає разом із робочою текою): Java бере свою домашню теку
+ * (user.home) не з HOME, а Audiveris свої теки — з HOME (на Windows — з APPDATA).
+ */
+function audiveris(java: string, app: string, classpath: string, args: string[], tessdata: string, limitMs: number, home: string, watch?: (chunk: string) => void): Promise<{ code: number | null; text: string }> {
   return new Promise((resolve, reject) => {
     const child = spawn(java, args, {
       cwd: app,
-      env: { ...process.env, CLASSPATH: classpath, TESSDATA_PREFIX: tessdata },
+      env: {
+        ...process.env,
+        CLASSPATH: classpath,
+        TESSDATA_PREFIX: tessdata,
+        ...(process.platform === "win32" ? { APPDATA: home } : { HOME: home, XDG_CONFIG_HOME: join(home, ".config"), XDG_DATA_HOME: join(home, ".local", "share"), XDG_CACHE_HOME: join(home, ".cache") }),
+      },
       stdio: ["ignore", "pipe", "pipe"],
       windowsHide: true,
     })
-    current = child
+    running.add(child)
     // Нижчий пріоритет — щоб сама програма й звук не пригальмовували.
     try {
       if (child.pid) os.setPriority(child.pid, 10)
@@ -222,12 +322,12 @@ function audiveris(java: string, app: string, classpath: string, args: string[],
     }, limitMs)
     child.on("error", (err) => {
       clearTimeout(timer)
-      current = null
+      running.delete(child)
       reject(err)
     })
     child.on("close", (code) => {
       clearTimeout(timer)
-      current = null
+      running.delete(child)
       if (late) return reject(new Error(`Розпізнавання тривало довше за ${Math.round(limitMs / 60_000)} хв і зупинене — спробуйте менше сторінок за раз`))
       resolve({ code, text })
     })
@@ -235,9 +335,9 @@ function audiveris(java: string, app: string, classpath: string, args: string[],
 }
 
 export function cancelLocal() {
-  if (!current) return
+  if (!busy) return
   cancelled = true
-  current.kill()
+  for (const child of running) child.kill()
 }
 
 /** Сторінок у PDF і розмір аркуша нот у пунктах (друга сторінка: перша часто обкладинка); null — не прочиталось. */

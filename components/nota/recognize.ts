@@ -8,6 +8,7 @@
 import { cancelExact, readExactInBrowser } from "./exact-pdf"
 import { parseNota, stringifyNota } from "@/lib/nota/nota-json"
 import { mxlToNota } from "@/lib/nota/omr-join"
+import type { BookTempo } from "@/lib/nota/omr-book"
 import { finishRecognized } from "@/lib/nota/omr-finish"
 import { countNoteHeads } from "@/lib/nota/original-check"
 import type { PdfOriginal } from "@/lib/nota/pdf-text"
@@ -18,10 +19,13 @@ import type { NotaDoc } from "@/lib/nota/types"
  * доповнення «Розпізнавання без інтернету»; інакше каже «через сайт» (чи людина скасувала).
  */
 type LocalOmr = {
-  recognize: (req: { name: string; data: Uint8Array; lang?: string; dpi?: number }) => Promise<{ mxl: Uint8Array[]; original?: PdfOriginal | null; skippedPages?: number[]; large?: boolean } | { nota: string; remarks?: string[]; skipped?: string[] } | { via: "site" } | { cancelled: true }>
+  recognize: (req: { name: string; data: Uint8Array; lang?: string; dpi?: number }) => Promise<{ mxl: Uint8Array[]; original?: PdfOriginal | null; skippedPages?: number[]; large?: boolean; chunks?: boolean; tempos?: BookTempo[] } | { nota: string; remarks?: string[]; skipped?: string[] } | { via: "site" } | { cancelled: true }>
   recognizeCancel: () => void
-  onRecognizeProgress?: (cb: (p: { sheet: number; total: number }) => void) => () => void
+  onRecognizeProgress?: (cb: (p: { sheet: number; total: number; eta?: number }) => void) => () => void
 }
+
+/** Ноти, розпізнані на комп'ютері: файли MusicXML і що до них додано. */
+type MxlReply = Extract<Awaited<ReturnType<LocalOmr["recognize"]>>, { mxl: Uint8Array[] }>
 
 function localOmr(): LocalOmr | null {
   const bridge = (globalThis as { nota?: Partial<LocalOmr> }).nota
@@ -136,15 +140,21 @@ export async function recognizeScan(file: File): Promise<NotaDoc> {
     const data = new Uint8Array(await file.arrayBuffer())
     const pages = /\.pdf$/i.test(file.name) ? pdfPages(data) : 1
     const started = Date.now()
-    let at: { sheet: number; total: number } | null = null
+    let at: { sheet: number; total: number; eta?: number; when: number } | null = null
     const tick = () => {
       const elapsed = Math.round((Date.now() - started) / 1000)
-      // Знаємо сторінку — рахуємо за справжнім темпом (скільки пішло на вже прочитані), інакше — за середнім.
-      const eta = at && at.sheet > 1 ? (elapsed / (at.sheet - 1)) * (at.total - at.sheet + 1) : pages * LOCAL_SEC_PER_PAGE - elapsed
+      // Програма сама каже, скільки чекати (знає, скільки процесів читають і скільки йшла кожна справжня сторінка;
+      // lib/nota/omr-sheets.ts progressPool) — від її слова відлічуємо. Старша програма — за темпом прочитаних.
+      const eta =
+        at?.eta !== undefined
+          ? at.eta - (Date.now() - at.when) / 1000
+          : at && at.sheet > 1
+            ? (elapsed / (at.sheet - 1)) * (at.total - at.sheet + 1)
+            : pages * LOCAL_SEC_PER_PAGE - elapsed
       emit({ name: file.name, phase: "running", ahead: 0, pages: at?.total ?? pages, sheet: at?.sheet, eta: Math.max(5, Math.round(eta)), elapsed })
     }
     const unwatch = local.onRecognizeProgress?.((p) => {
-      at = p
+      at = { ...p, when: Date.now() }
       tick()
     })
     let timer: ReturnType<typeof setInterval> | null = null
@@ -167,8 +177,10 @@ export async function recognizeScan(file: File): Promise<NotaDoc> {
         // склади — звірені з надрукованими, інструменти — за підписами партій; як у черзі «Нот».
         const original = reply.original ?? null
         const times = original?.startTime ? original.times?.map((t) => t.text) : undefined
-        const toDoc = (mxl: Uint8Array[]) => mxlToNota(mxl.map((m) => m.buffer.slice(m.byteOffset, m.byteOffset + m.byteLength) as ArrayBuffer), file.name, { lang, times })
-        let doc = await toDoc(reply.mxl)
+        // Шматки великої партитури (кілька процесів разом) і темп із книги розпізнавання — у mxlToNota (lib/nota/omr-join.ts).
+        const toDoc = (r: MxlReply) =>
+          mxlToNota(r.mxl.map((m) => m.buffer.slice(m.byteOffset, m.byteOffset + m.byteLength) as ArrayBuffer), file.name, { lang, times, chunks: r.chunks, tempos: r.tempos })
+        let doc = await toDoc(reply)
         // Загублено понад 12 % надрукованих нот (густий запис) — удруге з 400 dpi і беремо ближче до
         // надрукованого, як на сайті (lib/nota-convert.ts; п. 58, 65).
         const printed = original?.noteHeads ?? 0
@@ -176,7 +188,7 @@ export async function recognizeScan(file: File): Promise<NotaDoc> {
         if (!reply.large && printed >= 30 && countNoteHeads(doc) < printed * 0.88 && pages <= 12) {
           const again = await local.recognize({ name: file.name, data, lang, dpi: 400 })
           if ("mxl" in again) {
-            const second = await toDoc(again.mxl)
+            const second = await toDoc(again)
             if (Math.abs(countNoteHeads(second) / printed - 1) < Math.abs(countNoteHeads(doc) / printed - 1)) doc = second
           }
         }

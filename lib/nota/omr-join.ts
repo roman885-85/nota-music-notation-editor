@@ -7,6 +7,8 @@ import { alignColumns } from "./omr-align"
 import { fixKeys } from "./omr-key"
 import { postProcess } from "./omr-post"
 import { mergeComplementaryParts } from "./omr-parts"
+import { withTempos, type BookTempo } from "./omr-book"
+import { finishOrchestra } from "./omr-orchestra"
 import type { NotaDoc } from "./types"
 
 /**
@@ -15,17 +17,28 @@ import type { NotaDoc } from "./types"
  * типові помилки розпізнавання тексту (російське «ы», прочитане як «ьі»). Мовою твору її
  * не записуємо — це лише підказка.
  */
-export async function mxlToNota(mxl: ArrayBuffer[], fileName: string, opts: { lang?: string | null; times?: string[] } = {}): Promise<NotaDoc> {
+export async function mxlToNota(
+  mxl: ArrayBuffer[],
+  fileName: string,
+  opts: { lang?: string | null; times?: string[]; chunks?: boolean; tempos?: BookTempo[] } = {},
+): Promise<NotaDoc> {
   const docs: NotaDoc[] = []
+  // Темп, який Audiveris прочитав, але не вивів (lib/nota/omr-book.ts), — назад у MusicXML, ніби його вивели.
+  const xmls = await Promise.all(mxl.map(async (m, i) => withTempos(await unzipMxl(m), (opts.tempos ?? []).filter((t) => t.file === i))))
   // Нотоносець, розірваний на дві партії за підписами систем («Soprano» / «S»), — знову один.
   // Ноти «не на своєму місці» (крапку пропущено, тривалість не та) — на свої вертикалі друку (lib/nota/omr-align.ts),
   // поки є місця нот з MusicXML; далі вони не потрібні.
   // Партитура оркестру (8 партій і більше): партії вже зведено по системах, а злиття «взаємодоповняльних» там
   // з'єднало б різні інструменти («Violin I» і «Violin II»).
-  for (const m of mxl) {
-    const d = alignColumns(importMusicXml(await unzipMxl(m), { warnings: [] }, { positions: true, systems: true }))
-    docs.push(d.parts.length >= 8 ? d : mergeComplementaryParts(d))
-  }
+  // Сторінки, розпізнані шматками паралельно (chunks), — одна партитура: системи всіх шматків зводяться в інструменти
+  // разом (omr-systems.ts), як у цілій книзі. Для невеликого складу (менше 8 партій) — шматки підряд, як рухи.
+  const orchestral = (x: string) => (x.match(/<score-part\b/g)?.length ?? 0) >= 8
+  if (opts.chunks && xmls.length > 1 && orchestral(xmls[0])) docs.push(alignColumns(importMusicXml(xmls, { warnings: [] }, { positions: true, systems: true })))
+  else
+    for (const x of xmls) {
+      const d = alignColumns(importMusicXml(x, { warnings: [] }, { positions: true, systems: true }))
+      docs.push(d.parts.length >= 8 ? d : mergeComplementaryParts(d))
+    }
   if (!docs.length) throw new Error("Нот не знайдено — можливо, скан заблідий або це не ноти")
   const title = fileName.replace(/\.[^.]+$/, "").replace(/[_]+/g, " ").trim()
   // Ключові знаки, загублені в кількох рядках чи в усіх (lib/nota/omr-key.ts), — по всьому творові, поки є надруковані
@@ -33,7 +46,8 @@ export async function mxlToNota(mxl: ArrayBuffer[], fileName: string, opts: { la
   // У партитурі з транспонуючими інструментами тональність нотоносців різна — «виправлення» за однією на всіх
   // додало б знаки, яких немає.
   const all = join(docs)
-  const doc = postProcess(stripPositions(all.parts.length >= 8 ? all : fixKeys(all)), { ocr: { lang: opts.lang }, times: opts.times }, { changes: [] })
+  // Оркестрова партитура: уривки — у свої партії, перкусія — ударними, назва — без колонтитула (omr-orchestra.ts).
+  const doc = finishOrchestra(postProcess(stripPositions(all.parts.length >= 8 ? all : fixKeys(all)), { ocr: { lang: opts.lang }, times: opts.times }, { changes: [] })).doc
   if (!doc.meta.title || doc.meta.title === "Без назви") doc.meta.title = title || "Розпізнані ноти"
   return doc
 }

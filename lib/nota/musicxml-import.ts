@@ -13,7 +13,7 @@
 
 import { alignSystems } from "./omr-systems"
 import { parseXml, child, children, childText, type XmlNode } from "./xml"
-import { navigationOf, type Navigation } from "./directions"
+import { navigationOf, styleText, type Navigation } from "./directions"
 import { brokenTuplet, fitVoice } from "./bar-repair"
 import { drumKey } from "./drums"
 import { defaultSounds } from "./instruments"
@@ -192,6 +192,8 @@ type Direction = {
   octave?: number
   /** Переходи й мітки (п. 67): знаки сеньо й коди, <sound dacapo…>, надписи «D.S. al Fine», «To Coda», «Fine». */
   nav?: Navigation
+  /** Вказівка для всієї системи (system="only-top" / "also-top"): так пишуть позначення темпу. */
+  system?: boolean
 }
 
 type Harmony = { staff: number; onset: Frac; text: string }
@@ -651,7 +653,7 @@ function readPart(partNode: XmlNode, info: PartInfo): PartData {
           const staff = Number(childText(el, "staff") || 1)
           const offsetDiv = Number(childText(el, "offset") || 0)
           const onset = add(pos, frac(offsetDiv, divisions * 4))
-          const dir: Direction = { staff, onset }
+          const dir: Direction = { staff, onset, ...(el.attrs.system === "only-top" || el.attrs.system === "also-top" ? { system: true } : {}) }
           for (const dt of children(el, "direction-type")) {
             const dyn = child(dt, "dynamics")
             if (dyn) {
@@ -998,21 +1000,90 @@ export function stripPositions(doc: NotaDoc): NotaDoc {
   return doc
 }
 
-export function importMusicXml(xml: string, report: ImportReport = { warnings: [] }, opts: { positions?: boolean; systems?: boolean } = {}): NotaDoc {
+/**
+ * MusicXML → Nota. Кілька файлів — шматки однієї партитури підряд (сторінки, розпізнані окремими процесами Audiveris,
+ * desktop/src/main/omr.ts): партії шматків стають одна за одною в часі, і alignSystems (systems) зводить їх в
+ * інструменти, як у цілій книзі. Назва й автори — з першого шматка.
+ */
+export function importMusicXml(xml: string | string[], report: ImportReport = { warnings: [] }, opts: { positions?: boolean; systems?: boolean } = {}): NotaDoc {
   const doc = importMusicXmlRaw(xml, report, !!opts.systems)
   return opts.positions ? doc : stripPositions(doc)
 }
 
-function importMusicXmlRaw(xml: string, report: ImportReport, systems: boolean): NotaDoc {
+function scoreRoot(xml: string): XmlNode {
   const doc = parseXml(xml)
-  let root = doc.children.find((c) => c.name === "score-partwise" || c.name === "score-timewise")
+  const root = doc.children.find((c) => c.name === "score-partwise" || c.name === "score-timewise")
   if (!root) throw new Error("Це не MusicXML: немає score-partwise")
-  if (root.name === "score-timewise") root = timewiseToPartwise(root)
+  return root.name === "score-timewise" ? timewiseToPartwise(root) : root
+}
+
+/** Партії файлу: перелік (part-list) і такти кожної. */
+function readParts(root: XmlNode): PartData[] {
+  const partList = child(root, "part-list")
+  const infos = new Map<string, PartInfo>()
+  for (const sp of children(partList, "score-part")) {
+    const id = sp.attrs.id
+    const program = Number(childText(child(sp, "midi-instrument"), "midi-program") || 0)
+    // Ударні: кожен <midi-instrument> несе свою клавішу (midi-unpitched, з одиниці).
+    const drums = new Map<string, number>()
+    for (const mi of children(sp, "midi-instrument")) {
+      const key = Number(childText(mi, "midi-unpitched") || 0)
+      if (key > 0 && mi.attrs.id) drums.set(mi.attrs.id, key - 1)
+    }
+    infos.set(id, {
+      id,
+      name: childText(sp, "part-name"),
+      abbr: childText(sp, "part-abbreviation"),
+      program: program > 0 ? program - 1 : undefined,
+      drums,
+    })
+  }
+  return children(root, "part").map((p) => readPart(p, infos.get(p.attrs.id) ?? { id: p.attrs.id, name: "", abbr: "" }))
+}
+
+/**
+ * Шматки партитури підряд: кожна партія шматка — на своєму місці в часі, поза своїм шматком мовчить (порожні такти за
+ * зразком того шматка; на початках його систем — «не надруковано», як у партій, яких у системі немає). Так alignSystems
+ * бачить ті самі системи, що й у цілій книзі.
+ */
+function concatChunks(chunks: PartData[][]): PartData[] {
+  const lengths = chunks.map((ps) => Math.max(0, ...ps.map((p) => p.measures.length)))
+  const starts = chunks.map((ps, k) => {
+    const set = new Set<number>([0])
+    for (let i = 1; i < lengths[k]; i++) if (ps.filter((p) => p.measures[i]?.unseen !== undefined).length >= ps.length / 2) set.add(i)
+    return set
+  })
+  const like = (k: number, i: number) => chunks[k].find((p) => p.measures[i])?.measures[i]
+  return chunks.flatMap((ps, k) =>
+    ps.map((p, n) => {
+      const measures: PartMeasure[] = []
+      chunks.forEach((_, d) => {
+        for (let i = 0; i < lengths[d]; i++) {
+          const own = d === k ? p.measures[i] : undefined
+          if (own) measures.push(own)
+          else {
+            const pattern = like(d, i)
+            if (pattern) measures.push({ ...blankMeasure(pattern), unseen: d !== k && starts[d].has(i) ? true : undefined })
+          }
+        }
+      })
+      return { ...p, id: `${k + 1}:${p.id || n}`, measures }
+    }),
+  )
+}
+
+function importMusicXmlRaw(xml: string | string[], report: ImportReport, systems: boolean): NotaDoc {
+  const roots = (Array.isArray(xml) ? xml : [xml]).map(scoreRoot)
+  if (!roots.length) throw new Error("Це не MusicXML: немає score-partwise")
+  const root = roots[0]
 
   // Назва й автори
   const work = child(root, "work")
   let title = childText(work, "work-title") || childText(root, "movement-title")
   const ident = child(root, "identification")
+  // Розпізнавання (Audiveris) пише кожній партії заглушку замість інструмента: на один нотоносець — «Voice Oohs»,
+  // на два — рояль (арфа «Dancing Queen» грала роялем, 14.12.2026). Такий рояль — теж не вибір інструмента.
+  const fromOmr = children(child(ident, "encoding"), "software").some((x) => /audiveris/i.test(x.text))
   const creators = children(ident, "creator")
   const creator = (type: string) =>
     creators
@@ -1042,28 +1113,8 @@ function importMusicXmlRaw(xml: string, report: ImportReport, systems: boolean):
   }
 
   // Партії
-  const partList = child(root, "part-list")
-  const infos = new Map<string, PartInfo>()
-  for (const sp of children(partList, "score-part")) {
-    const id = sp.attrs.id
-    const program = Number(childText(child(sp, "midi-instrument"), "midi-program") || 0)
-    // Ударні: кожен <midi-instrument> несе свою клавішу (midi-unpitched, з одиниці).
-    const drums = new Map<string, number>()
-    for (const mi of children(sp, "midi-instrument")) {
-      const key = Number(childText(mi, "midi-unpitched") || 0)
-      if (key > 0 && mi.attrs.id) drums.set(mi.attrs.id, key - 1)
-    }
-    infos.set(id, {
-      id,
-      name: childText(sp, "part-name"),
-      abbr: childText(sp, "part-abbreviation"),
-      program: program > 0 ? program - 1 : undefined,
-      drums,
-    })
-  }
-  let parts: PartData[] = children(root, "part").map((p) =>
-    readPart(p, infos.get(p.attrs.id) ?? { id: p.attrs.id, name: "", abbr: "" }),
-  )
+  const chunks = roots.map(readParts).filter((ps) => ps.length)
+  let parts: PartData[] = chunks.length > 1 ? concatChunks(chunks) : (chunks[0] ?? [])
   if (!parts.length) throw new Error("У MusicXML немає жодної партії")
   // Розпізнана велика партитура: інструменти, заведені заново на кожній сторінці, — знову по одному (omr-systems.ts).
   if (systems) parts = alignSystems(parts, blankMeasure)
@@ -1268,12 +1319,18 @@ function importMusicXmlRaw(xml: string, report: ImportReport, systems: boolean):
         const dirs = (pm?.directions ?? []).filter((d) => d.staff === s + 1)
         for (const [di, dir] of dirs.entries()) {
           const target = eventAt(main, dir.onset)
-          if (dir.tempo || (dir.words && TEMPO_WORDS.test(dir.words) && mi < 2 && !measures.some((m) => m.tempo))) {
+          // Слова темпу чи манери над усією системою («Allegro Vivace», «not shuffle feel») — позначення темпу й далі
+          // першого такту: так їх вписує розпізнавання (lib/nota/omr-book.ts withTempos).
+          const systemTempo = !!dir.system && styleText(dir.words)
+          if (dir.tempo || systemTempo || (dir.words && TEMPO_WORDS.test(dir.words) && mi < 2 && !measures.some((m) => m.tempo))) {
             const tempo: Tempo = { ...(dir.tempo ?? {}) }
-            if (dir.words && TEMPO_WORDS.test(dir.words)) tempo.text = dir.words
+            // Слова в одній вказівці з метрономом — це назва темпу, хоч і не італійська («Moderate disco ♩ = 100»,
+            // «Bright shuffle ♩ = 150»): за нею програвач упізнає й манеру (свінг).
+            const named = !!dir.words && (TEMPO_WORDS.test(dir.words) || !!dir.tempo?.bpm || systemTempo)
+            if (named) tempo.text = dir.words
             if (cmp(dir.onset, ZERO) === 0 || !target) nm.tempo = { ...(nm.tempo ?? {}), ...tempo }
             else target.tempo = tempo
-            if (dir.words && !TEMPO_WORDS.test(dir.words) && target) target.txt = dir.words
+            if (dir.words && !named && target) target.txt = dir.words
             continue
           }
           if (dir.rehearsal) nm.text = dir.rehearsal
@@ -1355,7 +1412,7 @@ function importMusicXmlRaw(xml: string, report: ImportReport, systems: boolean):
     // Тоді інструмент — за назвою партії, якщо вона його називає.
     const kit = p.clefs.includes("perc") || (p.drums?.size ?? 0) > 0
     const named = programByName(`${p.name} ${p.abbr}`, false)
-    const placeholder = p.program === undefined || p.program === 52 || p.program === 53 || p.program === 54
+    const placeholder = p.program === undefined || p.program === 52 || p.program === 53 || p.program === 54 || (fromOmr && p.program === 0)
     const program = !kit && placeholder && named !== null && named !== 53 ? named : p.program
     const part: NotaPart = {
       id: `P${i + 1}`,
@@ -1535,7 +1592,8 @@ async function inflateRaw(bytes: Uint8Array): Promise<Uint8Array> {
   return new Uint8Array(await new Response(stream).arrayBuffer())
 }
 
-async function readZip(buf: Uint8Array): Promise<Map<string, Uint8Array>> {
+/** Файли zip (want — які розпаковувати; решту пропускаємо, не розтискаючи: книга Audiveris .omr важить десятки МБ). */
+export async function readZip(buf: Uint8Array, want?: (name: string) => boolean): Promise<Map<string, Uint8Array>> {
   const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength)
   // кінець центрального каталогу
   let eocd = -1
@@ -1563,7 +1621,9 @@ async function readZip(buf: Uint8Array): Promise<Map<string, Uint8Array>> {
     const lExtraLen = view.getUint16(local + 28, true)
     const start = local + 30 + lNameLen + lExtraLen
     const data = buf.subarray(start, start + compSize)
-    if (method === 0) out.set(name, data)
+    if (want && !want(name)) {
+      // не потрібен
+    } else if (method === 0) out.set(name, data)
     else if (method === 8) out.set(name, await inflateRaw(data))
     p += 46 + nameLen + extraLen + commentLen
   }
