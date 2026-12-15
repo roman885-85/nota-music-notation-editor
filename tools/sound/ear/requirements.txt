@@ -1,0 +1,17 @@
+# Середовище «вуха» (Python 3.11; на Mac з AMD — torch 2.2.2, MPS для CREPE):
+#   uv venv --python 3.11 earenv && uv pip install --python earenv/bin/python -r requirements.txt
+torch==2.2.2
+torchaudio==2.2.2
+numpy==1.26.4
+scipy==1.17.1
+scikit-learn==1.9.1
+soundfile==0.14.0
+librosa==0.10.1
+numba==0.60.0
+llvmlite==0.43.0
+torchcrepe==0.0.24
+transformers==4.46.3
+tokenizers==0.20.3
+huggingface-hub==0.36.2
+# librosa 0.10 бере pkg_resources
+setuptools<81

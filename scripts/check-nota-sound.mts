@@ -1247,7 +1247,56 @@ check("введення: ударні — клавіша ударного", prev
   const brassDoc = oneStaff({ program: 56 }, "G", ["C4", "D4", "E4", "F4"])
   const brass = gapsOf(brassDoc, true)
   const brassWas = gapsOf(brassDoc, false)
-  check("мідь: язиком — коротка щілина, не довша, ніж була", brass.every((g, i) => g.gap > 0 && g.gap <= brassWas[i].gap), true)
+  // 15.12: щілина язика — як у живих духовиків (TONGUE_GAP_MS, 70 мс; на коротких нотах — до 40 % ноти), не 8 % довжини.
+  // Щілина в мілісекундах — за картою темпу файлу (правила виконання трохи міняють темп).
+  const brassMidi = parseMidi(toMidi(brassDoc, { connected: true, vibrato: false, onsetLead: false }).bytes)
+  const tempoMap = [...brassMidi.tempos].sort((a, b) => a.tick - b.tick)
+  const msAt = (tick: number) => {
+    let ms = 0
+    tempoMap.forEach((t, i) => {
+      const from = t.tick
+      const to = Math.min(tick, tempoMap[i + 1]?.tick ?? Infinity)
+      if (to > from) ms += (((to - from) / brassMidi.division) * t.usPerQuarter) / 1000
+    })
+    return ms + (tempoMap.length && tempoMap[0].tick > 0 ? (Math.min(tick, tempoMap[0].tick) / brassMidi.division) * 500 : 0)
+  }
+  const brassNotes = [...brassMidi.notes].sort((a, b) => a.start - b.start)
+  const brassMs = brassNotes.slice(1).map((n, i) => msAt(n.start) - msAt(brassNotes[i].end))
+  check("мідь: язиком — щілина, як у живих (~70 мс на чвертях)", brassMs.every((ms) => ms > 60 && ms < 85), true)
+  // Валторна — м'якше, як було: до 30 мс (живі валторністи ведуть ноти м'якше; tools/sound/ear/README.md).
+  const hornMidi = parseMidi(toMidi(oneStaff({ program: 60 }, "G", ["C4", "D4", "E4", "F4"]), { connected: true, vibrato: false, onsetLead: false }).bytes)
+  const hornNotes = [...hornMidi.notes].sort((a, b) => a.start - b.start)
+  const hornTicks = hornNotes.slice(1).map((n, i) => n.start - hornNotes[i].end)
+  check("валторна: язиком м'якше — щілина коротша, ніж у труби", hornTicks.every((g, i) => g > 0 && g < (brassNotes[i + 1].start - brassNotes[i].end) / 2), true)
+  check("мідь: без зв'язної гри — як було (8 % ноти)", brassWas.every((g) => g.gap > 0), true)
+  // Два голоси на нотоносці флейти: ціла в першому, чверті в другому. Щілина язика — лише перед наступною нотою свого
+  // голосу: ціла звучить майже всю довжину, а не вкорочується, коли рушає другий голос.
+  const twoVoices: NotaDoc = {
+    nota: 1,
+    meta: { title: "два голоси" },
+    parts: [{ id: "P1", name: "", program: 73, staves: [{ clef: "G" }] }],
+    measures: [{ key: 0, time: "4/4", s: [{ v: [[{ d: "1", n: ["C6"] }], ["E5", "F5", "G5", "A5"].map((n) => ({ d: "4", n: [n] }))] }] }],
+  }
+  const tvMidi = parseMidi(toMidi(twoVoices, { connected: true }).bytes)
+  const whole = tvMidi.notes.find((n) => n.key === 84)
+  const quarters = [...tvMidi.notes].filter((n) => n.key !== 84).sort((a, b) => a.start - b.start)
+  check("два голоси: ціла звучить майже всю довжину, хоч другий голос рушає", !!whole && (whole.end - whole.start) / (4 * tvMidi.division) > 0.9, true)
+  check("два голоси: чверті другого голосу — з щілиною язика", quarters.slice(1).every((n, i) => n.start > quarters[i].end), true)
+  // Щілина язика не рве фрази: гучність (CC 11) — однією дугою на всю фразу (100 → 122 → 104), а не дугою на кожну ноту
+  // (нота за нотою «пульсувало б», п. 66, варіант Б).
+  const rises = (doc: NotaDoc) => {
+    const bytes = toMidi(doc, { connected: true }).bytes
+    const v: number[] = []
+    for (let i = 0; i + 2 < bytes.length; i++) if ((bytes[i] & 0xf0) === 0xb0 && bytes[i + 1] === 11 && bytes[i + 2] < 128) v.push(bytes[i + 2])
+    let n = 0
+    let low = true
+    for (const x of v) {
+      if (low && x >= 120) (n++, (low = false))
+      else if (x <= 100) low = true
+    }
+    return n
+  }
+  check("духові язиком: фраза з чотирьох чвертей дихає однією дугою", [56, 68, 71, 73].map((p) => rises(oneStaff({ program: p }, "G", ["C5", "D5", "E5", "F5"]))), [1, 1, 1, 1])
   const piano = gapsOf(oneStaff({ program: 0 }, "G", ["C4", "D4", "E4", "F4"]), true)
   const pianoWas = gapsOf(oneStaff({ program: 0 }, "G", ["C4", "D4", "E4", "F4"]), false)
   // Власник 12.12: «попередня не повинна одразу згасати — на живому інструменті так не буває». Як у живих піаністів

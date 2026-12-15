@@ -1466,8 +1466,10 @@ export function swells(played: Played[], ch: number, phrases = false): MidiEv[] 
       const g = groups[groups.length - 1]
       const prev = g ? byStart.get(g[g.length - 1])! : null
       const cur = byStart.get(start)!
-      // Нота з м'яким акцентом чи з вилкою над нею самою — окремо: у неї своя дуга всередині.
-      if (g && prev && !prev.soft && !prev.fade && !cur.soft && !cur.fade && prev.end >= start - PPQ / 16) g.push(start)
+      // Нота з м'яким акцентом чи з вилкою над нею самою — окремо: у неї своя дуга всередині. Щілина язика духових
+      // (TONGUE_GAP_MS) фразу не рве: нота за нотами доходить до наступної, дуга — одна на фразу.
+      const reach = prev && prev.tongue ? Math.max(prev.end, prev.due) : prev?.end ?? 0
+      if (g && prev && !prev.soft && !prev.fade && !cur.soft && !cur.fade && reach >= start - PPQ / 16) g.push(start)
       else groups.push([start])
     }
     const single: number[] = []
@@ -1682,6 +1684,8 @@ type Played = {
   legato?: boolean
   /** Звичайна нота співу чи смичка: тягнеться до наступної (п. 66). */
   connect?: boolean
+  /** Звичайна нота духових: язик укоротив її на щілину (TONGUE_GAP_MS) — для «дихання» фрази вона доходить до наступної. */
+  tongue?: boolean
   /** Після ноти — навмисна перерва (цезура, знак вдиху): педаль фортепіано знімається разом із нотою. */
   stop?: boolean
   /** М'який акцент <>: своя дуга гучності всередині ноти. */
@@ -1741,11 +1745,35 @@ type Played = {
 /**
  * Як тягнуть ноту без знаків (п. 66, «перетікання з ноти в ноту, як у живій грі й хорі»): голос і
  * смичок — зв'язно, до наступної ноти (вдихи, паузи, повторена нота — окремо, lib/nota/perform.ts);
- * духові — язиком: коротка щілина, а не 8 % довжини; фортепіано й інші клавішні з демпферами — легато пальцями (до
+ * духові — язиком: щілина, як у живих (TONGUE_GAP_MS); фортепіано й інші клавішні з демпферами — легато пальцями (до
  * наступної ноти з малим перекриттям); решта (щипкові, ударні — звук і так згасає) — як раніше.
  */
 // Власник 30.09 на демо: «стало трохи краще» (А), потім «звук став кращим», «варіант В теж дуже непогано звучить».
 export const CONNECTED_PLAY = true
+
+/**
+ * Щілина язика духових перед вступом наступної ноти, мс (нота без знаків, не під лігою). Власник 15.12 про гру Nota:
+ * «ужасная интерпретация … ужасный искусственный звук». Як грають живі: на стику двох нот гобоїста, кларнетиста,
+ * флейтиста, фаготиста (PHENICX, TRIOS — ноти за партитурою) гучність провалюється на ~8 дБ на 50–60 мс
+ * (tools/sound/ear/templates.py), бо язик зупиняє тростину чи губи. Досі — 30 мс до долі (не більше 10 % ноти), а нота
+ * ще й вступає раніше на розгін запису (onset-lead): з відзвуком (0,25 с) ноти зливались, і «вухо» (класифікатор живе /
+ * Nota, tools/sound/ear) чуло їх як синтезатор. З 70 мс до вступу наступної ноти (на коротких — не більше 40 % ноти) ті
+ * самі ноти, із залом програми, ближче до живих (шкала «живе»): кларнет 0,26 → 0,54 (живі — 0,83), труба 0,44 → 0,60
+ * (0,69) — у 7 записах із 7; флейта 0,20 → 0,28, гобой 0,04 → 0,15 — у 4 із 4; фагот 0,21 → 0,26, саксофон. 120 мс —
+ * не краще за 70.
+ */
+export const TONGUE_GAP_MS = 70
+/**
+ * Валторна — як було: до 30 мс до долі наступної ноти, не більше 10 % ноти. Живі валторністи (PHENICX, TRIOS — Брамс)
+ * ведуть ноти м'якше, і з 70 мс «вухо» чує її далі від живої (із залом програми 0,63 → 0,60, ближче лише в 1 записі
+ * з 8; живі — 0,77).
+ */
+const softTongue = (program?: number) => program !== undefined && baseProgram(program) === 60
+/** Наскільки язик укорочує ноту тривалістю lenMs (мс): TONGUE_GAP_MS, але не більше 40 % ноти (валторна — softTongue). */
+export function tongueGapMs(lenMs: number, program?: number): number {
+  if (softTongue(program)) return Math.min(30, lenMs * 0.1)
+  return Math.min(TONGUE_GAP_MS, lenMs * 0.4)
+}
 
 export function articulationOf(program: number): "connect" | "tongue" | "keys" | "pluck" | "ring" | "plain" {
   const p = baseProgram(program)
@@ -2403,8 +2431,8 @@ export function toMidi(input: NotaDoc, opts: MidiOptions = {}): {
             if (kind === "keys") return len < msTicks(300) ? len : len + Math.min(msTicks(120), Math.round(len * 0.07))
             // Гітара по струнах дзвенить своїм правилом (guitarTracks); решта щипкових — за живою грою (pluckLength).
             if (kind === "pluck" && !line.stringChannels) return pluckLength(len, msTicks) ?? soundLen
-            // Язик: щілина до 30 мс, на коротких нотах — не більше 10 % (швидкі пасажі не «рвуться»).
-            if (kind === "tongue") return Math.max(10, len - Math.round(Math.min(msTicks(30), len * 0.1)))
+            // Язик: щілина як у живих духовиків (TONGUE_GAP_MS; на коротких нотах — не більше 40 % ноти).
+            if (kind === "tongue") return Math.max(10, len - Math.round(msTicks(tongueGapMs(len / msTicks(1), line.program))))
             return soundLen
           }
           // Хто співає ноти: у хорі — верхня нота акорду першому голосу, нижні — другому.
@@ -2565,6 +2593,7 @@ export function toMidi(input: NotaDoc, opts: MidiOptions = {}): {
               if (noVib.has(s)) pl.novib = true
               if (legato) pl.slur = note.sl === "(" || note.sl === ")(" ? "start" : "in"
               else if (!tech && plainNote && !line.kit && articulationOf(line.program) === "connect") pl.connect = true
+              else if (!p.tie && tech !== "trem" && roll === undefined && !note.lv && plainNote && !line.kit && articulationOf(line.program) === "tongue") pl.tongue = true
               if (note.art?.includes("softAccent")) pl.soft = true
               if (bowVel && !line.stringChannels && !line.kit) {
                 pl.velocity = Math.max(1, Math.min(124, pl.velocity + bowVel))
@@ -2840,10 +2869,32 @@ export function toMidi(input: NotaDoc, opts: MidiOptions = {}): {
   /** Ноти каналу: натискання — з випередженням; попередня нота тієї самої клавіші відпускається до нового натискання. */
   const pushNotes = (out: MidiEv[], list: Played[], c: number, preset: number) => {
     const last = new Map<number, { on: number; off: MidiEv }>()
+    /** Ноти попередньої миті вступу на каналі й поточної (для щілини язика). */
+    let before: { pl: Played; off: MidiEv }[] = []
+    let current: { pl: Played; off: MidiEv }[] = []
+    let currentStart = -1
     for (const pl of [...list].sort((a, b) => a.start - b.start)) {
+      if (pl.start !== currentStart) {
+        before = current
+        current = []
+        currentStart = pl.start
+      }
       const v = Math.max(1, Math.min(127, Math.round(pl.velocity)))
       const ms = useLead && preset >= 0 ? Math.min(MAX_LEAD_MS, onsetLeadMs(preset, pl.pitch, v)) : 0
       const on = ms ? Math.max(0, pl.start - Math.round((ms / 1000) * (tempoAt(tempos, pl.start) / 60) * PPQ)) : pl.start
+      // Язик духових: щілина TONGUE_GAP_MS — до вступу цієї ноти, а не до її долі. Нота береться раніше на розгін свого
+      // запису (ms), і щілина без цього зменшувалась на стільки ж (до 10–40 мс у більшості нот); з повною щілиною «вухо»
+      // чує духові ближчими до живих: кларнет 0,40 → 0,54, труба 0,54 → 0,60, гобой 0,09 → 0,15 (tools/sound/ear/README.md).
+      // Лише нота, що за нотами кінчається там, де ця вступає: довга нота іншого голосу (ціла під чвертями) — не чіпаємо.
+      // Валторна — як була: щілина від долі (softTongue).
+      for (const b of before) {
+        if (!b.pl.tongue || softTongue(preset) || Math.abs(b.pl.due - pl.start) > PPQ / 16) continue
+        const perMs = (tempoAt(tempos, b.pl.start) / 60) * (PPQ / 1000)
+        const written = b.pl.due - b.pl.start
+        const gap = Math.round(tongueGapMs(written / perMs, preset) * perMs)
+        const limit = Math.max(b.pl.start + Math.round(written * 0.6), on - gap)
+        if (b.off.tick > limit) b.off.tick = limit
+      }
       const prev = last.get(pl.pitch)
       // (унісон двох голосів рядка — ті самі клавіша й мить — лишається як був)
       if (prev && prev.on < on && prev.off.tick >= on) prev.off.tick = Math.max(prev.on + 1, on - 1)
@@ -2853,6 +2904,7 @@ export function toMidi(input: NotaDoc, opts: MidiOptions = {}): {
       const off: MidiEv = { tick: Math.max(on + 1, end), order: 5, bytes: [0x80 | c, pl.pitch & 0x7f, 0] }
       out.push(off)
       last.set(pl.pitch, { on, off })
+      current.push({ pl, off })
     }
   }
   for (const line of lines) {
