@@ -15,7 +15,7 @@ import { toMidi, previewKeys, phraseHint, pedalChoice, soundLines, staffTechniqu
 import { parseChord, voiceChord } from "../lib/nota/chord-play"
 import { navigationOf, directionsOf, wordTempo } from "../lib/nota/directions"
 import { repairNavigation } from "../lib/nota/nav-repair"
-import { NOTA_OVERLAYS, GUITAR_STRINGS, LEGATO_TWIN, TECHNIQUES, techniqueProgram, techniqueChannelPrograms, guitarChannelPrograms, kitOverlayProgram, instrumentPhrase, demoVoices, instrumentRegister, INSTRUMENTS, isLiveInstrument, soundPackOf, choirSection, bankOfProgram, baseProgram, clefForProgram, FEMALE_CHOIR, MALE_CHOIR } from "../lib/nota/instruments"
+import { NOTA_OVERLAYS, GUITAR_STRINGS, LEGATO_TWIN, TECHNIQUES, techniqueProgram, techniqueChannelPrograms, guitarChannelPrograms, kitOverlayProgram, instrumentPhrase, demoVoices, instrumentRegister, INSTRUMENTS, isLiveInstrument, soundPackOf, choirSection, voiceSection, bankOfProgram, baseProgram, clefForProgram, FEMALE_CHOIR, MALE_CHOIR, MALE_VOICE } from "../lib/nota/instruments"
 import { pedalInstrument } from "../lib/nota/perform"
 import { parsePitch, midiOf } from "../lib/nota/music"
 import { drumKey, drumPos, drumsOfKit, kitKey, rollKey, DRUM_KITS, HAND_KIT, LEGACY_KIT, LEGACY_ORCHESTRA_KIT, ORCHESTRA_KIT, RECORDED_KITS } from "../lib/nota/drums"
@@ -2210,6 +2210,38 @@ check("введення: ударні — клавіша ударного", prev
       [],
     )
     check("оркестр Айови: ліцензія записів лежить поруч і згадує кожен файл", iowa.filter(([name]) => !readFileSync("public/soundfonts/nota-iowa.LICENSE.txt", "utf8").includes(`nota-${name}.sf3`)), [])
+    // Сольний голос (15.12): записи співаків VocalSet — жіночий (85) і чоловічий (MALE_VOICE) з одного файлу; у ньому ж
+    // їхні легато-двійники (банки 10 і 13) і попередній синтезатор загального банку (5085, без ♪).
+    {
+      const url = "/soundfonts/nota-voice-v1.sf3"
+      check(
+        "сольний голос: 85, чоловічий і попередній (5085) — з одного файлу; у файлі пресети 0, 3, 5, 10 і 13 програми 85",
+        [[85, MALE_VOICE, 5085].map((pr) => NOTA_OVERLAYS.find((o) => o.program === pr)?.url), ["0:85", "3:85", "5:85", "10:85", "13:85"].filter((x) => !presets(url).has(x))],
+        [[url, url, url], []],
+      )
+      check(
+        "сольний голос: жіночий і чоловічий — у переліку, записами (♪); попередній синтезатор — у переліку, без ♪",
+        [85, MALE_VOICE, 5085].map((pr) => [INSTRUMENTS.some((i) => i.program === pr), isLiveInstrument(pr)]),
+        [[true, true], [true, true], [true, false]],
+      )
+      check(
+        "сольний голос: легато-двійники 10085 і 13085; чоловічий — басовий ключ, проба з до малої, набір «Хор»",
+        [LEGATO_TWIN[85], LEGATO_TWIN[MALE_VOICE], clefForProgram(MALE_VOICE), instrumentRegister(MALE_VOICE).root, soundPackOf(85), soundPackOf(MALE_VOICE)],
+        [10085, 13085, "F", 48, "choir", "choir"],
+      )
+      const solo = (name: string, clef: NotaPart["staves"][number]["clef"], extra: Partial<NotaPart> = {}): NotaPart => ({ id: name || clef, name, program: 85, staves: [{ clef }], ...extra })
+      const sung = (parts: NotaPart[]) => parts.flatMap((p) => p.staves.flatMap((st) => (st.voices?.length ? st.voices : [""]).map((r) => voiceSection(p, st, r) ?? p.program)))
+      check(
+        "«Голос (соло)»: скрипковий ключ — жіночий; басовий, G8, C4, підпис «Тенор» чи «Бас», роль T — чоловічий; «Сопрано» — жіночий",
+        sung([solo("", "G"), solo("", "F"), solo("", "G8"), solo("", "C4"), solo("Тенор", "G"), solo("Бас", "G"), solo("", "G", { staves: [{ clef: "G", voices: ["T"] }] }), solo("Сопрано", "F")]),
+        [85, MALE_VOICE, MALE_VOICE, MALE_VOICE, MALE_VOICE, MALE_VOICE, MALE_VOICE, 85],
+      )
+      check("вибраний чоловічий голос і попередній синтезатор — як вибрано, і в басовому ключі", sung([solo("", "G", { program: MALE_VOICE }), solo("", "F", { program: 5085 })]), [MALE_VOICE, 5085])
+      const bass = oneStaff({ program: 85 }, "F", ["C3", "E3", "G3", "C4"])
+      check("у програвачі партія «Голос (соло)» у басовому ключі співає чоловічим голосом (банк 3, програма 85)", [soundLines(bass)[0].program, bankOfProgram(MALE_VOICE), baseProgram(MALE_VOICE)], [MALE_VOICE, 3, 85])
+      const lic = readFileSync("public/soundfonts/nota-vocalset.LICENSE.txt", "utf8")
+      check("ліцензія CC BY 4.0 записів VocalSet лежить поруч і згадує файл", [lic.includes("Creative Commons Attribution 4.0"), lic.includes("nota-voice-v1.sf3")], [true, true])
+    }
     // Туба v4 (04.10): TinySOL — кожна нота записана; попередня (VSCO v3) — варіантом на банку 104.
     check("туба — v4; v3 і v1 лишились вибором", [NOTA_OVERLAYS.find((o) => o.program === 58)?.url, NOTA_OVERLAYS.find((o) => o.program === 104058)?.url, NOTA_OVERLAYS.find((o) => o.program === 104058)?.bank, [70058, 104058].map((pr) => INSTRUMENTS.some((i) => i.program === pr))], ["/soundfonts/nota-tuba-v4.sf3", "/soundfonts/nota-tuba-v3.sf3", 104, [true, true]])
     check("група туб — v2 із записів туби v4; попередня група — варіантом 106058 (банк файла 2 + зсув 104)", [NOTA_OVERLAYS.find((o) => o.program === 2058)?.url, NOTA_OVERLAYS.find((o) => o.program === 106058)?.url, NOTA_OVERLAYS.find((o) => o.program === 106058)?.bank, INSTRUMENTS.some((i) => i.program === 106058), presets("/soundfonts/nota-tuba-sec-v2.sf3").has("2:58"), presets("/soundfonts/nota-tuba-sec-v1.sf3").has("2:58")], ["/soundfonts/nota-tuba-sec-v2.sf3", "/soundfonts/nota-tuba-sec-v1.sf3", 104, true, true, true])

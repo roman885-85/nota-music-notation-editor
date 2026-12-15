@@ -1,0 +1,30 @@
+nota-voice-v1.sf3 — solo voice for the Nota score player
+(bank 0, program 85: female voice, soprano "female7"; bank 3, program 85: male voice, baritone "male5";
+banks 10 and 13: their legato twins)
+
+Source
+------
+VocalSet: A Singing Voice Dataset — Julia Wilkins, Prem Seetharaman, Alison Wahl, Bryan Pardo.
+Proceedings of the 19th International Society for Music Information Retrieval Conference (ISMIR), Paris, 2018.
+https://doi.org/10.5281/zenodo.1442513 (https://zenodo.org/records/1442513)
+
+License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+
+Changes (made for the Nota score editor — not by the dataset authors):
+- only the vowel "a" is used: long tones, slow scales and slow arpeggios of one singer per voice;
+- each note was cut out of the recordings where the pitch is steady (tools/sound/vocalset/survey.py, voice.py);
+  notes sung with natural vibrato were preferred; notes whose loudness swells or fades by more than 6 dB
+  were left out; the pitch of each note was corrected to equal temperament (A4 = 440 Hz);
+- soft ("piano", "pp") and loud ("forte", plain) singing play at soft and loud velocities; levels were matched
+  between the two and evened between neighbouring notes; a sustain loop with a crossfade was added to each note;
+  keys that were not sung play the nearest sung note, transposed;
+- the legato twins (banks 10 and 13) start each note after its recorded onset, for notes inside a slurred phrase;
+- everything was converted to a SoundFont 3 (Ogg Vorbis) bank.
+Build scripts in the Nota sources: tools/sound/vocalset/build.sh, survey.py, voice.py; sfz_to_sf2.mjs,
+legato_twin.mjs, merge_bank.mjs (tools/soundfont).
+
+Bank 5, program 85 of the same file is the earlier "solo voice" of Nota — the "Solo Vox" preset of
+GeneralUser GS 2.0.3 by S. Christian Collins (its licence: GeneralUser-GS-LICENSE.txt).
+
+This derived work is distributed under the same license (CC BY 4.0). No endorsement by the dataset authors is implied.

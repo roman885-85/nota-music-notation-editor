@@ -206,10 +206,11 @@ for (const [pdf, bars, syllables, verses] of [
   check(`PDF за набором: ${pdf}`, opened && !asked.length && nBars === bars && nSyl === syllables && versesOk, `тактів ${nBars} з ${bars}, складів ${nSyl} з ${syllables}${versesNote}${asked.length ? `, спитала: ${asked.join("; ")}` : ""} | ${(await titles(app)).join(" | ")}`)
 }
 
-// Звук: партії флейти, кларнета й струнних — три «живі» банки поверх основного — мусять заграти
-// (банки додаються в синтезатор по одному; разом вони колись «вішали» програвач).
+// Звук: партії флейти, кларнета, струнних і голосу — чотири «живі» банки поверх основного — мусять заграти
+// (банки додаються в синтезатор по одному; разом вони колись «вішали» програвач). Голос (соло) — з файлу в самій
+// програмі (nota-voice-v1.sf3, src/main/main.ts VOICE_FILE).
 const sound = join(TMP, "звук.musicxml")
-const parts = [["Flute", 74, "C", 5], ["Clarinet", 72, "G", 4], ["Strings", 49, "C", 4]]
+const parts = [["Flute", 74, "C", 5], ["Clarinet", 72, "G", 4], ["Strings", 49, "C", 4], ["Solo Voice", 86, "E", 5]]
 writeFileSync(
   sound,
   `<?xml version="1.0" encoding="UTF-8"?><score-partwise version="3.1"><part-list>${parts
@@ -229,7 +230,19 @@ const played = await sw
   .waitForSelector('button[aria-label="Пауза"]', { timeout: 60_000 })
   .then(() => true)
   .catch(() => false)
-check("звук: три живі інструменти заграли", played, played ? "" : await sw.evaluate(() => document.querySelector('button[aria-label="Грати"]')?.textContent ?? ""))
+check("звук: чотири живі інструменти заграли", played, played ? "" : await sw.evaluate(() => document.querySelector('button[aria-label="Грати"]')?.textContent ?? ""))
+// Список живих звуків програми (overlays.json) — сольний голос із вбудованого файлу, і сам файл віддається.
+const voice = await sw.evaluate(async () => {
+  const list = await (await fetch("/soundfonts/overlays.json")).json()
+  const urls = [85, 3085, 5085].map((p) => list.find((x) => x.program === p)?.url ?? "")
+  const size = urls[0] ? (await (await fetch(urls[0])).arrayBuffer()).byteLength : 0
+  return { urls, size }
+})
+check(
+  "звук: «Голос (соло)», чоловічий і попередній — із файлу в самій програмі (nota-voice-v1.sf3)",
+  voice.urls.every((u) => u.endsWith("/nota-voice-v1.sf3")) && voice.size > 100_000,
+  `${voice.urls.join(", ")}; ${voice.size} байт`,
+)
 await sw.click('button[aria-label="Стоп"]').catch(() => {})
 await sw.close()
 

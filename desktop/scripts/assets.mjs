@@ -31,6 +31,9 @@ const copies = [
   ...["violin-v6", "cello-v6", "contrabass-v8", "trumpet-v4", "trombone-v4", "oboe-v5", "clarinet-v6", "flute-v6"].map(
     (f) => [`soundfonts/nota-${f}.sf3`, `soundfonts/nota-${f}.sf3`],
   ),
+  // Сольний голос із записів співаків VocalSet (15.12, 0,6 МБ): жіночий і чоловічий, попередній синтезатор — у тому
+  // самому файлі (src/main/main.ts VOICE_FILE, tools/sound/vocalset/README.md).
+  ["soundfonts/nota-voice-v1.sf3", "soundfonts/nota-voice-v1.sf3"],
   // мініатюри відеоуроків для довідки «Відеоуроки й посібник» (самі відео — на сайті); ~2 МБ
   ["media/nota/thumbs", "media/nota/thumbs"],
 ]
@@ -47,7 +50,7 @@ const lic = join(out, "licenses")
 await cp(join(here, "licenses"), lic, { recursive: true })
 const packages = ["react", "react-dom", "lucide-react", "tailwind-merge", "clsx", "spessasynth_core", "@fontsource/jost", "@fontsource/cormorant-garamond", "pdfjs-dist"]
 // тексти ліцензій записів для звукових доповнень (самі набори завантажуються з сайту)
-for (const f of ["nota-guitar-egipt.LICENSE.txt", "nota-guitar-steel-v3.LICENSE.txt", "nota-guitar-steel-v4.LICENSE.txt", "nota-tinysol.LICENSE.txt", "nota-iowa.LICENSE.txt"]) await cp(join(pub, "soundfonts", f), join(lic, f))
+for (const f of ["nota-guitar-egipt.LICENSE.txt", "nota-guitar-steel-v3.LICENSE.txt", "nota-guitar-steel-v4.LICENSE.txt", "nota-tinysol.LICENSE.txt", "nota-iowa.LICENSE.txt", "nota-vocalset.LICENSE.txt"]) await cp(join(pub, "soundfonts", f), join(lic, f))
 // шрифти URW (точне читання PDF за набором — для шрифтів, не вкладених у PDF; tools/scan/urw)
 await cp(join(here, "..", "tools/scan/urw/OFL.txt"), join(lic, "URW-fonts-OFL.txt"))
 for (const pkg of packages) {
@@ -73,6 +76,12 @@ const notes = `Nota — нотний редактор церкви «Відро�
 - Флейта-пікколо (у самій програмі) — записи VS Chamber Orchestra 2 Community Edition (Versilian Studios). CC0 1.0
   (CC0-1.0.txt). https://github.com/sgossner/VSCO-2-CE (змінено: петлі, коротший подих на початку однієї ноти,
   стиснено; попередній звук пікколо — з GeneralUser GS 2.0.3).
+- Оркестр (у самій програмі: скрипка, віолончель, контрабас, флейта, гобой, кларнет, труба, тромбон) — University
+  of Iowa Electronic Music Studios, MIS: «may be used for any projects, without restrictions»
+  (nota-iowa.LICENSE.txt). theremin.music.uiowa.edu/MIS.html
+- Голос (соло; у самій програмі) — VocalSet (Julia Wilkins, Prem Seetharaman, Alison Wahl, Bryan Pardo; ISMIR 2018).
+  CC BY 4.0 (nota-vocalset.LICENSE.txt), https://zenodo.org/records/1442513 (змінено: ноти одного співака
+  вирізано з гам і довгих нот, висоту виправлено, петлі, два шари сили, стиснено; попередній голос — GeneralUser GS).
 - Рояль (доповнення) — Salamander Grand Piano V3 (Yamaha C5), записав Alexander Holm. CC BY 3.0,
   https://creativecommons.org/licenses/by/3.0/ — archive.org/details/SalamanderGrandPianoV3
   (змінено: 5 шарів сили удару з 16, записи вкорочено до 6 с, стиснено).

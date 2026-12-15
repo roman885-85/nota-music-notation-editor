@@ -13,7 +13,7 @@
  */
 
 import { drumKey, kitKey, rollKey } from "./drums"
-import { baseProgram, bankOfProgram, brassSection, choirSection, doublingOf, doublingTranspose, instrumentLabel, lineSounds, meaningfulName, LEGATO_TWIN, GUITAR_STRINGS, GUITAR_BY_STRING, TECHNIQUE_KINDS, AUTO_TECHNIQUES, RECORDED_VIBRATO_MIN, techniqueProgram, techniqueVolume, type PhraseHint, type Technique } from "./instruments"
+import { baseProgram, bankOfProgram, brassSection, choirSection, voiceSection, doublingOf, doublingTranspose, instrumentLabel, lineSounds, meaningfulName, LEGATO_TWIN, GUITAR_STRINGS, GUITAR_BY_STRING, TECHNIQUE_KINDS, AUTO_TECHNIQUES, RECORDED_VIBRATO_MIN, techniqueProgram, techniqueVolume, type PhraseHint, type Technique } from "./instruments"
 import { onsetLeadMs } from "./onset-lead"
 import { toNum, parsePitch, parseDur, midiOf, formatPitch, beatValue, measureLength, keyAlter, type Pitch } from "./music"
 import { measureContexts, flattenVoice, eventId, staffOwner, type MeasureContext } from "./score"
@@ -404,8 +404,9 @@ export function soundLines(doc: NotaDoc, programs: Record<string, number> = {}, 
         const label = unique(role ? roleLabel(role) : part.staves.length > 1 ? `${base} (${local + 1})` : base)
         // Хор: жіночі голоси — жіночим хором, чоловічі — чоловічим (п. 64); мідь у духовому оркестрі —
         // групою (п. 61), якщо інструмент не вибирала людина (instruments.ts choirSection,
-        // brassSection); вибране в мікшері — понад усе.
-        const program = programs[label] ?? choirSection(doc, part, st, role) ?? brassSection(doc, part) ?? part.program ?? 0
+        // brassSection); «Голос (соло)» тенора чи баса — чоловічим голосом (voiceSection); вибране в
+        // мікшері — понад усе.
+        const program = programs[label] ?? choirSection(doc, part, st, role) ?? voiceSection(part, st, role) ?? brassSection(doc, part) ?? part.program ?? 0
         // Не вказано (чи типове) — за інструментом, що грає (контрабас і бас-гітари звучать
         // октавою нижче запису); ноти з MIDI — як записано (lib/nota/instruments.ts lineSounds).
         const sounds = lineSounds(part, program)

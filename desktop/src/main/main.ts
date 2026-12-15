@@ -620,10 +620,15 @@ const IOWA_FILES: [string, number[]][] = [
   ["nota-clarinet-v6.sf3", [71, 1071, 5071]],
   ["nota-flute-v6.sf3", [73, 5073]],
 ]
+/**
+ * Сольний голос (15.12): записи співаків VocalSet — жіночий (85) і чоловічий (3085); попередній синтезатор (5085) —
+ * у тому самому файлі. Ті самі програми, що в lib/nota/instruments.ts NOTA_OVERLAYS.
+ */
+const VOICE_FILE: [string, number[]] = ["nota-voice-v1.sf3", [85, 3085, 5085]]
 const BUNDLED_OVERLAYS: { program: number; url: string }[] = [
   { program: 72, url: "/soundfonts/nota-piccolo-v1.sf3" },
   { program: 1072, url: "/soundfonts/nota-piccolo-v1.sf3" },
-  ...IOWA_FILES.flatMap(([file, programs]) => programs.map((program) => ({ program, url: `/soundfonts/${file}` }))),
+  ...[...IOWA_FILES, VOICE_FILE].flatMap(([file, programs]) => programs.map((program) => ({ program, url: `/soundfonts/${file}` }))),
 ]
 
 
@@ -638,6 +643,13 @@ const BUNDLED_SOUNDS: { id: string; title: string; purpose: string; files: strin
     purpose:
       "Живі записи University of Iowa (MIS): кожна нота записана окремо, три сили звуку — тихо, помірно, гучно. Уже в самій програмі — встановлювати не треба. Попередній звук кожного інструмента лишився вибором у списку («попередній запис»).",
     files: IOWA_FILES.map(([file]) => file),
+  },
+  {
+    id: "voice",
+    title: "Голос (соло): жіночий і чоловічий",
+    purpose:
+      "Живі записи співаків VocalSet: спів на «а» з природним вібрато, кожна нота — того самого співака, тихо й голосно. Уже в самій програмі — встановлювати не треба.",
+    files: [VOICE_FILE[0]],
   },
   {
     id: "piccolo",

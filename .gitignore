@@ -19,3 +19,5 @@ node_modules/
 !/public/soundfonts/nota-oboe-v5.sf3
 !/public/soundfonts/nota-clarinet-v6.sf3
 !/public/soundfonts/nota-flute-v6.sf3
+# Сольний голос VocalSet (15.12) — у самій програмі.
+!/public/soundfonts/nota-voice-v1.sf3

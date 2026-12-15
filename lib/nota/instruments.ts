@@ -197,6 +197,14 @@ export const NOTA_OVERLAYS: { program: number; url: string; bank?: number }[] = 
   // Sonatina Symphonic Orchestra (CC Sampling Plus 1.0), банки 2 і 3 програми 52.
   { program: 2052, url: "/soundfonts/nota-choir-female-v2.sf3" },
   { program: 3052, url: "/soundfonts/nota-choir-male-v2.sf3" },
+  // Сольний голос (15.12; власник: «Большие проблемы со звучанием голосов - они не естественные»): записи співаків
+  // VocalSet (CC BY 4.0; tools/sound/vocalset/README.md) — жіночий (сопрано) на 85, чоловічий (баритон) — 3085
+  // (MALE_VOICE); усі ноти — того самого співака, спів на «а» з природним вібрато, два шари сили, легато-двійники
+  // (банк + 10). «Вухо» (PANNs, у залі) чує спів і а капела (0,01–0,02 «штучності»), а попередній синтезатор
+  // загального банку — орган і терменвокс (0,26); він лишився варіантом 5085 у тому самому файлі.
+  { program: 85, url: "/soundfonts/nota-voice-v1.sf3" },
+  { program: 3085, url: "/soundfonts/nota-voice-v1.sf3" },
+  { program: 5085, url: "/soundfonts/nota-voice-v1.sf3" },
   // Смичкові v5 (04.10, tools/soundfont/build_strings.sh): ті самі записи VSCO 2 CE, але (1) на 5–10 дБ ГУЧНІШІ —
   // скрипка, альт і оркестр звучали на 7–10 дБ тихіше за решту інструментів (гучність банку зводилась за піком
   // «чиркання» смичка однієї-двох нот, а стала частина ноти лишалась далеко під ним); (2) нота не запізнюється
@@ -400,6 +408,7 @@ export const LEGACY_OFFSET = 1000
 export const LEGACY_SOUNDS: { program: number; label: string; group: string; live: boolean }[] = [
   { program: 1052, label: "Хор «а-а» — загальний банк (попередній)", group: "Голоси", live: false },
   { program: 1053, label: "Голос «у-у» — загальний банк (попередній)", group: "Голоси", live: false },
+  { program: 5085, label: "Голос (соло) — попередній (синтезатор)", group: "Голоси", live: false },
   { program: 1000, label: "Рояль — загальний банк (попередній)", group: "Клавішні", live: false },
   { program: 1019, label: "Орган — перший запис (VCSL)", group: "Клавішні", live: true },
   { program: 1065, label: "Саксофон альт — загальний банк (попередній)", group: "Дерев'яні духові", live: false },
@@ -504,6 +513,8 @@ export function selectProgram(synth: { controllerChange(channel: number, control
  */
 export const FEMALE_CHOIR = 2052
 export const MALE_CHOIR = 3052
+/** Чоловічий сольний голос (15.12): баритон, той самий файл, що й жіночий (85), банк 3. */
+export const MALE_VOICE = 3085
 /**
  * Чи звучать жіночий і чоловічий хор (власник сказав «так» на демо 30.09): у списках і в хорових
  * партитурах — сопрано й альти жіночим хором, тенори й баси чоловічим. false — усе, як до 30.09.
@@ -521,7 +532,8 @@ export const LEGATO_TWIN: Record<number, number> = Object.fromEntries(
   // 64–67 — саксофони (03.10): ноти під лігою — без записаної атаки язиком, зв'язно (у духових двійник грає
   // лише під лігою: ноти без знаків вони беруть язиком, articulationOf у lib/nota/midi.ts).
   // 5040–5043 — попередні смичкові (15.12): їхні двійники — банк 15 файлів v6/v8, як і грали до заміни.
-  [40, 41, 42, 43, 48, 49, 52, 53, 64, 65, 66, 67, FEMALE_CHOIR, MALE_CHOIR, 5040, 5042, 5043].map((p) => [p, p + 10000]),
+  // 85 і MALE_VOICE — сольний голос (15.12): співак, як і хор, не вступає наново на кожній ноті фрази.
+  [40, 41, 42, 43, 48, 49, 52, 53, 64, 65, 66, 67, FEMALE_CHOIR, MALE_CHOIR, 85, MALE_VOICE, 5040, 5042, 5043].map((p) => [p, p + 10000]),
 )
 /**
  * Прийоми гри, записані окремими пресетами (tools/soundfont/build_techniques.sh; власник 03.10: «враховувати
@@ -712,6 +724,25 @@ export function choirSection(doc: NotaDoc, part: NotaPart, staff: StaffDef, role
   return LOW_CLEFS.has(staff.clef) ? MALE_CHOIR : FEMALE_CHOIR
 }
 
+/**
+ * Хто співає партію «Голос (соло)» (85): чоловік — роль тенора, баритона чи баса на нотоносці, підпис («Тенор», «Бас»,
+ * «T.»…) чи низький ключ (басовий, тенорові G8 і C4) — тоді чоловічий голос (MALE_VOICE). Записи співачки — від до
+ * першої октави, і басова партія нею звучала б «чудовиськом» (запис, опущений на півтори октави). Назва «Голос (соло)»
+ * про стать не каже, тож це діє й тоді, коли інструмент вибрала людина; «Голос (соло) — чоловічий» — завжди чоловічий.
+ * undefined — грати, як у нотах.
+ */
+export function voiceSection(part: NotaPart, staff: StaffDef, role: string): number | undefined {
+  if (part.kit || part.program !== 85) return undefined
+  const r = role.replace(/\d+$/, "")
+  if (r === "T" || r === "B" || r === "Bar") return MALE_VOICE
+  if (r === "S" || r === "A") return staff.clef === "F" || staff.clef === "F8" ? MALE_VOICE : undefined
+  const name = part.name.trim()
+  const female = FEMALE_NAME.test(name) || FEMALE_ABBR.test(name)
+  const male = MALE_NAME.test(name) || MALE_ABBR.test(name)
+  if (female !== male) return male ? MALE_VOICE : undefined
+  return LOW_CLEFS.has(staff.clef) ? MALE_VOICE : undefined
+}
+
 /** Мідь, що може грати групою (варіант банку 2): труба, тромбон, туба, валторна. */
 const BRASS_SECTION = new Set([56, 57, 58, 60])
 /** Мідь для підрахунку, чи це духовий оркестр (з приглушеною трубою й «мідною групою» GM). */
@@ -747,6 +778,8 @@ export const INSTRUMENTS: { program: number; label: string; group: string }[] = 
   ...(CHOIR_SECTIONS ? CHOIR_SECTION_SOUNDS : []),
   { program: 54, label: "Синтезований голос", group: "Голоси" },
   { program: 85, label: "Голос (соло)", group: "Голоси" },
+  { program: MALE_VOICE, label: "Голос (соло) — чоловічий", group: "Голоси" },
+  { program: 5085, label: "Голос (соло) — попередній (синтезатор)", group: "Голоси" },
   { program: 0, label: "Рояль", group: "Клавішні" },
   { program: 1000, label: "Рояль — загальний банк (попередній)", group: "Клавішні" },
   { program: 1, label: "Світле фортепіано", group: "Клавішні" },
@@ -1034,6 +1067,8 @@ export function instrumentRegister(program: number): Register {
   // Жіночий і чоловічий хор — у своєму діапазоні, а не «хору загалом» (C4).
   if (program === FEMALE_CHOIR) return { root: 64, low: 53, high: 88 }
   if (program === MALE_CHOIR) return { root: 48, low: 38, high: 70 }
+  // Баритон VocalSet співав від сі великої до соль першої (47–67).
+  if (program === MALE_VOICE) return { root: 48, low: 41, high: 67 }
   const base = baseProgram(program)
   const r = REGISTERS.find(([a, b]) => base >= a && base <= b)
   return r ? { root: r[2], low: r[3], high: r[4] } : { root: 60, low: 21, high: 108 }
@@ -1278,7 +1313,7 @@ export const SOUND_PACKS: { id: string; title: string; purpose: string; programs
   { id: "organ", title: "Орган", purpose: "Церковний трубний орган — справжній запис замість синтезатора.", programs: [[16, 20]] },
   { id: "reeds", title: "Акордеон, баян, губна гармоніка", purpose: "Концертний акордеон і баян — кожна нота своїм записом, три сили звуку; губна гармоніка з живим вібрато.", programs: [[21, 23]] },
   // Раніше хор потрапляв у «Струнні» (40–55); тепер окремий набір — хор слухають частіше за струнні.
-  { id: "choir", title: "Хор", purpose: "Хор ансамблем — «а-а» й «у-у» з записів справжнього хору.", programs: [[52, 54], [FEMALE_CHOIR, FEMALE_CHOIR], [MALE_CHOIR, MALE_CHOIR]] },
+  { id: "choir", title: "Хор", purpose: "Хор ансамблем — «а-а» й «у-у» з записів справжнього хору.", programs: [[52, 54], [FEMALE_CHOIR, FEMALE_CHOIR], [MALE_CHOIR, MALE_CHOIR], [85, 85]] },
   // Рівні гобой, кларнет і фагот (1068, 1070, 1071) — у файлах «Духових», тож і в їхньому наборі; попередній
   // англійський ріжок (1069) — із загального банку, у «Попередніх звуках».
   { id: "legacy", title: "Попередні звуки", purpose: "Звуки, які замінили нові записи: хор і рояль загального банку, перший орган — щоб лишався вибір.", programs: [[LEGACY_OFFSET, LEGACY_OFFSET + 67], [LEGACY_OFFSET + 69, LEGACY_OFFSET + 69], [LEGACY_OFFSET + 72, LEGACY_OFFSET + 127]] },
@@ -1443,7 +1478,7 @@ const BASS_CLEF = new Set([32, 33, 34, 35, 36, 37, 38, 39, 42, 43, 57, 58, 70, 4
 const OCTAVE_CLEF = new Set([60, 65, 71, 24, 25, 26, 27, 28, 29, 30, 31])
 
 export function clefForProgram(program: number): "G" | "F" | "G8" {
-  if (program === MALE_CHOIR) return "F"
+  if (program === MALE_CHOIR || program === MALE_VOICE) return "F"
   const p = baseProgram(program)
   if (BASS_CLEF.has(p)) return "F"
   if (OCTAVE_CLEF.has(p)) return "G8"

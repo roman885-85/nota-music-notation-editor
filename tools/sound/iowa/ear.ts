@@ -4,6 +4,7 @@
 //
 //   node tools/scan-ts/run.mjs $PWD/tools/sound/iowa/ear.ts <тека> мітка=файл.sf3@банк:програма[~центи] …
 //   ~центи — вібрато, як його дає «виконавець» (lib/nota/midi.ts vibratos): колесо модуляції на витриманих нотах.
+//   ^півтони — фраза вище чи нижче (^-12: чоловічий голос на програмі жіночого).
 //   … ear.ts /tmp/ear flute-v5=public/soundfonts/nota-flute-v5.sf3@0:73 flute-v6=public/soundfonts/nota-flute-v6.sf3@0:73
 //
 // Вихід: <мітка>.f32 (48 кГц, стерео, без реверберації) і list.tsv (мітка, назва, група, вид, файл) — як у
@@ -24,9 +25,10 @@ const load = (p: string) => {
 const gm = load("public/soundfonts/nota-gm-v1.sf3")
 const rows: string[] = []
 for (const spec of specs) {
-  const m = spec.match(/^([^=]+)=(.+)@(\d+):(\d+)(?:~(\d+))?$/)
+  const m = spec.match(/^([^=]+)=(.+)@(\d+):(\d+)(?:~(\d+))?(?:\^(-?\d+))?$/)
   if (!m) throw new Error(`не так: ${spec}`)
-  const [, label, file, bankS, progS, vibS] = m
+  const [, label, file, bankS, progS, vibS, shiftS] = m
+  const shift = Number(shiftS ?? 0)
   const vib = vibS ? Math.min(127, Math.round((Number(vibS) / 50) * 127)) : 0
   const bank = Number(bankS)
   const program = Number(progS)
@@ -39,7 +41,9 @@ for (const spec of specs) {
   s.setSystemParameter("chorusGain", 0)
   s.controllerChange(0, 0, bank)
   s.programChange(0, program)
-  const { run, chord } = instrumentPhrase(program)
+  const phrase = instrumentPhrase(program)
+  const run = phrase.run.map((k) => k + shift)
+  const chord = phrase.chord.map((k) => k + shift)
   type Ev = { at: number; on: boolean; key: number; vel: number; cc?: number }
   const evs: Ev[] = []
   let t = 0.05
