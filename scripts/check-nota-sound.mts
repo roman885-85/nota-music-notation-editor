@@ -15,7 +15,7 @@ import { toMidi, previewKeys, phraseHint, pedalChoice, soundLines, staffTechniqu
 import { parseChord, voiceChord } from "../lib/nota/chord-play"
 import { navigationOf, directionsOf, wordTempo } from "../lib/nota/directions"
 import { repairNavigation } from "../lib/nota/nav-repair"
-import { NOTA_OVERLAYS, GUITAR_STRINGS, LEGATO_TWIN, TECHNIQUES, techniqueProgram, techniqueChannelPrograms, guitarChannelPrograms, kitOverlayProgram, instrumentPhrase, demoVoices, instrumentRegister, INSTRUMENTS, isLiveInstrument, soundPackOf, choirSection, voiceSection, bankOfProgram, baseProgram, clefForProgram, FEMALE_CHOIR, MALE_CHOIR, MALE_VOICE } from "../lib/nota/instruments"
+import { NOTA_OVERLAYS, GUITAR_STRINGS, LEGATO_TWIN, TECHNIQUES, techniqueProgram, techniqueChannelPrograms, guitarChannelPrograms, kitOverlayProgram, instrumentPhrase, demoVoices, instrumentRegister, INSTRUMENTS, isLiveInstrument, soundPackOf, choirSection, voiceSection, bankOfProgram, baseProgram, clefForProgram, FEMALE_CHOIR, MALE_CHOIR, MALE_VOICE, PREVIOUS_FEMALE_CHOIR, PREVIOUS_MALE_CHOIR } from "../lib/nota/instruments"
 import { pedalInstrument } from "../lib/nota/perform"
 import { parsePitch, midiOf } from "../lib/nota/music"
 import { drumKey, drumPos, drumsOfKit, kitKey, rollKey, DRUM_KITS, HAND_KIT, LEGACY_KIT, LEGACY_ORCHESTRA_KIT, ORCHESTRA_KIT, RECORDED_KITS } from "../lib/nota/drums"
@@ -2241,6 +2241,37 @@ check("введення: ударні — клавіша ударного", prev
       check("у програвачі партія «Голос (соло)» у басовому ключі співає чоловічим голосом (банк 3, програма 85)", [soundLines(bass)[0].program, bankOfProgram(MALE_VOICE), baseProgram(MALE_VOICE)], [MALE_VOICE, 3, 85])
       const lic = readFileSync("public/soundfonts/nota-vocalset.LICENSE.txt", "utf8")
       check("ліцензія CC BY 4.0 записів VocalSet лежить поруч і згадує файл", [lic.includes("Creative Commons Attribution 4.0"), lic.includes("nota-voice-v1.sf3")], [true, true])
+    }
+    // Хор v3 (15.12): жіночий і чоловічий — записи SSO, а низ альтів і верх тенорів — партії живого хору Choral Singing
+    // Dataset (tools/sound/csd/README.md); попередній v2 (5052, 6052) — у тих самих файлах, зі своїми двійниками.
+    {
+      const f = "/soundfonts/nota-choir-female-v3.sf3"
+      const m = "/soundfonts/nota-choir-male-v3.sf3"
+      check(
+        "хор v3: жіночий і попередній жіночий — з одного файлу (пресети 2, 5, 12, 15 програми 52), чоловічий і попередній — з іншого (3, 6, 13, 16)",
+        [
+          [FEMALE_CHOIR, PREVIOUS_FEMALE_CHOIR, MALE_CHOIR, PREVIOUS_MALE_CHOIR].map((pr) => NOTA_OVERLAYS.find((o) => o.program === pr)?.url),
+          ["2:52", "5:52", "12:52", "15:52"].filter((x) => !presets(f).has(x)),
+          ["3:52", "6:52", "13:52", "16:52"].filter((x) => !presets(m).has(x)),
+        ],
+        [[f, f, m, m], [], []],
+      )
+      check(
+        "хор v3: попередні v2 — у переліку записами (♪), з двійниками, у наборі «Хор»; чоловічий — басовий ключ і регістр чоловічого хору",
+        [
+          [PREVIOUS_FEMALE_CHOIR, PREVIOUS_MALE_CHOIR].map((pr) => [INSTRUMENTS.some((i) => i.program === pr), isLiveInstrument(pr), LEGATO_TWIN[pr], soundPackOf(pr)]),
+          clefForProgram(PREVIOUS_MALE_CHOIR),
+          instrumentRegister(PREVIOUS_MALE_CHOIR).root,
+          instrumentRegister(PREVIOUS_FEMALE_CHOIR).root,
+        ],
+        [[[true, true, 15052, "choir"], [true, true, 16052, "choir"]], "F", 48, 64],
+      )
+      const lic = readFileSync("public/soundfonts/nota-csd.LICENSE.txt", "utf8")
+      check(
+        "ліцензія CC BY 4.0 записів Choral Singing Dataset (версія 1286570) лежить поруч і згадує обидва файли",
+        ["Creative Commons Attribution 4.0", "zenodo.1286570", "nota-choir-female-v3.sf3", "nota-choir-male-v3.sf3"].map((x) => lic.includes(x)),
+        [true, true, true, true],
+      )
     }
     // Туба v4 (04.10): TinySOL — кожна нота записана; попередня (VSCO v3) — варіантом на банку 104.
     check("туба — v4; v3 і v1 лишились вибором", [NOTA_OVERLAYS.find((o) => o.program === 58)?.url, NOTA_OVERLAYS.find((o) => o.program === 104058)?.url, NOTA_OVERLAYS.find((o) => o.program === 104058)?.bank, [70058, 104058].map((pr) => INSTRUMENTS.some((i) => i.program === pr))], ["/soundfonts/nota-tuba-v4.sf3", "/soundfonts/nota-tuba-v3.sf3", 104, [true, true]])

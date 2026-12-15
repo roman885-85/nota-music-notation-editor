@@ -1,0 +1,40 @@
+nota-choir-female-v3.sf3, nota-choir-male-v3.sf3 — female and male choir for the Nota score player
+(nota-choir-female-v3.sf3: bank 2, program 52 — female choir, bank 12 — its legato twin, banks 5 and 15 — Nota's
+earlier female choir v2; nota-choir-male-v3.sf3: banks 3 and 13 — male choir and its twin, banks 6 and 16 — the
+earlier male choir v2)
+
+Sources
+-------
+1. Choral Singing Dataset — H. Cuesta, E. Gómez, A. Martorell, F. Loáiciga. "Analysis of intonation in unison choir
+   singing", 15th International Conference on Music Perception and Cognition (ICMPC), Graz, 2018.
+   Version used: https://doi.org/10.5281/zenodo.1286570 (https://zenodo.org/records/1286570)
+   License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+   https://creativecommons.org/licenses/by/4.0/
+   Used for: the female choir below G4 (keys up to F#4: alto and soprano sections) and the male choir from F4 up
+   (tenor and bass sections).
+
+2. Sonatina Symphonic Orchestra — Mattias Westlund: the choir sections ("chorus female", "chorus male").
+   License: Creative Commons Sampling Plus 1.0
+   https://creativecommons.org/licenses/sampling+/1.0/
+   Used for: the female choir from G4 up, the male choir up to E4, and all of the earlier choir v2.
+
+Changes (made for the Nota score editor — not by the authors of the recordings)
+-------
+- Choral Singing Dataset: the places where a whole section (four singers singing together, each recorded with their
+  own microphone) holds one note were found with pYIN (tools/sound/csd/survey.py). For each key up to four such
+  passages (up to 16 voices) were chosen — open vowels "a" and "o", even loudness, steady pitch, clean harmonics —
+  and, among several candidate sets, the one that a pretrained audio classifier (PANNs Cnn14) hears most as singing
+  (tools/sound/csd/choir.py). Each passage was tuned as a whole to equal temperament (A4 = 440 Hz), keeping the
+  differences between the singers; the passages were spread across the stereo field, level-matched and summed.
+  Equalizer and level were matched to the Sonatina recordings at the boundary; a sustain loop with a crossfade was
+  added; keys between recorded notes play the nearest one, transposed.
+- Sonatina Symphonic Orchestra (as in Nota's earlier choir v2): clicks removed, loops, equalizer; in the earlier
+  choir v2 only (banks 5, 6, 15, 16), the notes outside the recorded range were made from recorded ones by
+  formant-preserving pitch shifting.
+- The legato twins start each note after its recorded onset, for notes inside a slurred phrase.
+- Everything was converted to SoundFont 3 (Ogg Vorbis).
+Build scripts in the Nota sources: tools/sound/csd/build.sh, survey.py, choir.py; sfz_to_sf2.mjs, merge_bank.mjs,
+renumber_preset.mjs, legato_twin.mjs (tools/soundfont).
+
+The parts from the Choral Singing Dataset are distributed under CC BY 4.0, the parts from Sonatina Symphonic
+Orchestra under CC Sampling Plus 1.0. No endorsement by the authors is implied.

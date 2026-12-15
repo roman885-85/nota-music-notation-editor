@@ -21,3 +21,6 @@ node_modules/
 !/public/soundfonts/nota-flute-v6.sf3
 # Сольний голос VocalSet (15.12) — у самій програмі.
 !/public/soundfonts/nota-voice-v1.sf3
+# Хор жіночий і чоловічий v3 (SSO + Choral Singing Dataset, 15.12) — у самій програмі.
+!/public/soundfonts/nota-choir-female-v3.sf3
+!/public/soundfonts/nota-choir-male-v3.sf3

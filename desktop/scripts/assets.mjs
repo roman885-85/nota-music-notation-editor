@@ -34,6 +34,10 @@ const copies = [
   // Сольний голос із записів співаків VocalSet (15.12, 0,6 МБ): жіночий і чоловічий, попередній синтезатор — у тому
   // самому файлі (src/main/main.ts VOICE_FILE, tools/sound/vocalset/README.md).
   ["soundfonts/nota-voice-v1.sf3", "soundfonts/nota-voice-v1.sf3"],
+  // Хор жіночий і чоловічий v3 (15.12, 5,1 МБ): записи SSO, а низ альтів і верх тенорів — партії живого хору Choral
+  // Singing Dataset; попередній v2 — у тих самих файлах (src/main/main.ts CHOIR_FILES, tools/sound/csd/README.md).
+  ["soundfonts/nota-choir-female-v3.sf3", "soundfonts/nota-choir-female-v3.sf3"],
+  ["soundfonts/nota-choir-male-v3.sf3", "soundfonts/nota-choir-male-v3.sf3"],
   // мініатюри відеоуроків для довідки «Відеоуроки й посібник» (самі відео — на сайті); ~2 МБ
   ["media/nota/thumbs", "media/nota/thumbs"],
 ]
@@ -50,7 +54,7 @@ const lic = join(out, "licenses")
 await cp(join(here, "licenses"), lic, { recursive: true })
 const packages = ["react", "react-dom", "lucide-react", "tailwind-merge", "clsx", "spessasynth_core", "@fontsource/jost", "@fontsource/cormorant-garamond", "pdfjs-dist"]
 // тексти ліцензій записів для звукових доповнень (самі набори завантажуються з сайту)
-for (const f of ["nota-guitar-egipt.LICENSE.txt", "nota-guitar-steel-v3.LICENSE.txt", "nota-guitar-steel-v4.LICENSE.txt", "nota-tinysol.LICENSE.txt", "nota-iowa.LICENSE.txt", "nota-vocalset.LICENSE.txt"]) await cp(join(pub, "soundfonts", f), join(lic, f))
+for (const f of ["nota-guitar-egipt.LICENSE.txt", "nota-guitar-steel-v3.LICENSE.txt", "nota-guitar-steel-v4.LICENSE.txt", "nota-tinysol.LICENSE.txt", "nota-iowa.LICENSE.txt", "nota-vocalset.LICENSE.txt", "nota-csd.LICENSE.txt"]) await cp(join(pub, "soundfonts", f), join(lic, f))
 // шрифти URW (точне читання PDF за набором — для шрифтів, не вкладених у PDF; tools/scan/urw)
 await cp(join(here, "..", "tools/scan/urw/OFL.txt"), join(lic, "URW-fonts-OFL.txt"))
 for (const pkg of packages) {
@@ -87,9 +91,13 @@ const notes = `Nota — нотний редактор церкви «Відро�
   (змінено: 5 шарів сили удару з 16, записи вкорочено до 6 с, стиснено).
 - Хор (доповнення) — хор-ансамбль із записів «Concert Choir» банку GeneralUser GS 2.0.3 (S. Christian
   Collins; змінено: сусідні записи шарами, розстройка, панорама, еквалайзер). GeneralUser-GS-LICENSE.txt.
-- Хор жіночий і чоловічий (доповнення «Хор») — записи хорових груп Sonatina Symphonic Orchestra (Mattias
+- Хор жіночий і чоловічий (у самій програмі) — записи хорових груп Sonatina Symphonic Orchestra (Mattias
   Westlund). CC Sampling Plus 1.0, https://creativecommons.org/licenses/sampling+/1.0/ — github.com/peastman/sso
-  (змінено: ноти поза записаним діапазоном добудовано зі збереженням формант, клацання прибрано, свої петлі, еквалайзер).
+  (змінено: клацання прибрано, свої петлі, еквалайзер; у попередньому хорі v2 ноти поза записаним діапазоном
+  добудовано зі збереженням формант). Низ альтів і верх тенорів — Choral Singing Dataset (H. Cuesta, E. Gómez,
+  A. Martorell, F. Loáiciga; ICMPC 2018). CC BY 4.0 (nota-csd.LICENSE.txt), https://zenodo.org/records/1286570
+  (змінено: місця, де партія тримає одну ноту, вирізано й зведено по чотири разом, висоту виправлено, петлі,
+  еквалайзер, стиснено).
 - Гітари й баси (доповнення) — записи FreePats і Discord SFZ GM Bank (металева гітара Martin HD28 —
   Jeff Learman; бас пальцями «Killer Bass» — Karoryfer Samples). CC0 1.0.
 - Класична гітара (нейлон, доповнення) — University of Iowa Electronic Music Studios, MIS (гітара Raimundo 118):

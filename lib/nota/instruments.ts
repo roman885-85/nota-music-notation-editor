@@ -194,9 +194,15 @@ export const NOTA_OVERLAYS: { program: number; url: string; bank?: number }[] = 
   // звучить»): у хорів і смичкових банки з двійниками (tools/soundfont/legato_twin.mjs, банк + 10 у
   // тому самому файлі; записи ті самі) — хор v2, ансамбль v2, смичкові v3, контрабас v6.
   // Хор окремо жіночий і чоловічий (п. 64; власник сказав «так» на демо 30.09): записи хорових груп
-  // Sonatina Symphonic Orchestra (CC Sampling Plus 1.0), банки 2 і 3 програми 52.
-  { program: 2052, url: "/soundfonts/nota-choir-female-v2.sf3" },
-  { program: 3052, url: "/soundfonts/nota-choir-male-v2.sf3" },
+  // Sonatina Symphonic Orchestra (CC Sampling Plus 1.0), банки 2 і 3 програми 52. v3 (15.12; власник: «Хоры тоже
+  // улучшить»): низ альтів (до фа-дієз першої октави) і верх тенорів (від фа першої) — партії живого хору Choral
+  // Singing Dataset (CC BY 4.0; tools/sound/csd/README.md). Там v2 добудовував ноти зсувом із сусідніх записів, і «вухо»
+  // PANNs чуло в них сирену, гудок і терменвокс. Попередній v2 — у тих самих файлах (PREVIOUS_FEMALE_CHOIR,
+  // PREVIOUS_MALE_CHOIR).
+  { program: 2052, url: "/soundfonts/nota-choir-female-v3.sf3" },
+  { program: 3052, url: "/soundfonts/nota-choir-male-v3.sf3" },
+  { program: 5052, url: "/soundfonts/nota-choir-female-v3.sf3" },
+  { program: 6052, url: "/soundfonts/nota-choir-male-v3.sf3" },
   // Сольний голос (15.12; власник: «Большие проблемы со звучанием голосов - они не естественные»): записи співаків
   // VocalSet (CC BY 4.0; tools/sound/vocalset/README.md) — жіночий (сопрано) на 85, чоловічий (баритон) — 3085
   // (MALE_VOICE); усі ноти — того самого співака, спів на «а» з природним вібрато, два шари сили, легато-двійники
@@ -409,6 +415,8 @@ export const LEGACY_SOUNDS: { program: number; label: string; group: string; liv
   { program: 1052, label: "Хор «а-а» — загальний банк (попередній)", group: "Голоси", live: false },
   { program: 1053, label: "Голос «у-у» — загальний банк (попередній)", group: "Голоси", live: false },
   { program: 5085, label: "Голос (соло) — попередній (синтезатор)", group: "Голоси", live: false },
+  { program: 5052, label: "Хор жіночий — попередній запис v2", group: "Голоси", live: true },
+  { program: 6052, label: "Хор чоловічий — попередній запис v2", group: "Голоси", live: true },
   { program: 1000, label: "Рояль — загальний банк (попередній)", group: "Клавішні", live: false },
   { program: 1019, label: "Орган — перший запис (VCSL)", group: "Клавішні", live: true },
   { program: 1065, label: "Саксофон альт — загальний банк (попередній)", group: "Дерев'яні духові", live: false },
@@ -508,11 +516,15 @@ export function selectProgram(synth: { controllerChange(channel: number, control
 /**
  * Хор окремо жіночими й чоловічими голосами (журнал, п. 64; власник 29.09: «для звучання хору
  * додати окремо жіночий і чоловічий»). Записи хорових груп SSO: жіноча — G4–C6, чоловіча — G2–F#4;
- * ноти альтів нижче G4 і тенорів вище F#4 добудовано зі збереженням формант
- * (tools/soundfont/choir_extend.py, docs/nota/ХОР.md).
+ * ноти альтів нижче G4 і тенорів від F4 — з 15.12 партії живого хору Choral Singing Dataset
+ * (tools/sound/csd/README.md); до того їх добудовував зсув зі збереженням формант (v2,
+ * tools/soundfont/choir_extend.py, docs/nota/ХОР.md) — він лишився варіантом PREVIOUS_*_CHOIR.
  */
 export const FEMALE_CHOIR = 2052
 export const MALE_CHOIR = 3052
+/** Попередні хори v2 (SSO з добудованими нотами) — банки 5 і 6 тих самих файлів v3. */
+export const PREVIOUS_FEMALE_CHOIR = 5052
+export const PREVIOUS_MALE_CHOIR = 6052
 /** Чоловічий сольний голос (15.12): баритон, той самий файл, що й жіночий (85), банк 3. */
 export const MALE_VOICE = 3085
 /**
@@ -533,7 +545,10 @@ export const LEGATO_TWIN: Record<number, number> = Object.fromEntries(
   // лише під лігою: ноти без знаків вони беруть язиком, articulationOf у lib/nota/midi.ts).
   // 5040–5043 — попередні смичкові (15.12): їхні двійники — банк 15 файлів v6/v8, як і грали до заміни.
   // 85 і MALE_VOICE — сольний голос (15.12): співак, як і хор, не вступає наново на кожній ноті фрази.
-  [40, 41, 42, 43, 48, 49, 52, 53, 64, 65, 66, 67, FEMALE_CHOIR, MALE_CHOIR, 85, MALE_VOICE, 5040, 5042, 5043].map((p) => [p, p + 10000]),
+  // Попередні хори v2 (15.12) — зі своїми двійниками, як і грали (банки 15 і 16 файлів v3).
+  [40, 41, 42, 43, 48, 49, 52, 53, 64, 65, 66, 67, FEMALE_CHOIR, MALE_CHOIR, PREVIOUS_FEMALE_CHOIR, PREVIOUS_MALE_CHOIR, 85, MALE_VOICE, 5040, 5042, 5043].map(
+    (p) => [p, p + 10000],
+  ),
 )
 /**
  * Прийоми гри, записані окремими пресетами (tools/soundfont/build_techniques.sh; власник 03.10: «враховувати
@@ -683,7 +698,9 @@ export function guitarChannelPrograms(line: { stringChannels?: number[]; mutedCh
 
 export const CHOIR_SECTION_SOUNDS: { program: number; label: string; group: string }[] = [
   { program: FEMALE_CHOIR, label: "Хор жіночий", group: "Голоси" },
+  { program: PREVIOUS_FEMALE_CHOIR, label: "Хор жіночий — попередній запис v2", group: "Голоси" },
   { program: MALE_CHOIR, label: "Хор чоловічий", group: "Голоси" },
+  { program: PREVIOUS_MALE_CHOIR, label: "Хор чоловічий — попередній запис v2", group: "Голоси" },
 ]
 
 const LOW_CLEFS = new Set(["F", "F8", "G8", "C4", "C5", "F3"])
@@ -1065,8 +1082,8 @@ export type Register = {
 /** Регістр звучання інструмента (клавіші MIDI звучання). */
 export function instrumentRegister(program: number): Register {
   // Жіночий і чоловічий хор — у своєму діапазоні, а не «хору загалом» (C4).
-  if (program === FEMALE_CHOIR) return { root: 64, low: 53, high: 88 }
-  if (program === MALE_CHOIR) return { root: 48, low: 38, high: 70 }
+  if (program === FEMALE_CHOIR || program === PREVIOUS_FEMALE_CHOIR) return { root: 64, low: 53, high: 88 }
+  if (program === MALE_CHOIR || program === PREVIOUS_MALE_CHOIR) return { root: 48, low: 38, high: 70 }
   // Баритон VocalSet співав від сі великої до соль першої (47–67).
   if (program === MALE_VOICE) return { root: 48, low: 41, high: 67 }
   const base = baseProgram(program)
@@ -1478,7 +1495,7 @@ const BASS_CLEF = new Set([32, 33, 34, 35, 36, 37, 38, 39, 42, 43, 57, 58, 70, 4
 const OCTAVE_CLEF = new Set([60, 65, 71, 24, 25, 26, 27, 28, 29, 30, 31])
 
 export function clefForProgram(program: number): "G" | "F" | "G8" {
-  if (program === MALE_CHOIR || program === MALE_VOICE) return "F"
+  if (program === MALE_CHOIR || program === PREVIOUS_MALE_CHOIR || program === MALE_VOICE) return "F"
   const p = baseProgram(program)
   if (BASS_CLEF.has(p)) return "F"
   if (OCTAVE_CLEF.has(p)) return "G8"

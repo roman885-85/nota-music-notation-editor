@@ -625,10 +625,19 @@ const IOWA_FILES: [string, number[]][] = [
  * у тому самому файлі. Ті самі програми, що в lib/nota/instruments.ts NOTA_OVERLAYS.
  */
 const VOICE_FILE: [string, number[]] = ["nota-voice-v1.sf3", [85, 3085, 5085]]
+/**
+ * Хор жіночий (2052) і чоловічий (3052) v3 (15.12): записи хорових груп SSO, а ноти, які v2 добудовував зсувом (низ альтів,
+ * верх тенорів), — партії живого хору Choral Singing Dataset; попередній v2 (5052, 6052) — у тих самих файлах. Ті самі
+ * програми, що в lib/nota/instruments.ts NOTA_OVERLAYS. Набір доповнень «Хор» з v2 поступається їм (overlays.ts mergeOverlays).
+ */
+const CHOIR_FILES: [string, number[]][] = [
+  ["nota-choir-female-v3.sf3", [2052, 5052]],
+  ["nota-choir-male-v3.sf3", [3052, 6052]],
+]
 const BUNDLED_OVERLAYS: { program: number; url: string }[] = [
   { program: 72, url: "/soundfonts/nota-piccolo-v1.sf3" },
   { program: 1072, url: "/soundfonts/nota-piccolo-v1.sf3" },
-  ...[...IOWA_FILES, VOICE_FILE].flatMap(([file, programs]) => programs.map((program) => ({ program, url: `/soundfonts/${file}` }))),
+  ...[...IOWA_FILES, VOICE_FILE, ...CHOIR_FILES].flatMap(([file, programs]) => programs.map((program) => ({ program, url: `/soundfonts/${file}` }))),
 ]
 
 
@@ -650,6 +659,13 @@ const BUNDLED_SOUNDS: { id: string; title: string; purpose: string; files: strin
     purpose:
       "Живі записи співаків VocalSet: спів на «а» з природним вібрато, кожна нота — того самого співака, тихо й голосно. Уже в самій програмі — встановлювати не треба.",
     files: [VOICE_FILE[0]],
+  },
+  {
+    id: "choir-sections",
+    title: "Хор: жіночий і чоловічий",
+    purpose:
+      "Записи хорових груп (Sonatina Symphonic Orchestra), а низ альтів і верх тенорів — партії живого хору (Choral Singing Dataset): кожну партію співали четверо разом. Уже в самій програмі — встановлювати не треба. Попередній хор лишився вибором у списку («попередній запис v2»).",
+    files: CHOIR_FILES.map(([file]) => file),
   },
   {
     id: "piccolo",

@@ -1,0 +1,73 @@
+--- a/merge_bank.mjs
++++ b/merge_bank.mjs
+@@ -1,6 +1,6 @@
+ // Додати пресети з інших банків до банку інструмента (прийоми гри поруч зі звичайним звуком).
+ //
+-//   node merge_bank.mjs <вихід.sf3> <основа.sf3> <додаток.sf3> [<додаток.sf3> …] [--combine 2:6=0:6+3:6]
++//   node merge_bank.mjs <вихід.sf3> <основа.sf3> <додаток.sf3> [<додаток.sf3> …] [--combine 2:6=0:6+3:6] [--drop 2:6] [--prune]
+ //
+ // Власник 03.10: «враховувати різні стилі гри й різні методи, це стосується всіх інструментів». Прийом — окремий
+ // пресет тієї самої програми в іншому банку (lib/nota/instruments.ts TECHNIQUE_BANK: 20 — коротко: стакато духових і
+@@ -9,7 +9,7 @@
+ // Записи не перестискаються: дані Vorbis переносяться як є. Назви записів робимо різними — clonePreset зводить
+ // однойменні в один (README, «граблі»).
+ import fs from 'node:fs'
+-import { BasicPreset, BasicSoundBank, SoundBankLoader } from 'spessasynth_core'
++import { BasicPreset, BasicSoundBank, GeneratorTypes, SoundBankLoader } from 'spessasynth_core'
+ 
+ const argv = process.argv.slice(2)
+ // --combine 2:6=0:6+3:6 — ще один пресет (банк 2, програма 6), що грає разом інструменти пресетів 0:6 і 3:6;
+@@ -20,6 +20,10 @@
+ // --drop 2:56,2:57 — прибрати пресети після складання (їхні інструменти лишаються в складеному пресеті).
+ const drop = []
+ for (let i = argv.length - 2; i >= 0; i--) if (argv[i] === '--drop') drop.push(...argv.splice(i, 2)[1].split(','))
++// --prune — прибрати записи, яких не чути: зони інструментів поза клавішами всіх пресетів, що їх грають (хор 15.12:
++// записи CSD вище межі складеного пресета), і записи, що лишились без інструментів.
++const prune = argv.includes('--prune')
++if (prune) argv.splice(argv.indexOf('--prune'), 1)
+ const [out, basePath, ...extras] = argv
+ if (!out || !basePath || (!extras.length && !combine.length)) {
+   console.error('node merge_bank.mjs <вихід.sf3> <основа.sf3> <додаток.sf3> … [--combine 2:6=0:6+3:6]')
+@@ -63,8 +67,10 @@
+   preset.bankLSB = 0
+   preset.program = tp
+   for (const part of parts.split('+')) {
+-    // «2:57@44-60» — лише клавіші 44–60 цього пресета (мідна група: туба внизу, тромбони посередині, труби вгорі).
+-    const [id, range] = part.split('@')
++    // «2:57@44-60» — лише клавіші 44–60 цього пресета (мідна група: туба внизу, тромбони посередині, труби вгорі);
++    // «2:52@0-66~6» — ще й на 6 дБ тихіше (шар під основним: хор SSO під записами живого хору).
++    const [idRange, quiet] = part.split('~')
++    const [id, range] = idRange.split('@')
+     const [b, pr] = id.split(':').map(Number)
+     const src = bank.presets.find((x) => x.bankMSB === b && x.program === pr && !x.isGMGSDrum)
+     if (!src) throw new Error(`--combine ${spec}: немає пресета ${id}`)
+@@ -75,6 +81,11 @@
+         const [lo, hi] = range.split('-').map(Number)
+         nz.keyRange = { min: lo, max: hi }
+       }
++      if (quiet) {
++        // 25 одиниць на дБ: синтезатор (як і EMU) бере 0,4 від initialAttenuation (section_ensemble.mjs, cb).
++        const prev = nz.generators.find((g) => g.type === GeneratorTypes.initialAttenuation)?.value ?? 0
++        nz.setGenerator(GeneratorTypes.initialAttenuation, prev + Math.round(Number(quiet) * 25))
++      }
+     }
+   }
+   bank.addPresets(preset)
+@@ -85,6 +96,17 @@
+   if (!preset) throw new Error(`--drop ${id}: немає такого пресета`)
+   bank.deletePreset(preset)
+ }
++if (prune) {
++  const range = (z) => (z.keyRange.min < 0 ? { min: 0, max: 127 } : z.keyRange)
++  for (const inst of bank.instruments) {
++    const used = bank.presets.flatMap((p) => p.zones.filter((z) => z.instrument === inst).map(range))
++    for (let i = inst.zones.length - 1; i >= 0; i--) {
++      const r = range(inst.zones[i])
++      if (!used.some((u) => u.min <= r.max && r.min <= u.max)) inst.deleteZone(i, true)
++    }
++  }
++  bank.removeUnusedElements()
++}
+ bank.flush()
+ const compressed = bank.samples.filter((s) => s.isCompressed).length
+ if (compressed === bank.samples.length) bank.soundBankInfo.version = { major: 3, minor: 0 }
