@@ -11,11 +11,11 @@ import { importMei } from "../lib/nota/mei-import"
 import { importNwcText } from "../lib/nota/nwc-import"
 import { importMusicXml } from "../lib/nota/musicxml-import"
 import { toMusicXml } from "../lib/nota/musicxml-export"
-import { toMidi, VIBRATO, previewKeys, phraseHint, pedalChoice, soundLines, staffTechniques, versePlan, playOrder, chordsPlayable, CHORD_LINE } from "../lib/nota/midi"
+import { toMidi, previewKeys, phraseHint, pedalChoice, soundLines, staffTechniques, versePlan, playOrder, chordsPlayable, CHORD_LINE } from "../lib/nota/midi"
 import { parseChord, voiceChord } from "../lib/nota/chord-play"
 import { navigationOf, directionsOf, wordTempo } from "../lib/nota/directions"
 import { repairNavigation } from "../lib/nota/nav-repair"
-import { NOTA_OVERLAYS, LEGACY_SOUNDS, GUITAR_STRINGS, LEGATO_TWIN, TECHNIQUES, techniqueProgram, techniqueChannelPrograms, guitarChannelPrograms, kitOverlayProgram, instrumentPhrase, demoVoices, instrumentRegister, INSTRUMENTS, isLiveInstrument, soundPackOf, choirSection, voiceSection, bankOfProgram, baseProgram, clefForProgram, FEMALE_CHOIR, MALE_CHOIR, MALE_VOICE, PREVIOUS_FEMALE_CHOIR, PREVIOUS_MALE_CHOIR } from "../lib/nota/instruments"
+import { NOTA_OVERLAYS, GUITAR_STRINGS, LEGATO_TWIN, TECHNIQUES, techniqueProgram, techniqueChannelPrograms, guitarChannelPrograms, kitOverlayProgram, instrumentPhrase, demoVoices, instrumentRegister, INSTRUMENTS, isLiveInstrument, soundPackOf, choirSection, voiceSection, bankOfProgram, baseProgram, clefForProgram, FEMALE_CHOIR, MALE_CHOIR, MALE_VOICE, PREVIOUS_FEMALE_CHOIR, PREVIOUS_MALE_CHOIR } from "../lib/nota/instruments"
 import { pedalInstrument } from "../lib/nota/perform"
 import { parsePitch, midiOf } from "../lib/nota/music"
 import { drumKey, drumPos, drumsOfKit, kitKey, rollKey, DRUM_KITS, HAND_KIT, LEGACY_KIT, LEGACY_ORCHESTRA_KIT, ORCHESTRA_KIT, RECORDED_KITS } from "../lib/nota/drums"
@@ -2230,25 +2230,9 @@ check("введення: ударні — клавіша ударного", prev
       [[73, 5073, 6073].map((pr) => NOTA_OVERLAYS.find((o) => o.program === pr)?.url), ["0:73", "5:73", "6:73", "20:73"].filter((x) => !presets("/soundfonts/nota-flute-v7.sf3").has(x)), NOTA_OVERLAYS.some((o) => o.url.includes("flute-v4")), [5073, 6073, 70073, 104073].map((pr) => INSTRUMENTS.some((i) => i.program === pr) && isLiveInstrument(pr))],
       [["/soundfonts/nota-flute-v7.sf3", "/soundfonts/nota-flute-v7.sf3", "/soundfonts/nota-flute-v7.sf3"], [], false, [true, true, true, true]],
     )
-    // Гобой v6 і сопрано v3 (15.12, вечір; перевірка за живим еталоном — tools/sound/audit/README.md, «Дозбирання»):
-    // звичайний звук — загальний банк, записи Айови (6068) і сопрано v2 (5064) — варіантами з тих самих файлів, як і грали.
-    {
-      const oboe = "/soundfonts/nota-oboe-v6.sf3"
-      const sop = "/soundfonts/nota-sax-soprano-v3.sf3"
-      check(
-        "гобой v6: 68, 1068, 5068, 6068 — з одного файлу (0 — загальний банк, 1, 5, 6 — Айова), стакато 20:68 — і звичайному, і Айові; вібрато Айови — як було",
-        [[68, 1068, 5068, 6068].map((pr) => NOTA_OVERLAYS.find((o) => o.program === pr)?.url), ["0:68", "1:68", "5:68", "6:68", "20:68"].filter((x) => !presets(oboe).has(x)), TECHNIQUES[68]?.short, TECHNIQUES[6068]?.short, VIBRATO[6068]],
-        [[oboe, oboe, oboe, oboe], [], 20068, 20068, VIBRATO[68]],
-      )
-      check(
-        "сопрано v3: 64 — загальний банк без двійника, v2 — 5064 з двійником 15064 (банк 15) і своїм вібрато; обидва — у переліку",
-        [[64, 5064].map((pr) => NOTA_OVERLAYS.find((o) => o.program === pr)?.url), ["0:64", "5:64", "15:64"].filter((x) => !presets(sop).has(x)), LEGATO_TWIN[64], LEGATO_TWIN[5064], VIBRATO[5064], LEGACY_SOUNDS.some((v) => v.program === 5064)],
-        [[sop, sop], [], undefined, 15064, VIBRATO[64], true],
-      )
-    }
     // Оркестр Айови (15.12): кожен файл — новий звук (0), попередній (5); гобой і кларнет — і рівний звук (1).
     // Альт, фагот і валторну Айови «вухо» (PANNs, у залі) чує гірше за попередні — лишились попередні (tools/sound/iowa/README.md).
-    const iowa: [string, number][] = [["violin-v7", 40], ["cello-v7", 42], ["contrabass-v9", 43], ["trumpet-v4", 56], ["trombone-v4", 57], ["oboe-v6", 68], ["clarinet-v6", 71], ["flute-v7", 73]]
+    const iowa: [string, number][] = [["violin-v7", 40], ["cello-v7", 42], ["contrabass-v9", 43], ["trumpet-v4", 56], ["trombone-v4", 57], ["oboe-v5", 68], ["clarinet-v6", 71], ["flute-v7", 73]]
     check(
       "оркестр Айови: програма й попередній запис (5000 + програма) — з нового файлу, у файлі обидва пресети; гобой, кларнет і фагот — ще й рівний звук (банк 1)",
       iowa.flatMap(([name, pr]) => {

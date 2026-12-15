@@ -1,8 +1,8 @@
-nota-clarinet-v6.sf3, nota-trumpet-v4.sf3, nota-trombone-v4.sf3 —
+nota-oboe-v5.sf3, nota-clarinet-v6.sf3, nota-trumpet-v4.sf3, nota-trombone-v4.sf3 —
 instruments for the Nota score player (preset 0 of bank 0 in each file);
-nota-violin-v7.sf3, nota-cello-v7.sf3, nota-contrabass-v9.sf3, nota-flute-v7.sf3, nota-oboe-v6.sf3 — the same Iowa
-recordings as a variant (bank 6; the strings' legato twin — bank 16; in earlier files nota-violin-v6, nota-cello-v6,
-nota-contrabass-v8, nota-flute-v6, nota-oboe-v5 they were bank 0)
+nota-violin-v7.sf3, nota-cello-v7.sf3, nota-contrabass-v9.sf3, nota-flute-v7.sf3 — the same Iowa recordings as a
+variant (bank 6; the strings' legato twin — bank 16; in earlier files nota-violin-v6, nota-cello-v6,
+nota-contrabass-v8, nota-flute-v6 they were bank 0)
 
 Source
 ------
@@ -41,9 +41,3 @@ Flute v7 (nota-flute-v7.sf3): the default sound (bank 0; the same preset is also
 v5 — VSCO 2 Community Edition by Versilian Studios, CC0 1.0 — which came closer to live flautists on the same notes
 than the Iowa flute (5 recordings of 7); the Iowa flute is a variant (bank 6); bank 20 — staccato, as before
 (tools/sound/iowa/rebank-winds.sh).
-
-Oboe v6 (nota-oboe-v6.sf3): the default sound (bank 0) is the oboe preset of GeneralUser GS 2.0.3 by S. Christian
-Collins, copied as is (its licence: GeneralUser-GS-LICENSE.txt, shipped with Nota) — with its own recorded vibrato
-it came closer to live oboists on the same notes than the Iowa oboe (9 recordings of 10: PHENICX, Freesound;
-tools/sound/audit/README.md). The Iowa oboe is a variant (bank 6); bank 1 (plain tone), bank 5 (the previous
-recording v4) and bank 20 (staccato) are as before (tools/sound/iowa/rebank-oboe.sh).

@@ -94,10 +94,7 @@ export const NOTA_OVERLAYS: { program: number; url: string; bank?: number }[] = 
   // v2 саксофонів, блокфлейти (v2), фагота й кларнета (v5) — 04.10: ті самі записи; до вібрато «виконавця» (колесо
   // модуляції хитає лише висоту) додано коливання гучності в такт — як у живого музиканта (±10–16 %;
   // tools/soundfont/vibrato_volume.mjs: CC 1 → modLfoToVolume, другий генератор у фазі з першим).
-  // Сопрано v3 (15.12, вечір; tools/sound/rebank-sax-soprano.sh): звичайний звук — загальний банк (GeneralUser GS) —
-  // ближчий до живих саксофоністів у 5 записах із 6 (tools/sound/audit/README.md); v2 — варіантом 5064, зі своїм двійником.
-  { program: 64, url: "/soundfonts/nota-sax-soprano-v3.sf3" },
-  { program: 5064, url: "/soundfonts/nota-sax-soprano-v3.sf3" },
+  { program: 64, url: "/soundfonts/nota-sax-soprano-v2.sf3" },
   { program: 65, url: "/soundfonts/nota-sax-alto-v2.sf3" },
   { program: 66, url: "/soundfonts/nota-sax-tenor-v2.sf3" },
   { program: 67, url: "/soundfonts/nota-sax-baritone-v2.sf3" },
@@ -288,13 +285,9 @@ export const NOTA_OVERLAYS: { program: number; url: string; bank?: number }[] = 
   // рівний звук (1068, 1070, 1071 у списках; tools/soundfont/vibrato_rate.mjs --legacy).
   // Гобой v5 (15.12) — записи Айови; рівний звук (банк 1) і попередній (банк 5) — у тому самому файлі. Фагот Айови з
   // вібрато «виконавця» «вухо» чує синтезатором (0,31 «штучності» проти 0,16 у v5) — лишився v5.
-  // Гобой v6 (15.12, вечір; tools/sound/iowa/rebank-oboe.sh): звичайний звук — загальний банк (GeneralUser GS, вібрато
-  // записане разом із диханням) — ближчий до живих гобоїстів у 9 записах із 10 (tools/sound/audit/README.md); записи
-  // Айови — варіантом 6068; рівний звук (1068) і v4 (5068) — як були.
-  { program: 68, url: "/soundfonts/nota-oboe-v6.sf3" },
-  { program: 1068, url: "/soundfonts/nota-oboe-v6.sf3" },
-  { program: 5068, url: "/soundfonts/nota-oboe-v6.sf3" },
-  { program: 6068, url: "/soundfonts/nota-oboe-v6.sf3" },
+  { program: 68, url: "/soundfonts/nota-oboe-v5.sf3" },
+  { program: 1068, url: "/soundfonts/nota-oboe-v5.sf3" },
+  { program: 5068, url: "/soundfonts/nota-oboe-v5.sf3" },
   { program: 70, url: "/soundfonts/nota-bassoon-v5.sf3" },
   { program: 1070, url: "/soundfonts/nota-bassoon-v5.sf3" },
   // Кларнет v5 і флейта v5 (04.10): ті самі записи, але нота не запізнюється — відрізано «передмову» запису
@@ -518,8 +511,6 @@ export const LEGACY_SOUNDS: { program: number; label: string; group: string; liv
   { program: 5073, label: "Флейта — попередній запис v5", group: "Дерев'яні духові", live: true },
   { program: 6073, label: "Флейта — записи Айови (v6)", group: "Дерев'яні духові", live: true },
   { program: 5068, label: "Гобой — попередній запис v4", group: "Дерев'яні духові", live: true },
-  { program: 6068, label: "Гобой — записи Айови (v5)", group: "Дерев'яні духові", live: true },
-  { program: 5064, label: "Саксофон сопрано — попередній запис v2", group: "Дерев'яні духові", live: true },
   { program: 5071, label: "Кларнет — попередній запис v5", group: "Дерев'яні духові", live: true },
   { program: 70073, label: "Флейта — попередній запис v1", group: "Дерев'яні духові", live: true },
   { program: PREVIOUS_BANK_2 * 1000 + 73, label: "Флейта — попередній запис v3 (нота починається повільніше)", group: "Дерев'яні духові", live: true },
@@ -594,7 +585,6 @@ export const CHOIR_SECTIONS = true
 export const LEGATO_TWIN: Record<number, number> = Object.fromEntries(
   // 64–67 — саксофони (03.10): ноти під лігою — без записаної атаки язиком, зв'язно (у духових двійник грає
   // лише під лігою: ноти без знаків вони беруть язиком, articulationOf у lib/nota/midi.ts).
-  // Сопрано v3 (15.12, вечір): звичайний звук — загальний банк, без двійника; двійник v2 — у 5064 (банк 15).
   // 5040–5043 — попередні смичкові (15.12): їхні двійники — банк 15 файлів v6/v8, як і грали до заміни.
   // 15.12: смичкові v7 — 5041 (альт VSCO, банк 15) і записи Айови 6040–6043 (банк 16).
   // Звичайний звук смичкових v7 (40–43, загальний банк) — без двійника (15.12, перевірка за живим еталоном —
@@ -603,7 +593,7 @@ export const LEGATO_TWIN: Record<number, number> = Object.fromEntries(
   // атаки, 0,158 → 0,137). Двійник (банк 10) у файлах лишився.
   // 85 і MALE_VOICE — сольний голос (15.12): співак, як і хор, не вступає наново на кожній ноті фрази.
   // Попередні хори v2 (15.12) — зі своїми двійниками, як і грали (банки 15 і 16 файлів v3).
-  [48, 49, 52, 53, 5064, 65, 66, 67, FEMALE_CHOIR, MALE_CHOIR, PREVIOUS_FEMALE_CHOIR, PREVIOUS_MALE_CHOIR, 85, MALE_VOICE, 5040, 5041, 5042, 5043, 6040, 6042, 6043].map(
+  [48, 49, 52, 53, 64, 65, 66, 67, FEMALE_CHOIR, MALE_CHOIR, PREVIOUS_FEMALE_CHOIR, PREVIOUS_MALE_CHOIR, 85, MALE_VOICE, 5040, 5041, 5042, 5043, 6040, 6042, 6043].map(
     (p) => [p, p + 10000],
   ),
 )
@@ -648,8 +638,6 @@ export const TECHNIQUES: Record<number, Partial<Record<Technique, number>>> = {
   5058: inFile(5058, "short"),
   60: inFile(60, "short", "mute"),
   68: inFile(68, "short"),
-  // Записи Айови (6068, звичайний звук гобоя до 15.12, вечір) — зі стакато v4, як і грали.
-  6068: { short: 20068 },
   // Фагот — без стакато записом (15.12, перевірка за живим еталоном): у тріо Люсьє (TRIOS) живий фаготист грає
   // багато коротких відривистих нот, і записане стакато віддаляло від нього (0,23 проти 0,17 звичайним звуком,
   // укороченим); у Моцарта (PHENICX) — однаково. Пресет 20:70 лишився у файлі.
@@ -960,7 +948,6 @@ export const INSTRUMENTS: { program: number; label: string; group: string }[] = 
   { program: 68, label: "Гобой", group: "Дерев'яні духові" },
   { program: 1068, label: "Гобой — рівний звук (попередній)", group: "Дерев'яні духові" },
   { program: 5068, label: "Гобой — попередній запис v4", group: "Дерев'яні духові" },
-  { program: 6068, label: "Гобой — записи Айови (v5)", group: "Дерев'яні духові" },
   { program: 69, label: "Англійський ріжок", group: "Дерев'яні духові" },
   { program: 1069, label: "Англійський ріжок — загальний банк (попередній)", group: "Дерев'яні духові" },
   { program: 71, label: "Кларнет", group: "Дерев'яні духові" },
@@ -970,7 +957,6 @@ export const INSTRUMENTS: { program: number; label: string; group: string }[] = 
   { program: 70, label: "Фагот", group: "Дерев'яні духові" },
   { program: 1070, label: "Фагот — рівний звук (попередній)", group: "Дерев'яні духові" },
   { program: 64, label: "Саксофон сопрано", group: "Дерев'яні духові" },
-  { program: 5064, label: "Саксофон сопрано — попередній запис v2", group: "Дерев'яні духові" },
   { program: 65, label: "Саксофон альт", group: "Дерев'яні духові" },
   { program: 1065, label: "Саксофон альт — загальний банк (попередній)", group: "Дерев'яні духові" },
   { program: 66, label: "Саксофон тенор", group: "Дерев'яні духові" },

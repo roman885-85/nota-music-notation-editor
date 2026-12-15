@@ -25,10 +25,10 @@ SRC = os.path.expanduser('~/Documents/nota-omr/sound/src')
 PROGRAMS = {
     'violin': [40, 5040, 104040, 70040], 'viola': [41, 104041, 70041], 'cello': [42, 5042, 104042, 70042],
     'doublebass': [43, 5043, 70043], 'doublebass-pizz': [32, 43, 70032],
-    'flute': [73, 5073, 104073, 70073], 'piccolo': [72], 'oboe': [68, 6068, 5068, 1068], 'clarinet': [71, 5071, 104071, 1071],
+    'flute': [73, 5073, 104073, 70073], 'piccolo': [72], 'oboe': [68, 5068, 1068], 'clarinet': [71, 5071, 104071, 1071],
     'bassoon': [70, 1070], 'horn': [60, 70060], 'trumpet': [56, 5056, 70056], 'trombone': [57, 5057, 70057],
     'tuba': [58, 104058, 70058], 'timpani': [47, 70047],
-    'sax-soprano': [64, 5064], 'sax-alto': [65], 'sax-tenor': [66, 2066], 'sax-baritone': [67],
+    'sax-soprano': [64], 'sax-alto': [65], 'sax-tenor': [66, 2066], 'sax-baritone': [67],
     'piano': [0, 1, 3000, 2000], 'bass-electric': [33, 34], 'guitar-acoustic': [25, 24, 2025],
     'guitar-clean': [27, 26], 'guitar-distorted': [29, 30], 'voice-male': [3085], 'voice-female': [85],
     'harpsichord': [6, 2006], 'organ': [19], 'harmonica': [22, 1022], 'accordion': [21, 23], 'harp': [46], 'recorder': [74],
