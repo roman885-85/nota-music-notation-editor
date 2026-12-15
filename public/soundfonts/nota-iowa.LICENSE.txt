@@ -1,0 +1,27 @@
+nota-violin-v6.sf3, nota-cello-v6.sf3, nota-contrabass-v8.sf3, nota-flute-v6.sf3, nota-oboe-v5.sf3,
+nota-clarinet-v6.sf3, nota-trumpet-v4.sf3, nota-trombone-v4.sf3 — instruments for the Nota score player
+(preset 0 of bank 0 in each file)
+
+Source
+------
+University of Iowa Electronic Music Studios — Musical Instrument Samples (MIS), recorded by Lawrence Fritts
+and the studios' staff in the anechoic chamber of the Wendell Johnson Speech and Hearing Center
+(strings: 2012 stereo recordings; winds and brass: the MIS collection).
+https://theremin.music.uiowa.edu/MIS.html
+
+Terms: the studios make these recordings freely available for download and use in any project,
+without restrictions. This credit is given with thanks; it is not required by the terms.
+
+Changes (made for the Nota score editor — not by the University of Iowa):
+- each note was cut out of the chromatic-scale recordings by its own pitch and onset (tools/sound/iowa/slice.py);
+  the pitch of each note was corrected to equal temperament (A4 = 440 Hz);
+- of several takes of a note (different strings or files) one was chosen so that the timbre changes smoothly
+  from note to note; takes with a swell, an accent or too short a tone were left out (tools/sound/iowa/sfz.py);
+- the three dynamics (pp, mf, ff) play at soft, medium and loud velocities; levels were matched between
+  dynamics and evened between neighbouring notes; a sustain loop with a crossfade was added to each note;
+- the files are compressed with Ogg Vorbis (SF3).
+
+The other presets of each file are earlier Nota sounds of the same instrument (bank 1: plain tone without
+vibrato; bank 5: the previous recording; bank 15: its legato twin; banks 20–23: playing techniques) —
+their sources and licences are listed in the licences of those earlier files (VSCO 2 CE, CC0 1.0;
+TinySOL, CC BY 4.0).

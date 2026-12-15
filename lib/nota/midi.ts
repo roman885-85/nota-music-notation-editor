@@ -1532,10 +1532,13 @@ const VIBRATO: Record<number, { cents: number; min: number }> = {
   65: { cents: 13, min: 0.6 },
   66: { cents: 13, min: 0.6 },
   67: { cents: 13, min: 0.65 },
+  // Попередні гобой і кларнет (VSCO, банк 5 файлів Айови — 5068, 5071) грають, як грали.
+  5068: { cents: 14, min: 0.3 },
+  5071: { cents: 11, min: 0.4 },
 }
 
 function vibratos(played: Played[], ch: number, program: number, tempos: { tick: number; qpm: number }[], toSec: (tick: number) => number): MidiEv[] {
-  const v = bankOfProgram(program) === 0 ? VIBRATO[baseProgram(program)] : undefined
+  const v = VIBRATO[program] ?? (bankOfProgram(program) === 0 ? VIBRATO[baseProgram(program)] : undefined)
   if (!v) return []
   const out: MidiEv[] = []
   const cc = (tick: number, value: number) => out.push({ tick: Math.round(tick), order: 6, bytes: [0xb0 | ch, 1, value] })

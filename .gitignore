@@ -10,3 +10,12 @@ node_modules/
 !/public/soundfonts/nota-gm-v1.sf3
 !/public/soundfonts/nota-church-ir-v2.wav
 !/public/soundfonts/nota-piccolo-v1.sf3
+# Оркестр University of Iowa MIS (15.12) — у самій програмі (desktop/scripts/assets.mjs).
+!/public/soundfonts/nota-violin-v6.sf3
+!/public/soundfonts/nota-cello-v6.sf3
+!/public/soundfonts/nota-contrabass-v8.sf3
+!/public/soundfonts/nota-trumpet-v4.sf3
+!/public/soundfonts/nota-trombone-v4.sf3
+!/public/soundfonts/nota-oboe-v5.sf3
+!/public/soundfonts/nota-clarinet-v6.sf3
+!/public/soundfonts/nota-flute-v6.sf3

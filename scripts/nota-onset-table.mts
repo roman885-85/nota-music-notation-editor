@@ -29,7 +29,9 @@ const all = process.argv.includes("--all")
 const force = process.argv.includes("--file") ? process.argv[process.argv.indexOf("--file") + 1] : undefined
 await BasicSoundBank.isSF3DecoderReady
 
-type Row = { k: number; v: string[] }
+/** b — межі шарів сили удару пресета [останній тихий, останній середній], коли вони не 56 і 85 (записи Айови — 48 і 80). */
+type Row = { k: number; v: string[]; b?: [number, number] }
+const BOUNDS: [number, number] = [56, 85]
 const table = new Map<number, Row>()
 const files: Record<string, number> = {}
 const presetsOf: Record<string, number[]> = {}
@@ -75,9 +77,13 @@ for (const [url, offset] of byUrl) {
     let lo = 127
     let hi = 0
     let looped = false
+    // Шари сили удару: різні діапазони velRange зон (три шари — свої межі; інакше — типові 56 і 85).
+    const layers = new Map<number, number>()
     for (const pz of preset.zones)
       for (const z of pz.instrument.zones) {
         if (!z.sample) continue
+        const vr = z.velRange ?? { min: 0, max: 127 }
+        if (vr.min >= 0 && vr.max >= vr.min) layers.set(vr.min, Math.max(layers.get(vr.min) ?? 0, vr.max))
         // Межі — за записаними нотами (корені записів) ± квінта: крайні зони розтягнуто до країв клавіатури, там ніхто не грає.
         lo = Math.min(lo, Math.max(0, z.keyRange.min, z.sample.originalKey - 7))
         hi = Math.max(hi, Math.min(127, z.keyRange.max, z.sample.originalKey + 7))
@@ -86,11 +92,15 @@ for (const [url, offset] of byUrl) {
       }
     // Щипкові й ударні (без петлі) звучать одразу — не міряємо.
     if (!looped || hi < lo) continue
+    const mins = [...layers.keys()].sort((x, y) => x - y)
+    const bounds: [number, number] = mins.length === 3 && mins[0] <= 1 ? [mins[1] - 1, mins[2] - 1] : BOUNDS
+    // Сила удару для виміру — у своєму шарі: типові 50, 72, 100, якщо вони всередині шару, інакше біля межі.
+    const vels = [Math.min(VELS[0], bounds[0]), Math.max(bounds[0] + 1, Math.min(VELS[1], bounds[1])), Math.max(VELS[2], bounds[1] + 1)]
     s.controllerChange(0, 0, preset.bankMSB)
     s.programChange(0, preset.program)
-    const rows: number[][] = VELS.map(() => [])
+    const rows: number[][] = vels.map(() => [])
     for (let key = lo; key <= hi; key++) {
-      VELS.forEach((vel, vi) => {
+      vels.forEach((vel, vi) => {
         const n = Math.round(SR * 0.8)
         const L = new Float32Array(n)
         const R = new Float32Array(n)
@@ -131,7 +141,8 @@ for (const [url, offset] of byUrl) {
     }
     if (print === id) {
       console.log(`${url} пресет ${id}: клавіші ${lo}–${hi}`)
-      VELS.forEach((v, vi) => console.log(`  сила ${v}: ${rows[vi].map((x) => Math.round(x)).join(" ")}`))
+      console.log(`  шари сили удару: до ${bounds[0]}, до ${bounds[1]}, вище`)
+      vels.forEach((v, vi) => console.log(`  сила ${v}: ${rows[vi].map((x) => Math.round(x)).join(" ")}`))
     }
     const worth = rows.some((r) => {
       const sorted = [...r].sort((x, y) => x - y)
@@ -141,7 +152,7 @@ for (const [url, offset] of byUrl) {
     const strs = rows.map((r) => r.map(code).join(""))
     // Однакові шари — одним рядком.
     const v = strs[0] === strs[1] && strs[1] === strs[2] ? [strs[1]] : strs
-    table.set(id, { k: lo, v })
+    table.set(id, v.length > 1 && (bounds[0] !== BOUNDS[0] || bounds[1] !== BOUNDS[1]) ? { k: lo, v, b: bounds } : { k: lo, v })
     presetsOf[url].push(id)
   }
 }
@@ -153,7 +164,7 @@ const out = `// ЗГЕНЕРОВАНО scripts/nota-onset-table.mts — рука
 // На скільки мілісекунд раніше «виконавець» бере ноту записаного інструмента, щоб вона ЗВУЧАЛА в долю: час до половини
 // сталої гучності запису мінус 10 мс (стільки має рояль). Ключ — пресет (банк × 1000 + програма), k — перша клавіша,
 // v — рядки по клавішах (символ 0–9, a–p → 0–250 мс): один — для всіх сил удару, три — тихий (до 56), середній
-// (57–85), гучний (від 86) шари.
+// (57–85), гучний (від 86) шари; b — інші межі шарів пресета (записи Айови: до 48, 49–80, від 81).
 
 /** Розміри файлів банків, з яких знято таблицю: змінився файл — таблицю зняти наново (перевіряє check-nota-sound). */
 export const ONSET_FILES: Record<string, number> = ${JSON.stringify(files, null, 2)}
@@ -161,15 +172,16 @@ export const ONSET_FILES: Record<string, number> = ${JSON.stringify(files, null,
 /** Які пресети таблиці з якого файлу (щоб наступного разу міряти лише змінені файли). */
 export const ONSET_PRESETS: Record<string, number[]> = ${JSON.stringify(presetsOf)}
 
-export const ONSET_TABLE: Record<number, { k: number; v: string[] }> = {
-${ids.map((id) => `  ${id}: { k: ${table.get(id)!.k}, v: ${JSON.stringify(table.get(id)!.v)} },`).join("\n")}
+export const ONSET_TABLE: Record<number, { k: number; v: string[]; b?: [number, number] }> = {
+${ids.map((id) => `  ${id}: { k: ${table.get(id)!.k}, v: ${JSON.stringify(table.get(id)!.v)}${table.get(id)!.b ? `, b: ${JSON.stringify(table.get(id)!.b)}` : ""} },`).join("\n")}
 }
 
 /** Випередження ноти, мс: пресет каналу (банк × 1000 + програма), клавіша, сила удару. Немає в таблиці — 0. */
 export function onsetLeadMs(preset: number, key: number, velocity: number): number {
   const row = ONSET_TABLE[preset]
   if (!row) return 0
-  const s = row.v.length === 1 ? row.v[0] : row.v[velocity <= 56 ? 0 : velocity <= 85 ? 1 : 2]
+  const [b1, b2] = row.b ?? [56, 85]
+  const s = row.v.length === 1 ? row.v[0] : row.v[velocity <= b1 ? 0 : velocity <= b2 ? 1 : 2]
   const c = s.charCodeAt(Math.max(0, Math.min(s.length - 1, key - row.k)))
   return (c >= 97 ? c - 87 : c - 48) * 10
 }

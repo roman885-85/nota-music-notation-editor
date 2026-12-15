@@ -1,0 +1,37 @@
+--- a/tools/soundfont/sfz_to_sf2.mjs
++++ b/tools/soundfont/sfz_to_sf2.mjs
+@@ -1161,12 +1161,25 @@
+   // баян) — банк виходить тихішим за сусідів. Верхівки, що вийшли б за межу, м'яко обмежуються (як у gain_bank.mjs,
+   // але тут — до стискання, без повторного кодування).
+   const KNEE = 0.88
++  // --headroom D (Nota, tools/sound/iowa): запис, чий пік після підсилення вийшов би за межу більш ніж на D дБ, спершу
++  // тишиться до D дБ над межею — м'яке обмеження зрізає лише короткі верхівки, а не сталу частину звуку (валторна Айови
++  // з --gain 6: у 67 записах обмежено до 5 % відліків аж до кінця ноти). Без опції — як було.
++  const room = opt.headroom != null ? 0.95 * 10 ** (opt.headroom / 20) : Infinity
+   let limited = 0
++  let quieter = 0
++  let quietest = 0
+   for (const p of prepared) {
+     let hit = false
++    let pk = 0
++    for (const x of p.data) for (let i = 0; i < x.length; i++) pk = Math.max(pk, Math.abs(x[i]))
++    const scale = pk * norm > room ? room / (pk * norm) : 1
++    if (scale < 1) {
++      quieter++
++      quietest = Math.min(quietest, 20 * Math.log10(scale))
++    }
+     for (const x of p.data)
+       for (let i = 0; i < x.length; i++) {
+-        let v = x[i] * norm
++        let v = x[i] * norm * scale
+         const a = Math.abs(v)
+         if (a > KNEE) {
+           v = Math.sign(v) * (KNEE + (0.99 - KNEE) * Math.tanh((a - KNEE) / (0.99 - KNEE)))
+@@ -1177,6 +1190,7 @@
+     if (hit) limited++
+   }
+   console.log(`гучніше на ${opt.gain} дБ: піки м'яко обмежено в ${limited} записах із ${prepared.length}`)
++  if (quieter) console.log(`--headroom ${opt.headroom}: ${quieter} записів тихіші, щоб не обмежувати сталу частину (до ${quietest.toFixed(1)} дБ)`)
+ } else for (const p of prepared) for (const x of p.data) for (let i = 0; i < x.length; i++) x[i] *= norm
+ 
+ let n = 0

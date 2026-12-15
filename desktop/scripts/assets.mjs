@@ -26,6 +26,11 @@ const copies = [
   // Флейта-пікколо (0,6 МБ) — у самій програмі: у наборах доповнень на сайті її ще немає, а третя флейта оркестру
   // бере її за словом «Piccolo» (src/main/main.ts BUNDLED_OVERLAYS).
   ["soundfonts/nota-piccolo-v1.sf3", "soundfonts/nota-piccolo-v1.sf3"],
+  // Оркестр із записів University of Iowa MIS (15.12, ~60 МБ): нові версії смичкових і духових — у самій програмі,
+  // бо сайту немає, а записи «живіші» за набори доповнень (src/main/main.ts IOWA_FILES, tools/sound/iowa/README.md).
+  ...["violin-v6", "cello-v6", "contrabass-v8", "trumpet-v4", "trombone-v4", "oboe-v5", "clarinet-v6", "flute-v6"].map(
+    (f) => [`soundfonts/nota-${f}.sf3`, `soundfonts/nota-${f}.sf3`],
+  ),
   // мініатюри відеоуроків для довідки «Відеоуроки й посібник» (самі відео — на сайті); ~2 МБ
   ["media/nota/thumbs", "media/nota/thumbs"],
 ]
@@ -42,7 +47,7 @@ const lic = join(out, "licenses")
 await cp(join(here, "licenses"), lic, { recursive: true })
 const packages = ["react", "react-dom", "lucide-react", "tailwind-merge", "clsx", "spessasynth_core", "@fontsource/jost", "@fontsource/cormorant-garamond", "pdfjs-dist"]
 // тексти ліцензій записів для звукових доповнень (самі набори завантажуються з сайту)
-for (const f of ["nota-guitar-egipt.LICENSE.txt", "nota-guitar-steel-v3.LICENSE.txt", "nota-guitar-steel-v4.LICENSE.txt", "nota-tinysol.LICENSE.txt"]) await cp(join(pub, "soundfonts", f), join(lic, f))
+for (const f of ["nota-guitar-egipt.LICENSE.txt", "nota-guitar-steel-v3.LICENSE.txt", "nota-guitar-steel-v4.LICENSE.txt", "nota-tinysol.LICENSE.txt", "nota-iowa.LICENSE.txt"]) await cp(join(pub, "soundfonts", f), join(lic, f))
 // шрифти URW (точне читання PDF за набором — для шрифтів, не вкладених у PDF; tools/scan/urw)
 await cp(join(here, "..", "tools/scan/urw/OFL.txt"), join(lic, "URW-fonts-OFL.txt"))
 for (const pkg of packages) {

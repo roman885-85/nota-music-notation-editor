@@ -1,0 +1,5 @@
+#!/bin/sh
+# Замість зібраного під Homebrew libvorbis кодувальника: той самий інтерфейс (моно f32 з stdin → Ogg Vorbis у stdout),
+# кодує ffmpeg із libvorbis. $1 — частота, $2 — якість 0…1 (у ffmpeg — 0…10).
+Q=$(awk -v q="$2" 'BEGIN{printf "%.2f", q*10}')
+exec "$HOME/.local/bin/ffmpeg" -hide_banner -loglevel error -f f32le -ar "$1" -ac 1 -i pipe:0 -c:a libvorbis -q:a "$Q" -f ogg pipe:1

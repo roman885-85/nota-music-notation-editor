@@ -1110,6 +1110,9 @@ check("введення: ударні — клавіша ударного", prev
     Math.max(...cc1(toMidi(oneStaff({ program: 70 }, "F", ["C3", "E3", "G3", "C4"]), { humanize: true, perform: true, vibrato: true }).bytes)) > Math.max(...on),
     Math.max(...cc1(toMidi(oneStaff({ program: 71 }, "G", tune), { humanize: true, perform: true, vibrato: true }).bytes)) < Math.max(...on),
   ], [true, true])
+  // Попередні гобой і фагот (VSCO, банк 5 файлів Айови, 15.12) — з вібрато, як грали; новий звук Айови — теж рівним звуком.
+  const depth = (program: number, clef: "G" | "F", notes: string[]) => Math.max(0, ...cc1(toMidi(oneStaff({ program }, clef, notes), { humanize: true, perform: true }).bytes))
+  check("попередні гобой і кларнет (VSCO, 5068, 5071) грають з вібрато, як грали", [depth(5068, "G", tune) === Math.max(...on), depth(5071, "G", ["C5", "E5", "G5", "C6"]) > 0], [true, true])
 }
 
 // ── Мідь групою в партитурі духового оркестру (п. 61, «так» власника 30.09) ────────────
@@ -2179,14 +2182,34 @@ check("введення: ударні — клавіша ударного", prev
   {
     const prev = [104040, 104041, 104042, 104048, 104049]
     check("смичкові: попередні записи v4 — у переліку, записами, у наборі струнних", prev.map((pr) => [INSTRUMENTS.some((i) => i.program === pr), isLiveInstrument(pr), soundPackOf(pr), baseProgram(pr), bankOfProgram(pr)]), prev.map((pr) => [true, true, "strings", pr % 1000, 104]))
-    const files: Record<number, string> = { 40: "violin", 41: "viola", 42: "cello", 48: "strings", 49: "strings" }
+    // Скрипка й віолончель — v6 (15.12, записи Айови): у файлі новий звук (0) і його двійник (10), попередній v5 (5)
+    // і його двійник (15), прийоми v5 (20–22). Альт Айови «вухо» чує органом — альт лишився v5; оркестр (48, 49) — v5.
+    const files: Record<number, string> = { 40: "violin-v6", 41: "viola-v5", 42: "cello-v6", 48: "strings-v5", 49: "strings-v5" }
     check(
-      "смичкові v5: у файлах є легато-двійник (банк 10), спікато (20), тремоло (21); у скрипки, альта й віолончелі — піцикато (22)",
-      Object.entries(files).flatMap(([pr, name]) => [0, 10, 20, 21, ...(Number(pr) < 48 ? [22] : [])].filter((bk) => !presets(`/soundfonts/nota-${name}-v5.sf3`).has(`${bk}:${pr}`)).map((bk) => `${name} ${bk}:${pr}`)),
+      "смичкові: у файлах є легато-двійник (банк 10), спікато (20), тремоло (21); у скрипки, альта й віолончелі — піцикато (22) і попередній запис v5 з двійником (5, 15)",
+      Object.entries(files).flatMap(([pr, name]) => [0, 10, 20, 21, ...(Number(pr) < 48 ? [22] : []), ...(name.endsWith("-v6") ? [5, 15] : [])].filter((bk) => !presets(`/soundfonts/nota-${name}.sf3`).has(`${bk}:${pr}`)).map((bk) => `${name} ${bk}:${pr}`)),
       [],
     )
-    check("попередні v4 грають зі своїх файлів (банк 104)", prev.map((pr) => presets(`/soundfonts/nota-${files[pr % 1000]}-v4.sf3`).has(`0:${pr % 1000}`)), prev.map(() => true))
-    check("флейта — v5 (з живим вібрато гучності); v4 прибрано, v3 і v1 лишились вибором", [NOTA_OVERLAYS.find((o) => o.program === 73)?.url, NOTA_OVERLAYS.some((o) => o.url.includes("flute-v4")), [70073, 104073].map((pr) => INSTRUMENTS.some((i) => i.program === pr))], ["/soundfonts/nota-flute-v5.sf3", false, [true, true]])
+    check(
+      "попередні смичкові v5 (5040–5043) — у переліку й меню, записами, з тих самих файлів, що й нові; двійник — банк 15",
+      [5040, 5042, 5043].map((pr) => [INSTRUMENTS.some((i) => i.program === pr), isLiveInstrument(pr), NOTA_OVERLAYS.find((o) => o.program === pr)?.url === NOTA_OVERLAYS.find((o) => o.program === pr % 1000)?.url, LEGATO_TWIN[pr]]),
+      [5040, 5042, 5043].map((pr) => [true, true, true, pr + 10000]),
+    )
+    check("попередні v4 грають зі своїх файлів (банк 104)", prev.map((pr) => presets(`/soundfonts/nota-${files[pr % 1000].replace(/-v\d+$/, "")}-v4.sf3`).has(`0:${pr % 1000}`)), prev.map(() => true))
+    check("флейта — v6 (записи Айови); v5 — вибором 5073 з того самого файлу, v4 прибрано, v3 і v1 лишились вибором", [NOTA_OVERLAYS.find((o) => o.program === 73)?.url, NOTA_OVERLAYS.find((o) => o.program === 5073)?.url, NOTA_OVERLAYS.some((o) => o.url.includes("flute-v4")), [5073, 70073, 104073].map((pr) => INSTRUMENTS.some((i) => i.program === pr))], ["/soundfonts/nota-flute-v6.sf3", "/soundfonts/nota-flute-v6.sf3", false, [true, true, true]])
+    // Оркестр Айови (15.12): кожен файл — новий звук (0), попередній (5); гобой і кларнет — і рівний звук (1).
+    // Альт, фагот і валторну Айови «вухо» (PANNs, у залі) чує гірше за попередні — лишились попередні (tools/sound/iowa/README.md).
+    const iowa: [string, number][] = [["violin-v6", 40], ["cello-v6", 42], ["contrabass-v8", 43], ["trumpet-v4", 56], ["trombone-v4", 57], ["oboe-v5", 68], ["clarinet-v6", 71], ["flute-v6", 73]]
+    check(
+      "оркестр Айови: програма й попередній запис (5000 + програма) — з нового файлу, у файлі обидва пресети; гобой, кларнет і фагот — ще й рівний звук (банк 1)",
+      iowa.flatMap(([name, pr]) => {
+        const url = `/soundfonts/nota-${name}.sf3`
+        const want = [pr, 5000 + pr, ...([68, 70, 71].includes(pr) ? [1000 + pr] : [])]
+        return want.filter((x) => NOTA_OVERLAYS.find((o) => o.program === x)?.url !== url || !presets(url).has(`${Math.floor(x / 1000)}:${pr}`)).map((x) => `${name} ${x}`)
+      }),
+      [],
+    )
+    check("оркестр Айови: ліцензія записів лежить поруч і згадує кожен файл", iowa.filter(([name]) => !readFileSync("public/soundfonts/nota-iowa.LICENSE.txt", "utf8").includes(`nota-${name}.sf3`)), [])
     // Туба v4 (04.10): TinySOL — кожна нота записана; попередня (VSCO v3) — варіантом на банку 104.
     check("туба — v4; v3 і v1 лишились вибором", [NOTA_OVERLAYS.find((o) => o.program === 58)?.url, NOTA_OVERLAYS.find((o) => o.program === 104058)?.url, NOTA_OVERLAYS.find((o) => o.program === 104058)?.bank, [70058, 104058].map((pr) => INSTRUMENTS.some((i) => i.program === pr))], ["/soundfonts/nota-tuba-v4.sf3", "/soundfonts/nota-tuba-v3.sf3", 104, [true, true]])
     check("група туб — v2 із записів туби v4; попередня група — варіантом 106058 (банк файла 2 + зсув 104)", [NOTA_OVERLAYS.find((o) => o.program === 2058)?.url, NOTA_OVERLAYS.find((o) => o.program === 106058)?.url, NOTA_OVERLAYS.find((o) => o.program === 106058)?.bank, INSTRUMENTS.some((i) => i.program === 106058), presets("/soundfonts/nota-tuba-sec-v2.sf3").has("2:58"), presets("/soundfonts/nota-tuba-sec-v1.sf3").has("2:58")], ["/soundfonts/nota-tuba-sec-v2.sf3", "/soundfonts/nota-tuba-sec-v1.sf3", 104, true, true, true])

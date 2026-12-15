@@ -18,6 +18,7 @@ import { CH, type AddonResult, type AddonView, type Boot, type DocStatePayload, 
 import { systemLang, translator, type Tr } from "./i18n"
 import { loadSettings, saveSettings, writeFileSafe, type Settings } from "./settings"
 import { addonNews, addonSoundFile, initAddons, installAddon, installedOverlays, listAddons, markKnown, recognitionModule, removeAddon } from "./addons"
+import { mergeOverlays } from "./overlays"
 import { cancelLocal, localOmrSupported, pdfTextLayer, recognizeLocal } from "./omr"
 import { exactReady, readExact, stopExact } from "./scan"
 import { canSelfInstall, cleanPartial, download, fetchLatest, hasPending, installedByPkg, installOnQuit, newer, type UpdateInfo } from "./updater"
@@ -605,31 +606,58 @@ const MIME: Record<string, string> = {
  * Живі інструменти, що їдуть у самій програмі (scripts/assets.mjs), — поки їх немає в наборах доповнень на сайті.
  * Флейта-пікколо: третя флейта оркестру бере її за словом «Piccolo» над нотами (lib/nota/instruments.ts DOUBLINGS);
  * в одному файлі й попередній звук (1072).
+ * Оркестр із записів University of Iowa MIS (15.12): смичкові, дерев'яні й мідні духові — нові версії файлів наборів
+ * «Струнні» й «Духові»; у кожному файлі й попередній звук (банк 5 — 5000 + програма), а в гобоя, кларнета й фагота —
+ * ще й рівний звук (банк 1). Ті самі програми й файли, що в lib/nota/instruments.ts NOTA_OVERLAYS.
  */
+const IOWA_FILES: [string, number[]][] = [
+  ["nota-violin-v6.sf3", [40, 5040]],
+  ["nota-cello-v6.sf3", [42, 5042]],
+  ["nota-contrabass-v8.sf3", [43, 5043]],
+  ["nota-trumpet-v4.sf3", [56, 5056]],
+  ["nota-trombone-v4.sf3", [57, 5057]],
+  ["nota-oboe-v5.sf3", [68, 1068, 5068]],
+  ["nota-clarinet-v6.sf3", [71, 1071, 5071]],
+  ["nota-flute-v6.sf3", [73, 5073]],
+]
 const BUNDLED_OVERLAYS: { program: number; url: string }[] = [
   { program: 72, url: "/soundfonts/nota-piccolo-v1.sf3" },
   { program: 1072, url: "/soundfonts/nota-piccolo-v1.sf3" },
+  ...IOWA_FILES.flatMap(([file, programs]) => programs.map((program) => ({ program, url: `/soundfonts/${file}` }))),
 ]
+
 
 /**
  * Ті самі вбудовані інструменти — і у вікні «Доповнення» (власник 15.12: «если были использованы живые инструменты,
  * то их не видно в дополнениях»): вони вже в програмі, тож ні встановлювати, ні видаляти.
  */
-const BUNDLED_SOUNDS = [
+const BUNDLED_SOUNDS: { id: string; title: string; purpose: string; files: string[] }[] = [
+  {
+    id: "iowa-orchestra",
+    title: "Оркестр: скрипка, віолончель, контрабас, флейта, гобой, кларнет, труба, тромбон",
+    purpose:
+      "Живі записи University of Iowa (MIS): кожна нота записана окремо, три сили звуку — тихо, помірно, гучно. Уже в самій програмі — встановлювати не треба. Попередній звук кожного інструмента лишився вибором у списку («попередній запис»).",
+    files: IOWA_FILES.map(([file]) => file),
+  },
   {
     id: "piccolo",
     title: "Флейта-пікколо",
     purpose: "Живий запис (VSCO 2 CE). Уже в самій програмі — встановлювати не треба: третя флейта бере пікколо за словом «Piccolo» над нотами.",
-    file: "nota-piccolo-v1.sf3",
+    files: ["nota-piccolo-v1.sf3"],
   },
 ]
 
 async function bundledSounds(): Promise<AddonView[]> {
   return Promise.all(
     BUNDLED_SOUNDS.map(async (b) => {
-      const size = await stat(join(RENDERER, "soundfonts", b.file))
-        .then((x) => x.size)
-        .catch(() => 0)
+      const sizes = await Promise.all(
+        b.files.map((f) =>
+          stat(join(RENDERER, "soundfonts", f))
+            .then((x) => x.size)
+            .catch(() => 0),
+        ),
+      )
+      const size = sizes.reduce((a, x) => a + x, 0)
       return { id: `builtin:${b.id}`, kind: "sounds" as const, title: b.title, purpose: b.purpose, download: 0, disk: size, installed: true, installedDisk: size, update: false, available: false, builtin: true }
     }),
   )
@@ -645,12 +673,10 @@ function registerProtocol() {
       return html ? new Response(html, { headers: { "content-type": MIME[".html"] } }) : new Response("Gone", { status: 404 })
     }
     if (p === "/" || p === "") p = "/index.html"
-    // Звуки: список живих інструментів — із самої програми й зі встановлених доповнень (доповнення — першими:
-    // новіший запис того самого інструмента з набору заміняє вбудований); файли — спершу з доповнень.
+    // Звуки: список живих інструментів — із самої програми й зі встановлених доповнень (для однієї програми — новіший
+    // запис, mergeOverlays); файли — спершу з доповнень (у вбудованих і встановлених назви файлів різні: -vN).
     if (p === "/soundfonts/overlays.json") {
-      const installed = installedOverlays()
-      const own = BUNDLED_OVERLAYS.filter((o) => !installed.some((i) => i.program === o.program))
-      return Response.json([...installed, ...own], { headers: { "cache-control": "no-cache" } })
+      return Response.json(mergeOverlays(installedOverlays(), BUNDLED_OVERLAYS), { headers: { "cache-control": "no-cache" } })
     }
     if (p.startsWith("/soundfonts/")) {
       const extra = addonSoundFile(p.slice("/soundfonts/".length))

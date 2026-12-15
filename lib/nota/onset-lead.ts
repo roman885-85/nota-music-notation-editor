@@ -3,7 +3,7 @@
 // На скільки мілісекунд раніше «виконавець» бере ноту записаного інструмента, щоб вона ЗВУЧАЛА в долю: час до половини
 // сталої гучності запису мінус 10 мс (стільки має рояль). Ключ — пресет (банк × 1000 + програма), k — перша клавіша,
 // v — рядки по клавішах (символ 0–9, a–p → 0–250 мс): один — для всіх сил удару, три — тихий (до 56), середній
-// (57–85), гучний (від 86) шари.
+// (57–85), гучний (від 86) шари; b — інші межі шарів пресета (записи Айови: до 48, 49–80, від 81).
 
 /** Розміри файлів банків, з яких знято таблицю: змінився файл — таблицю зняти наново (перевіряє check-nota-sound). */
 export const ONSET_FILES: Record<string, number> = {
@@ -37,25 +37,25 @@ export const ONSET_FILES: Record<string, number> = {
   "/soundfonts/nota-choir-female-v2.sf3": 2167622,
   "/soundfonts/nota-choir-male-v2.sf3": 2474310,
   "/soundfonts/nota-strings-v5.sf3": 7004156,
-  "/soundfonts/nota-violin-v5.sf3": 6765278,
+  "/soundfonts/nota-violin-v6.sf3": 13991632,
   "/soundfonts/nota-viola-v5.sf3": 5069866,
-  "/soundfonts/nota-cello-v5.sf3": 6043972,
-  "/soundfonts/nota-contrabass-v7.sf3": 3634610,
+  "/soundfonts/nota-cello-v6.sf3": 13910934,
+  "/soundfonts/nota-contrabass-v8.sf3": 8365862,
   "/soundfonts/nota-pizzicato-v2.sf3": 910376,
   "/soundfonts/nota-harp-v2.sf3": 2865458,
   "/soundfonts/nota-timpani-v3.sf3": 1153692,
-  "/soundfonts/nota-trumpet-v3.sf3": 4654262,
-  "/soundfonts/nota-trombone-v3.sf3": 2360832,
+  "/soundfonts/nota-trumpet-v4.sf3": 7888576,
+  "/soundfonts/nota-trombone-v4.sf3": 4537586,
   "/soundfonts/nota-tuba-v4.sf3": 2505386,
   "/soundfonts/nota-horn-v3.sf3": 3428180,
   "/soundfonts/nota-trumpet-sec-v1.sf3": 2281290,
   "/soundfonts/nota-trombone-sec-v1.sf3": 1830342,
   "/soundfonts/nota-tuba-sec-v2.sf3": 2197632,
   "/soundfonts/nota-horn-sec-v1.sf3": 1606622,
-  "/soundfonts/nota-oboe-v4.sf3": 2271330,
+  "/soundfonts/nota-oboe-v5.sf3": 4143666,
   "/soundfonts/nota-bassoon-v5.sf3": 2610944,
-  "/soundfonts/nota-clarinet-v5.sf3": 3081956,
-  "/soundfonts/nota-flute-v5.sf3": 2155662,
+  "/soundfonts/nota-clarinet-v6.sf3": 5979126,
+  "/soundfonts/nota-flute-v6.sf3": 4648448,
   "/soundfonts/nota-bells-v1.sf3": 404522,
   "/soundfonts/nota-glockenspiel-v1.sf3": 273394,
   "/soundfonts/nota-guitar-nylon-v3.sf3": 16444038,
@@ -113,9 +113,9 @@ export const ONSET_FILES: Record<string, number> = {
 }
 
 /** Які пресети таблиці з якого файлу (щоб наступного разу міряти лише змінені файли). */
-export const ONSET_PRESETS: Record<string, number[]> = {"/soundfonts/nota-sax-soprano-v2.sf3":[64],"/soundfonts/nota-sax-alto-v2.sf3":[65],"/soundfonts/nota-sax-tenor-v2.sf3":[66],"/soundfonts/nota-sax-baritone-v2.sf3":[67],"/soundfonts/nota-legacy-sax-v1.sf3":[],"/soundfonts/nota-sax-tenor-vib-v1.sf3":[2066],"/soundfonts/nota-harpsichord-v1.sf3":[],"/soundfonts/nota-vibraphone-v1.sf3":[],"/soundfonts/nota-recorder-v2.sf3":[74],"/soundfonts/nota-legacy-more-v1.sf3":[1069,1074],"/soundfonts/nota-english-horn-v1.sf3":[69],"/soundfonts/nota-piccolo-v1.sf3":[72,1072],"/soundfonts/nota-harmonium-v1.sf3":[20],"/soundfonts/nota-brass-section-v1.sf3":[61],"/soundfonts/nota-piano-bright-v2.sf3":[],"/soundfonts/nota-piano-kawai-v2.sf3":[],"/soundfonts/nota-piano-upright-v2.sf3":[],"/soundfonts/nota-mandolin-v1.sf3":[],"/soundfonts/nota-accordion-v1.sf3":[21],"/soundfonts/nota-bayan-v1.sf3":[23],"/soundfonts/nota-harmonica-v1.sf3":[24022],"/soundfonts/nota-legacy-reeds-v1.sf3":[],"/soundfonts/nota-legacy-keys-v1.sf3":[],"/soundfonts/nota-piano-v2.sf3":[],"/soundfonts/nota-choir-ens-v2.sf3":[52,10052,53,10053],"/soundfonts/nota-organ-v2.sf3":[19],"/soundfonts/nota-legacy-v1.sf3":[1019,1052],"/soundfonts/nota-choir-female-v2.sf3":[2052,12052],"/soundfonts/nota-choir-male-v2.sf3":[3052,13052],"/soundfonts/nota-strings-v5.sf3":[48,10048,21048,49,10049,21049],"/soundfonts/nota-violin-v5.sf3":[40],"/soundfonts/nota-viola-v5.sf3":[41,21041],"/soundfonts/nota-cello-v5.sf3":[42,10042,21042],"/soundfonts/nota-contrabass-v7.sf3":[43,10043,21043],"/soundfonts/nota-pizzicato-v2.sf3":[],"/soundfonts/nota-harp-v2.sf3":[],"/soundfonts/nota-timpani-v3.sf3":[],"/soundfonts/nota-trumpet-v3.sf3":[56,23056],"/soundfonts/nota-trombone-v3.sf3":[57],"/soundfonts/nota-tuba-v4.sf3":[58],"/soundfonts/nota-horn-v3.sf3":[60,23060],"/soundfonts/nota-trumpet-sec-v1.sf3":[2056],"/soundfonts/nota-trombone-sec-v1.sf3":[2057],"/soundfonts/nota-tuba-sec-v2.sf3":[],"/soundfonts/nota-horn-sec-v1.sf3":[2060],"/soundfonts/nota-oboe-v4.sf3":[68,1068],"/soundfonts/nota-bassoon-v5.sf3":[70,1070],"/soundfonts/nota-clarinet-v5.sf3":[71,1071],"/soundfonts/nota-flute-v5.sf3":[73],"/soundfonts/nota-bells-v1.sf3":[],"/soundfonts/nota-glockenspiel-v1.sf3":[],"/soundfonts/nota-guitar-nylon-v3.sf3":[],"/soundfonts/nota-guitar-steel-v4.sf3":[],"/soundfonts/nota-guitar-steel-v2.sf3":[],"/soundfonts/nota-guitar-steel-v3.sf3":[],"/soundfonts/nota-guitar-archtop-v1.sf3":[],"/soundfonts/nota-guitar-jazz-v4.sf3":[],"/soundfonts/nota-guitar-clean-v4.sf3":[],"/soundfonts/nota-guitar-muted-v2.sf3":[],"/soundfonts/nota-guitar-jazz-v3.sf3":[],"/soundfonts/nota-guitar-clean-v3.sf3":[],"/soundfonts/nota-guitar-muted-v1.sf3":[],"/soundfonts/nota-guitar-overdrive-v4.sf3":[],"/soundfonts/nota-guitar-distortion-v4.sf3":[],"/soundfonts/nota-guitar-overdrive-v3.sf3":[],"/soundfonts/nota-guitar-distortion-v3.sf3":[],"/soundfonts/nota-legacy-guitar-v1.sf3":[],"/soundfonts/nota-contrabass-pizz-v3.sf3":[],"/soundfonts/nota-bass-finger-v5.sf3":[],"/soundfonts/nota-bass-pick-v3.sf3":[],"/soundfonts/nota-guitar-nylon-v2.sf3":[],"/soundfonts/nota-guitar-nylon-v4.sf3":[],"/soundfonts/nota-bass-finger-v1.sf3":[],"/soundfonts/nota-guitar-steel-v1.sf3":[],"/soundfonts/nota-bass-pick-v1.sf3":[],"/soundfonts/nota-bass-finger-v3.sf3":[],"/soundfonts/nota-cello-v2.sf3":[70042],"/soundfonts/nota-viola-v2.sf3":[70041],"/soundfonts/nota-violin-v2.sf3":[70040],"/soundfonts/nota-strings-v2.sf3":[70048,70049],"/soundfonts/nota-cello-v4.sf3":[42,10042,21042],"/soundfonts/nota-viola-v4.sf3":[41,10041,21041],"/soundfonts/nota-violin-v4.sf3":[40,10040],"/soundfonts/nota-strings-v4.sf3":[48,10048,21048,49,10049,21049],"/soundfonts/nota-choir-ens-v1.sf3":[70052,70053],"/soundfonts/nota-contrabass-v5.sf3":[70043],"/soundfonts/nota-contrabass-pizz-v1.sf3":[],"/soundfonts/nota-flute-v1.sf3":[70073],"/soundfonts/nota-flute-v3.sf3":[104073],"/soundfonts/nota-clarinet-v4.sf3":[104071,105071],"/soundfonts/nota-guitar-jazz-v1.sf3":[],"/soundfonts/nota-guitar-clean-v1.sf3":[],"/soundfonts/nota-guitar-overdrive-v1.sf3":[],"/soundfonts/nota-guitar-distortion-v1.sf3":[],"/soundfonts/nota-horn-v1.sf3":[70060],"/soundfonts/nota-trombone-v1.sf3":[70057],"/soundfonts/nota-trumpet-v1.sf3":[70056],"/soundfonts/nota-tuba-v1.sf3":[70058],"/soundfonts/nota-tuba-v3.sf3":[58],"/soundfonts/nota-tuba-sec-v1.sf3":[2058],"/soundfonts/nota-pizzicato-v1.sf3":[],"/soundfonts/nota-harp-v1.sf3":[],"/soundfonts/nota-timpani-v1.sf3":[]}
+export const ONSET_PRESETS: Record<string, number[]> = {"/soundfonts/nota-sax-soprano-v2.sf3":[64],"/soundfonts/nota-sax-alto-v2.sf3":[65],"/soundfonts/nota-sax-tenor-v2.sf3":[66],"/soundfonts/nota-sax-baritone-v2.sf3":[67],"/soundfonts/nota-legacy-sax-v1.sf3":[],"/soundfonts/nota-sax-tenor-vib-v1.sf3":[2066],"/soundfonts/nota-harpsichord-v1.sf3":[],"/soundfonts/nota-vibraphone-v1.sf3":[],"/soundfonts/nota-recorder-v2.sf3":[74],"/soundfonts/nota-legacy-more-v1.sf3":[1069,1074],"/soundfonts/nota-english-horn-v1.sf3":[69],"/soundfonts/nota-piccolo-v1.sf3":[72,1072],"/soundfonts/nota-harmonium-v1.sf3":[20],"/soundfonts/nota-brass-section-v1.sf3":[61],"/soundfonts/nota-piano-bright-v2.sf3":[],"/soundfonts/nota-piano-kawai-v2.sf3":[],"/soundfonts/nota-piano-upright-v2.sf3":[],"/soundfonts/nota-mandolin-v1.sf3":[],"/soundfonts/nota-accordion-v1.sf3":[21],"/soundfonts/nota-bayan-v1.sf3":[23],"/soundfonts/nota-harmonica-v1.sf3":[24022],"/soundfonts/nota-legacy-reeds-v1.sf3":[],"/soundfonts/nota-legacy-keys-v1.sf3":[],"/soundfonts/nota-piano-v2.sf3":[],"/soundfonts/nota-choir-ens-v2.sf3":[52,10052,53,10053],"/soundfonts/nota-organ-v2.sf3":[19],"/soundfonts/nota-legacy-v1.sf3":[1019,1052],"/soundfonts/nota-choir-female-v2.sf3":[2052,12052],"/soundfonts/nota-choir-male-v2.sf3":[3052,13052],"/soundfonts/nota-strings-v5.sf3":[48,10048,21048,49,10049,21049],"/soundfonts/nota-violin-v6.sf3":[40,5040],"/soundfonts/nota-viola-v5.sf3":[41,21041],"/soundfonts/nota-cello-v6.sf3":[42,5042,15042,21042],"/soundfonts/nota-contrabass-v8.sf3":[43,5043,10043,15043,21043],"/soundfonts/nota-pizzicato-v2.sf3":[],"/soundfonts/nota-harp-v2.sf3":[],"/soundfonts/nota-timpani-v3.sf3":[],"/soundfonts/nota-trumpet-v4.sf3":[56,5056,23056],"/soundfonts/nota-trombone-v4.sf3":[57,5057],"/soundfonts/nota-tuba-v4.sf3":[58],"/soundfonts/nota-horn-v3.sf3":[60,23060],"/soundfonts/nota-trumpet-sec-v1.sf3":[2056],"/soundfonts/nota-trombone-sec-v1.sf3":[2057],"/soundfonts/nota-tuba-sec-v2.sf3":[],"/soundfonts/nota-horn-sec-v1.sf3":[2060],"/soundfonts/nota-oboe-v5.sf3":[68,1068,5068],"/soundfonts/nota-bassoon-v5.sf3":[70,1070],"/soundfonts/nota-clarinet-v6.sf3":[71,1071,5071],"/soundfonts/nota-flute-v6.sf3":[73,5073],"/soundfonts/nota-bells-v1.sf3":[],"/soundfonts/nota-glockenspiel-v1.sf3":[],"/soundfonts/nota-guitar-nylon-v3.sf3":[],"/soundfonts/nota-guitar-steel-v4.sf3":[],"/soundfonts/nota-guitar-steel-v2.sf3":[],"/soundfonts/nota-guitar-steel-v3.sf3":[],"/soundfonts/nota-guitar-archtop-v1.sf3":[],"/soundfonts/nota-guitar-jazz-v4.sf3":[],"/soundfonts/nota-guitar-clean-v4.sf3":[],"/soundfonts/nota-guitar-muted-v2.sf3":[],"/soundfonts/nota-guitar-jazz-v3.sf3":[],"/soundfonts/nota-guitar-clean-v3.sf3":[],"/soundfonts/nota-guitar-muted-v1.sf3":[],"/soundfonts/nota-guitar-overdrive-v4.sf3":[],"/soundfonts/nota-guitar-distortion-v4.sf3":[],"/soundfonts/nota-guitar-overdrive-v3.sf3":[],"/soundfonts/nota-guitar-distortion-v3.sf3":[],"/soundfonts/nota-legacy-guitar-v1.sf3":[],"/soundfonts/nota-contrabass-pizz-v3.sf3":[],"/soundfonts/nota-bass-finger-v5.sf3":[],"/soundfonts/nota-bass-pick-v3.sf3":[],"/soundfonts/nota-guitar-nylon-v2.sf3":[],"/soundfonts/nota-guitar-nylon-v4.sf3":[],"/soundfonts/nota-bass-finger-v1.sf3":[],"/soundfonts/nota-guitar-steel-v1.sf3":[],"/soundfonts/nota-bass-pick-v1.sf3":[],"/soundfonts/nota-bass-finger-v3.sf3":[],"/soundfonts/nota-cello-v2.sf3":[70042],"/soundfonts/nota-viola-v2.sf3":[70041],"/soundfonts/nota-violin-v2.sf3":[70040],"/soundfonts/nota-strings-v2.sf3":[70048,70049],"/soundfonts/nota-cello-v4.sf3":[42,10042,21042],"/soundfonts/nota-viola-v4.sf3":[41,10041,21041],"/soundfonts/nota-violin-v4.sf3":[40,10040],"/soundfonts/nota-strings-v4.sf3":[48,10048,21048,49,10049,21049],"/soundfonts/nota-choir-ens-v1.sf3":[70052,70053],"/soundfonts/nota-contrabass-v5.sf3":[70043],"/soundfonts/nota-contrabass-pizz-v1.sf3":[],"/soundfonts/nota-flute-v1.sf3":[70073],"/soundfonts/nota-flute-v3.sf3":[104073],"/soundfonts/nota-clarinet-v4.sf3":[104071,105071],"/soundfonts/nota-guitar-jazz-v1.sf3":[],"/soundfonts/nota-guitar-clean-v1.sf3":[],"/soundfonts/nota-guitar-overdrive-v1.sf3":[],"/soundfonts/nota-guitar-distortion-v1.sf3":[],"/soundfonts/nota-horn-v1.sf3":[70060],"/soundfonts/nota-trombone-v1.sf3":[70057],"/soundfonts/nota-trumpet-v1.sf3":[70056],"/soundfonts/nota-tuba-v1.sf3":[70058],"/soundfonts/nota-tuba-v3.sf3":[58],"/soundfonts/nota-tuba-sec-v1.sf3":[2058],"/soundfonts/nota-pizzicato-v1.sf3":[],"/soundfonts/nota-harp-v1.sf3":[],"/soundfonts/nota-timpani-v1.sf3":[]}
 
-export const ONSET_TABLE: Record<number, { k: number; v: string[] }> = {
+export const ONSET_TABLE: Record<number, { k: number; v: string[]; b?: [number, number] }> = {
   19: { k: 29, v: ["jihgffeedbaaiedfeeedcba9dca998dcb777a99a99a99877766dcbedca99fed988dcbaa9988"] },
   20: { k: 41, v: ["cccaba99ekfed99ed68cc9779dc987786895598776b4a88777666"] },
   21: { k: 21, v: ["ccbaa988c56b8a6666565565554544555464544554544544434548933473443453b74455944353833343467465554443","887766555555555555444545554444544444343434433333333333333332332233733443333353322433323332222222","877666555565555545444444444443444443443333333333332333222322222233333333633332322635333732222222"] },
@@ -123,13 +123,13 @@ export const ONSET_TABLE: Record<number, { k: number; v: string[] }> = {
   40: { k: 48, v: ["pppppppp445hgffeednm555nmkooppihmkjgffnlkjppppp665555555","33333333333444444466444444444455444555555544433555555444","33333333333444444466444444444455444555555544433555555444"] },
   41: { k: 41, v: ["hijlnpppcbddpdkjfeedpppppppppppppbaaaponlkjipppppponl","hgkjihgf877766667766ggf766cbaa877a998776gfedlkjhgffed","hgkjihgf877766667766ggf766cbaa877a998776gfedlkjhgffed"] },
   42: { k: 29, v: ["gffeedgggmliipppppppnmlmlkpooppppaa99767baa9pppmmlkjihpp","baa9887775545555baa9554555666554455555566666988666666566","baa9887775545555baa9554555666554455555566666988666666566"] },
-  43: { k: 21, v: ["2222222222105555521666678775556655655777665555","5544444442227666655224476656553222544887766655","5544444442227666655224476656553222544887766655"] },
+  43: { k: 17, v: ["8887766676997aa6ccb8bdb8688a7a88a7e789678da779979666665555","a9988877768888a999697a6b9a76796ba5a8877668786ba87711111111","bba99987748878745768660a7a6667667767a9652a7766996545554444"], b: [48,80] },
   48: { k: 29, v: ["gffeedgggmliipppppppnmlmpdkjfeedppppppppnmpppppppponpppponppppppp","bba9999899887777bbaa666878888887gff8ggfaaa999hgfepppgfeeppppponlk","bba9999899887777bbaa666878888887gff8ggfaaa999hgfepppgfeeppppponlk"] },
   49: { k: 29, v: ["gffeedgggmliipppppppnmlmpdkjfeedppppppppnmpppppppponpppponppppppp","bba9999899887777bbaa666878888887gff8ggfaaa999hgfepppgfeeppppponlk","bba9999899887777bbaa666878888887gff8ggfaaa999hgfepppgfeeppppponlk"] },
   52: { k: 38, v: ["ppomllonlkpppmkjmpomjihpppnmlkhlkjnmnpppmlpiiponn","fedihgffhglkjfihgfggihgdccfeejgffegghggfcbaeddcfe","7888888877bcba99cbedccbbbacbba999887799a8779988aa"] },
   53: { k: 38, v: ["ppomllonlkpppmkjmpomjihpppnmlkhlkjnmnpppmlpiiponn","fedihgffhglkjfihgfggihgdccfeejgffegghggfcbaeddcfe","7888888877bcba99cbedccbbbacbba999887799a8779988aa"] },
-  56: { k: 46, v: ["4444433336654333655443322211111114333111111110","98aa879882111211222333311111112225444555444333","98aa879882111211222333311111112225444555444333"] },
-  57: { k: 27, v: ["656776655334433332232767645444aa98755777666555","3333322224332333322226656566768776755666555544","3333322224332333322226656566768776755666555544"] },
+  56: { k: 45, v: ["55544443243433433333233333333333353343344455544433","44333333322333333333333333333333333333333333322222","44433333223233333333333233333333333332335355544443"], b: [48,80] },
+  57: { k: 33, v: ["87766654465544445554555355555555333332332222221","77666554553343344544554544434443334343344333322","66555544233333344444444444443434434444444433333"], b: [48,80] },
   58: { k: 22, v: ["433332222244433755444487775555555477664433333222","433332222277766bbaaa999887caaa766698884433333222","433332222277766bbaaa999887caaa766698884433333222"] },
   60: { k: 26, v: ["kihgffddc4446553333bb94444333444477766655444433333gfeddcbba","kihgffddc65565444339889877bba444443333333444433333gfeddcbba","kihgffddc65565444339889877bba444443333333444433333gfeddcbba"] },
   61: { k: 22, v: ["33333222225555555458575544777879aaa99984554333332211112223332111111111","333332222255566aa9998833435555aabb9d9ba3333222222276654445554333333333","333332222255566aa9998833435555aabb9d9ba3333222222276654445554333333333"] },
@@ -137,12 +137,12 @@ export const ONSET_TABLE: Record<number, { k: number; v: string[] }> = {
   65: { k: 42, v: ["ponmkjiheb4353265635435455553423342111221111111","mlkjihgf688873453345543454644433222243222221111","mlkjihgf688873453345543454644433222243222221111"] },
   66: { k: 37, v: ["7877666556f155534575864444632333322221211111111","9877767753324d224544765474434453423332321111111","9877767753324d224544765474434453423332321111111"] },
   67: { k: 29, v: ["bba998877111122213423225441225432233557744443333","444333331321001012112411313232212224343211111111","111000001111101611321213213323221213332211111111"] },
-  68: { k: 51, v: ["baa988776332233335444333355542222dcbb333332222","4443333223322222244444433222211115554544433333","4443333223322222244444433222211115554544433333"] },
+  68: { k: 51, v: ["cbbaa988555558a5854465675468664333554334454444333","5554443333c34333333323333333333332333322333333222","6555444433333c333cb333333222232222323233233332222"], b: [48,80] },
   69: { k: 46, v: ["3333332233335559898dd333333pppppppppppp"] },
   70: { k: 27, v: ["6655544445548776766333333kjihgf7665pppp88798hgfba9988776","44444333333322222222222222222227666444344444555ba9988776","44444333333322222222222222222227666444344444555ba9988776"] },
-  71: { k: 43, v: ["766655544444454444444444455545444544454444443443333322","776665554444454445444443355445444555443333333433333222","776665554444454445444443355445444555443333333433333222"] },
+  71: { k: 43, v: ["777666556868556454f545444556444454544444444443444343222222211","7665555444444444444444443444444444334444433333333333233322222","6555444444444444434444444344444443333333333333333334333322222"], b: [48,80] },
   72: { k: 72, v: ["877665555466555444443333333254444333332"] },
-  73: { k: 53, v: ["776665554555445444333544434433433333333333444333332","776665554555445444433444334433433443333333444333332","776665554555445444433444334433433443333333444333332"] },
+  73: { k: 52, v: ["88777665576554445444444554554444445444454445444433333","76988777854445444333334444444433335544435334533322222","88777665445444443334333444433443343333333333377665554"], b: [48,80] },
   74: { k: 58, v: ["ccbaa998844322551111221111111111222edc33332222"] },
   1019: { k: 29, v: ["999887776c88665a99555454666555776444655665655444444877598655666665443333332"] },
   1052: { k: 38, v: ["ponmlmoonmpopponppppponjihfedkhgkjkkjkjipppicgfee","fjiiihhgffkkjkjigfgfghggfgeddca99aeddbaadcbcbbaa9","9998aa9999edcbccbaedaccbaa7769998888b988887998877"] },
@@ -159,22 +159,32 @@ export const ONSET_TABLE: Record<number, { k: number; v: string[] }> = {
   2060: { k: 26, v: ["8a779677754554444335555554444443455555555554444443688777baa","87766677766655445447668877766766544433333766655544688777baa","87766677766655445447668877766766544433333766655544688777baa"] },
   2066: { k: 39, v: ["6655554444466113221117766886553332233221111222211111111"] },
   3052: { k: 31, v: ["544333332234435ddca9bdhdaa99c7998c9dd5844433332"] },
+  5040: { k: 48, v: ["ba9988775448878877876556668877998878779888ddgfe555544444","33333333333444554455444444443344333555554444443554444444","33333333333444554455444444443344333555554444443554444444"] },
+  5042: { k: 29, v: ["a99877777a9886667776877666777776677777666666666776666555","98877666654445556666554555665544455554445555776666555544","98877666654445556666554555665544455554445555776666555544"] },
+  5043: { k: 21, v: ["2222222222105555521666678775556655655777665555","5544444442227666655224476656553222544887766655","5544444442227666655224476656553222544887766655"] },
+  5056: { k: 46, v: ["4444433336654333655443322211111114333111111110","98aa879882111211222333311111112225444555444333","98aa879882111211222333311111112225444555444333"] },
+  5057: { k: 27, v: ["656776655334433332232767645444aa98755777666555","3333322224332333322226656566768776755666555544","3333322224332333322226656566768776755666555544"] },
+  5068: { k: 51, v: ["baa988776332233335444333355542222dcbb333332222","4443333223322222244444433222211115554544433333","4443333223322222244444433222211115554544433333"] },
+  5071: { k: 43, v: ["766655544444454444444444455545444544454444443443333322","776665554444454445444443355445444555443333333433333222","776665554444454445444443355445444555443333333433333222"] },
+  5073: { k: 53, v: ["776665554555445444333544434433433333333333444333332","776665554555445444433444334433433443333333444333332","776665554555445444433444334433433443333333444333332"] },
   10040: { k: 48, v: ["433433333334343333335553334444442224442222fe222444444444","33333333333222333333222333333333444333333333222344444445","33333333333222333333222333333333444333333333222344444445"] },
   10041: { k: 41, v: ["33332333333223323333356333555544434443442666333555554","44344444334334434434555333444444465554336555222222222","44344444334334434434555333444444465554336555222222222"] },
   10042: { k: 29, v: ["33322222243334443333333333333323333333335555333444444433","23322233343433333333333333444433333334444333444444444443","23322233343433333333333333444433333334444333444444444443"] },
-  10043: { k: 21, v: ["3333333333212223333323323333333333333344344333","3333333333222223322333332223235444233334333333","3333333333222223322333332223235444233334333333"] },
+  10043: { k: 17, v: ["8887766533333332333334423333323333333333343333443333333333","3333333335333432333333333333333334333333323333333300000000","4443333333233443233343033333533433343332243333443434433343"], b: [48,80] },
   10048: { k: 29, v: ["23322222243334443333333323323333356333333343345562331111333444444","22322233343433333333333333333333555355533322233334553333444443333","22322233343433333333333333333333555355533322233334553333444443333"] },
   10049: { k: 29, v: ["23322222243334443333333323323333356333333343345562331111333444444","22322233343433333333333333333333555355533322233334553333444443333","22322233343433333333333333333333555355533322233334553333444443333"] },
   10052: { k: 38, v: ["7888778877cba998bbaa9987766655bbabbaa776887a99887","5544444444877776787766555533345544776666355444655","2221111222444333333333333422222222233333332233222"] },
   10053: { k: 38, v: ["7888778877cba998bbaa9987766655bbabbaa776887a99887","5544444444877776787766555533345544776666355444655","2221111222444333333333333422222222233333332233222"] },
   12052: { k: 46, v: ["4444444425243242323323353443543445333554455544"] },
   13052: { k: 31, v: ["43333333324443433463444434333443324353433333333"] },
+  15042: { k: 29, v: ["22222222232222333333333333333333333332223333333333333333","22222223333333334333333333333333333333334444433443333333","22222223333333334333333333333333333333334444433443333333"] },
+  15043: { k: 21, v: ["3333333333212223333323323333333333333344344333","3333333333222223322333332223235444233334333333","3333333333222223322333332223235444233334333333"] },
   21041: { k: 41, v: ["668777666ihgfa99aa99onm6659998ppp98eea997766kihgfeddc","977655443fedc543da98987765igeb766dccbdcba998654533333","977655443fedc543da98987765igeb766dccbdcba998654533333"] },
   21042: { k: 29, v: ["ba976432232227765554dcb988edc33556555687dccb222ddc766655","ba976432221118765554765765322334433326434333433443332222","ba976432221118765554765765322334433326434333433443332222"] },
   21043: { k: 21, v: ["gfeedcbba221143333232444433333333gedc222211111","ihfcba9873222665543326665442222226655333322222","ihfcba9873222665543326665442222226655333322222"] },
   21048: { k: 29, v: ["ba976532232227765554dcb9ha99aa99onm6666ihg877ffedpppdcbbeddcbbaa9","ba9765322211187655547657c543da98987766655554487765444333222222211","ba9765322211187655547657c543da98987766655554487765444333222222211"] },
   21049: { k: 29, v: ["ba976532232227765554dcb9ha99aa99onm6666ihg877ffedpppdcbbeddcbbaa9","ba9765322211187655547657c543da98987766655554487765444333222222211","ba9765322211187655547657c543da98987766655554487765444333222222211"] },
-  23056: { k: 51, v: ["88777665222222222122222221112222222221","22222222222111444322233331114433333222","22222222222111444322233331114433333222"] },
+  23056: { k: 51, v: ["88777665222222222122222220012222222221","22222222222111444322233331114433333222","22222222222111444322233331114433333222"] },
   23060: { k: 39, v: ["6665554444333222224444377664432222222222222222","2222222222665433334433333222222222222222222222","2222222222665433334433333222222222222222222222"] },
   24022: { k: 41, v: ["4444233333877ihgf9887733344433333244422223333287733223333222222"] },
   70040: { k: 48, v: ["pppppppp445hgffeednm555nmkooppihmkjgffnlkjppppp665555555","33333333333444444466444444444455444555555544433555555444","33333333333444444466444444444455444555555544433555555444"] },
@@ -199,7 +209,8 @@ export const ONSET_TABLE: Record<number, { k: number; v: string[] }> = {
 export function onsetLeadMs(preset: number, key: number, velocity: number): number {
   const row = ONSET_TABLE[preset]
   if (!row) return 0
-  const s = row.v.length === 1 ? row.v[0] : row.v[velocity <= 56 ? 0 : velocity <= 85 ? 1 : 2]
+  const [b1, b2] = row.b ?? [56, 85]
+  const s = row.v.length === 1 ? row.v[0] : row.v[velocity <= b1 ? 0 : velocity <= b2 ? 1 : 2]
   const c = s.charCodeAt(Math.max(0, Math.min(s.length - 1, key - row.k)))
   return (c >= 97 ? c - 87 : c - 48) * 10
 }
