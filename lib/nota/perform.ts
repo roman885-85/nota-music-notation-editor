@@ -23,7 +23,10 @@
  *
  * Темп тут змінюється подіями темпу (усі партії — за одним «диригентом»), тож підсвічування
  * нот і звукова доріжка йдуть за тим самим часом. З метрономом чи відліком темп не «дихає» —
- * це вправа, там потрібна рівна сітка; решта правил лишається.
+ * це вправа, там потрібна рівна сітка; решта правил лишається. З ударною установкою (хет чи райд
+ * відбивають грув — диско, рок, шафл) фраза теж не «дихає»: темп тримає барабанщик, рівно, як живий
+ * поп-оркестр (власник 15.12 про «Dancing Queen»: «играет разнородно, постоянно меняет игру» — такти
+ * були від 2,40 до 2,60 с при ♩ = 100; у живому записі — рівно 99,4). Сповільнення наприкінці лишається.
  */
 import type { SoundLine } from "./midi"
 import { baseProgram } from "./instruments"
@@ -73,6 +76,19 @@ export type PerfInput = {
   legatoLine?: boolean
   /** Перекриття у зв'язній фразі, мс (типово 40). */
   legatoOverlapMs?: number
+}
+
+/** Удари ударної установки, що відбивають грув: хет (закритий, ногою, відкритий) і райд. */
+const GROOVE_KEYS = new Set([42, 44, 46, 51, 59])
+
+/**
+ * Грає ударна установка: щонайменше 16 ударів хета чи райда. Тоді темп тримає барабанщик — без дуги фраз
+ * (оркестрові ударні — литаври, тарілки, бубон — без хета: там фраза дихає, як і раніше).
+ */
+export function grooveDrums(notes: PerfNote[]): boolean {
+  let n = 0
+  for (const x of notes) if (x.line.kit && GROOVE_KEYS.has(x.pitch) && ++n >= 16) return true
+  return false
 }
 
 /** Детермінований «шум» від числа: −1…1. */
@@ -264,6 +280,8 @@ export function perform(input: PerfInput): { tick: number; qpm: number }[] {
   for (const n of notes) n.end = Math.max(n.end, n.start + 1)
 
   if (!input.rubato || !phrases.length) return tempos
+  // Грув ударної установки — темп рівний; лишається тільки сповільнення наприкінці.
+  const arch = !grooveDrums(notes)
 
   // ── Темп: дуга фраз і сповільнення наприкінці ──
   // Контрольні точки: межі фраз, початки нот, зміни темпу партитури й кожна восьма.
@@ -286,7 +304,7 @@ export function perform(input: PerfInput): { tick: number; qpm: number }[] {
     while (k < phrases.length - 1 && phrases[k].end <= t) k++
     const ph = phrases[k]
     let factor = 1
-    if (ph && ph.end > ph.start && t >= ph.start && t < ph.end) factor /= stretch((t - ph.start) / (ph.end - ph.start), ph.last)
+    if (arch && ph && ph.end > ph.start && t >= ph.start && t < ph.end) factor /= stretch((t - ph.start) / (ph.end - ph.start), ph.last)
     if (t >= ritFrom) {
       const x = (t - ritFrom) / Math.max(1, input.total - ritFrom)
       factor *= Math.cbrt(1 + (vEnd ** 3 - 1) * x)

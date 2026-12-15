@@ -14,7 +14,7 @@ import { existsSync, readFileSync } from "node:fs"
 import { mkdir, readdir, readFile, rename, rm, stat } from "node:fs/promises"
 import { basename, dirname, extname, join, resolve, sep } from "node:path"
 import { randomUUID } from "node:crypto"
-import { CH, type AddonResult, type Boot, type DocStatePayload, type RecognizeReply, type ExportRequest, type FilePayload, type Lang, type PrintRequest, type SaveRequest } from "../shared/ipc"
+import { CH, type AddonResult, type AddonView, type Boot, type DocStatePayload, type RecognizeReply, type ExportRequest, type FilePayload, type Lang, type PrintRequest, type SaveRequest } from "../shared/ipc"
 import { systemLang, translator, type Tr } from "./i18n"
 import { loadSettings, saveSettings, writeFileSafe, type Settings } from "./settings"
 import { addonNews, addonSoundFile, initAddons, installAddon, installedOverlays, listAddons, markKnown, recognitionModule, removeAddon } from "./addons"
@@ -611,6 +611,30 @@ const BUNDLED_OVERLAYS: { program: number; url: string }[] = [
   { program: 1072, url: "/soundfonts/nota-piccolo-v1.sf3" },
 ]
 
+/**
+ * Ті самі вбудовані інструменти — і у вікні «Доповнення» (власник 15.12: «если были использованы живые инструменты,
+ * то их не видно в дополнениях»): вони вже в програмі, тож ні встановлювати, ні видаляти.
+ */
+const BUNDLED_SOUNDS = [
+  {
+    id: "piccolo",
+    title: "Флейта-пікколо",
+    purpose: "Живий запис (VSCO 2 CE). Уже в самій програмі — встановлювати не треба: третя флейта бере пікколо за словом «Piccolo» над нотами.",
+    file: "nota-piccolo-v1.sf3",
+  },
+]
+
+async function bundledSounds(): Promise<AddonView[]> {
+  return Promise.all(
+    BUNDLED_SOUNDS.map(async (b) => {
+      const size = await stat(join(RENDERER, "soundfonts", b.file))
+        .then((x) => x.size)
+        .catch(() => 0)
+      return { id: `builtin:${b.id}`, kind: "sounds" as const, title: b.title, purpose: b.purpose, download: 0, disk: size, installed: true, installedDisk: size, update: false, available: false, builtin: true }
+    }),
+  )
+}
+
 function registerProtocol() {
   protocol.handle("app", async (req) => {
     const url = new URL(req.url)
@@ -761,7 +785,10 @@ function registerIpc() {
   })
 
   // ── Доповнення ──
-  ipcMain.handle(CH.addonsList, () => listAddons(SITE))
+  ipcMain.handle(CH.addonsList, async () => {
+    const list = await listAddons(SITE)
+    return { ...list, addons: [...list.addons, ...(await bundledSounds())] }
+  })
   ipcMain.handle(CH.addonsInstall, async (e, ids: unknown) => {
     const list = Array.isArray(ids) ? ids.filter((x): x is string => typeof x === "string") : []
     const results: AddonResult[] = []

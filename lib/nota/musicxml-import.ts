@@ -1017,6 +1017,19 @@ function scoreRoot(xml: string): XmlNode {
   return root.name === "score-timewise" ? timewiseToPartwise(root) : root
 }
 
+/** Назви ударних General MIDI (так їх пише Audiveris: «Closed_Hi_Hat») → клавіша: за ними видно, з нуля чи з одиниці номери. */
+const GM_DRUM_NAMES: Record<string, number> = {
+  acousticbassdrum: 35,
+  bassdrum1: 36,
+  sidestick: 37,
+  acousticsnare: 38,
+  closedhihat: 42,
+  pedalhihat: 44,
+  openhihat: 46,
+  crashcymbal1: 49,
+  ridecymbal1: 51,
+}
+
 /** Партії файлу: перелік (part-list) і такти кожної. */
 function readParts(root: XmlNode): PartData[] {
   const partList = child(root, "part-list")
@@ -1024,12 +1037,25 @@ function readParts(root: XmlNode): PartData[] {
   for (const sp of children(partList, "score-part")) {
     const id = sp.attrs.id
     const program = Number(childText(child(sp, "midi-instrument"), "midi-program") || 0)
-    // Ударні: кожен <midi-instrument> несе свою клавішу (midi-unpitched, з одиниці).
-    const drums = new Map<string, number>()
+    // Ударні: кожен <midi-instrument> несе свою клавішу (midi-unpitched — за MusicXML з одиниці). Audiveris пише саму
+    // клавішу General MIDI (великий барабан — 35, хет закритий — 42); це видно з назв його інструментів
+    // («Closed_Hi_Hat»). З «−1» сторінки, де він упізнав установку, звучали сусідніми клавішами — хет томом, малий
+    // ударом по ободу, а сторінки без упізнаної установки — як слід (власник 15.12 про «Dancing Queen»: «постоянно
+    // меняет игру»). Тож з одиниці чи з нуля — за назвами General MIDI, де вони є.
+    const names = new Map(children(sp, "score-instrument").map((si) => [si.attrs.id, childText(si, "instrument-name").toLowerCase().replace(/[^a-z0-9]/g, "")]))
+    const unpitched = new Map<string, number>()
     for (const mi of children(sp, "midi-instrument")) {
       const key = Number(childText(mi, "midi-unpitched") || 0)
-      if (key > 0 && mi.attrs.id) drums.set(mi.attrs.id, key - 1)
+      if (key > 0 && mi.attrs.id) unpitched.set(mi.attrs.id, key)
     }
+    let asIs = 0
+    let plusOne = 0
+    for (const [id, key] of unpitched) {
+      const gm = GM_DRUM_NAMES[names.get(id) ?? ""]
+      if (gm === key) asIs++
+      else if (gm === key - 1) plusOne++
+    }
+    const drums = new Map([...unpitched].map(([id, key]) => [id, asIs > plusOne ? key : key - 1]))
     infos.set(id, {
       id,
       name: childText(sp, "part-name"),
@@ -1038,7 +1064,26 @@ function readParts(root: XmlNode): PartData[] {
       drums,
     })
   }
-  return children(root, "part").map((p) => readPart(p, infos.get(p.attrs.id) ?? { id: p.attrs.id, name: "", abbr: "" }))
+  const parts = children(root, "part")
+  dropStrayMeasures(parts)
+  return parts.map((p) => readPart(p, infos.get(p.attrs.id) ?? { id: p.attrs.id, name: "", abbr: "" }))
+}
+
+/**
+ * Такт, якого в жодній іншій партії файлу немає, — не такт. Audiveris вставляє в партію порожній такт із номером
+ * «28+1» (у «Dancing Queen» — в ударних, біля знака повтору двох тактів): партія далі йшла на такт пізніше за решту,
+ * а в кінці шматка в усіх інших з'являвся порожній такт — увесь оркестр замовкав (власник 15.12: «теряет часть
+ * инструментов»). У MusicXML усі партії мають ті самі такти, тож порожній (без нот і пауз) такт із номером, якого
+ * немає в інших партіях, — викидаємо.
+ */
+function dropStrayMeasures(parts: XmlNode[]): void {
+  if (parts.length < 2) return
+  const numbers = parts.map((p) => new Set(children(p, "measure").map((m) => m.attrs.number ?? "")))
+  parts.forEach((p, k) => {
+    p.children = p.children.filter(
+      (m) => m.name !== "measure" || children(m, "note").length > 0 || numbers.some((set, j) => j !== k && set.has(m.attrs.number ?? "")),
+    )
+  })
 }
 
 /**

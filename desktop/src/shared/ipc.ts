@@ -38,6 +38,8 @@ export type AddonView = {
   update: boolean
   available: boolean
   note?: string
+  /** Їде в самій програмі (живий інструмент без набору на сайті): ні встановлювати, ні видаляти. */
+  builtin?: boolean
 }
 export type AddonsList = { addons: AddonView[]; online: boolean }
 export type AddonProgress = { id: string; share: number }

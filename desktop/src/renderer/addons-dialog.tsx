@@ -102,7 +102,7 @@ export function AddonsDialog({ bridge, onClose }: { bridge: NotaBridge; onClose:
               {a.installed && !a.update && (
                 <span className="inline-flex items-center gap-1 text-xs text-emerald-700 dark:text-emerald-400">
                   <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  {t("встановлено")}
+                  {t(a.builtin ? "у самій програмі" : "встановлено")}
                 </span>
               )}
               {a.update && (
@@ -135,7 +135,7 @@ export function AddonsDialog({ bridge, onClose }: { bridge: NotaBridge; onClose:
               </p>
             )}
           </div>
-          {a.installed && (
+          {a.installed && !a.builtin && (
             <button
               type="button"
               disabled={busy}

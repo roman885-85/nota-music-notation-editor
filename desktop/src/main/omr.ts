@@ -282,7 +282,9 @@ export async function recognizeLocal(
     }
   } finally {
     busy = false
-    await rm(work, { recursive: true, force: true }).catch(() => {})
+    // Для перевірок (NOTA_OMR_KEEP=1): робоча тека лишається — .mxl кожного шматка, книги Audiveris, журнали.
+    if (process.env.NOTA_OMR_KEEP) console.log(`[nota] робоча тека розпізнавання: ${work}`)
+    else await rm(work, { recursive: true, force: true }).catch(() => {})
   }
 }
 

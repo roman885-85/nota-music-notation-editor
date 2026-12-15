@@ -652,6 +652,8 @@ const dict: Dict = {
   "Що це й скільки займає — у вікні «Доповнення». Без вашої згоди нічого не завантажується.": "What it is and how much space it takes — in the Add-ons window. Nothing downloads without your consent.",
   "Як розпізнати «{a}»?": "How should “{a}” be recognized?",
   "встановлено": "installed",
+  "Живий запис (VSCO 2 CE). Уже в самій програмі — встановлювати не треба: третя флейта бере пікколо за словом «Piccolo» над нотами.": "Live recording (VSCO 2 CE). Already built into the program — nothing to install: the third flute switches to piccolo at the word “Piccolo” above the notes.",
+  "у самій програмі": "built in",
   "нове": "new",
   "оновлення": "update",
   "є оновлення": "update available",

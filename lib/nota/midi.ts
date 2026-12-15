@@ -183,30 +183,42 @@ export type MidiOptions = {
 /**
  * Динаміка → сила удару (рівень, що діє до наступної динаміки). Складені (sfp, fp, sfzp, sp…) —
  * рівень після удару: «sfp» — удар (DYN_ACCENT), далі тихо. n (niente) — до тиші (п. 67, етап 3).
+ * Гучність у банку від сили удару — 40·lg(v/127) дБ (крива SF2), тож сходинки — рівні в децибелах: ~4 дБ між
+ * сусідніми (pp → p — 5). Було p 50, mp 64, mf 78, f 92, ff 106: угорі шкали mf → f давало 2,9 дБ, f → ff — 2,5,
+ * і твір у f/ff звучав рівно, «подобие игры шарманки» (власник 15.12 про «Dancing Queen»).
  */
 const DYN_VELOCITY: Record<string, number> = {
   n: 4,
   pppppp: 10,
-  ppppp: 14,
-  pppp: 20,
-  ppp: 28,
-  pp: 38,
-  p: 50,
-  mp: 64,
-  mf: 78,
-  f: 92,
-  ff: 106,
-  fff: 118,
-  ffff: 122,
-  fffff: 125,
+  ppppp: 13,
+  pppp: 18,
+  ppp: 24,
+  pp: 32,
+  p: 43,
+  mp: 54,
+  mf: 68,
+  f: 86,
+  ff: 108,
+  fff: 120,
+  ffff: 124,
+  fffff: 126,
   ffffff: 127,
-  fp: 50,
-  sfp: 50,
-  sfpp: 38,
-  sfzp: 50,
-  sp: 50,
-  spp: 38,
-  pf: 78,
+  fp: 43,
+  sfp: 43,
+  sfpp: 32,
+  sfzp: 43,
+  sp: 43,
+  spp: 32,
+  pf: 68,
+}
+
+/**
+ * Сила удару на db дБ гучніша (від'ємне — тихіша): у банку гучність від сили удару — 40·lg(v/127) дБ. Гучніше — не
+ * вище cap, але й не тихіше, ніж була (fffff — 126, маркато — до 126).
+ */
+function louder(v: number, db: number, cap = 124): number {
+  const top = db >= 0 ? Math.max(cap, Math.min(127, v)) : 127
+  return Math.max(1, Math.min(top, Math.round(v * 10 ** (db / 40))))
 }
 /** Назви прийомів гри в назвах доріжок MIDI. */
 const TECHNIQUE_LABEL: Record<Technique, string> = { short: "стакато", trem: "тремоло", pizz: "піцикато", mute: "сурдина", vib: "вібрато", vibleg: "вібрато, легато" }
@@ -220,8 +232,13 @@ const headSoft = (h: string | null | undefined) => (h === "x" ? 12 : h === "diam
 /** У скільки разів довша нота під ферматою — за її видом (коротка кутаста … дуже довга). */
 const FERMATA_FACTOR: Record<string, number> = { vshort: 1.3, short: 1.5, normal: 1.8, long: 2.4, vlong: 3 }
 
-/** Удар на самій ноті (сфорцандо, форте-піано, рінфорцандо) — понад рівень. */
-const DYN_ACCENT: Record<string, number> = { sf: 24, sfz: 24, fz: 24, sff: 30, sffz: 30, fp: 18, sfp: 24, sfpp: 24, sfzp: 24, rf: 14, rfz: 14 }
+/**
+ * Удар на самій ноті (сфорцандо, форте-піано, рінфорцандо) — понад рівень, дБ. Було +24…+30 сили удару: на f
+ * це 2,5–3,5 дБ, на p — 6–7; тепер на будь-якому рівні однаково чутно.
+ */
+const DYN_ACCENT: Record<string, number> = { sf: 6, sfz: 6, fz: 6, sff: 7.5, sffz: 7.5, fp: 5, sfp: 6, sfpp: 6, sfzp: 6, rf: 4, rfz: 4 }
+/** «Удар, далі тихо» (fp, sfp…): рівень після них тихий, а удар — від f (на 3 дБ менше за свій акцент), не від тихого рівня. */
+const STRIKE_THEN_SOFT = new Set(["fp", "sfp", "sfpp", "sfzp"])
 const DEFAULT_VELOCITY = 72
 
 const ROLE_LABEL: Record<string, string> = {
@@ -1406,6 +1423,28 @@ function bendShape(n: Played, ms: (tick: number, m: number) => number): { tick: 
   return out
 }
 
+/**
+ * Метрична вага ноти, дБ (до сили удару): pos — місце в повному такті (тіки; затакт — його останні долі), len — довжина.
+ * Перша доля +1,5; середина такту на чотири (шість, вісім) долі +0,6; решта долей — 0; між долями −1 (половина долі,
+ * у складних розмірах — третина) чи −1,5 (дрібніше); синкопа — нота з-поміж доль, що тягнеться через наступну долю, —
+ * +0,8, з натиском. Складені розміри (6/8, 9/8, 12/8) — доля з трьох восьмих. Так грають живі: без цього кожна нота
+ * однакова, і такту не чути.
+ */
+function metricDb(pos: number, len: number, time: { beats: number; unit: number }, full: number): number {
+  const compound = time.unit >= 8 && time.beats % 3 === 0 && time.beats > 3
+  const beat = Math.round(((compound ? 3 : 1) * WHOLE) / time.unit)
+  if (beat <= 0 || full <= 0) return 0
+  const eps = Math.max(1, Math.round(beat / 48))
+  const near = (x: number, grid: number) => Math.abs(x - Math.round(x / grid) * grid) <= eps
+  if (pos <= eps) return 1.5
+  if (near(pos, beat)) {
+    const beats = Math.round(full / beat)
+    return beats >= 4 && beats % 2 === 0 && Math.abs(pos - full / 2) <= eps ? 0.6 : 0
+  }
+  if (pos + len > Math.ceil(pos / beat) * beat + eps) return 0.8
+  return near(pos, beat / (compound ? 3 : 2)) ? -1 : -1.5
+}
+
 function swells(played: Played[], ch: number, phrases = false): MidiEv[] {
   const out: MidiEv[] = []
   const cc = (tick: number, value: number) => out.push({ tick: Math.round(tick), order: 6, bytes: [0xb0 | ch, 11, value] })
@@ -1418,7 +1457,8 @@ function swells(played: Played[], ch: number, phrases = false): MidiEv[] {
   const starts = [...byStart.keys()].sort((a, b) => a - b)
   if (phrases) {
     // Зв'язна фраза — ноти, що доходять одна до одної (щілина менша за 1/16 чверті): одна дуга на
-    // всю фразу — 104 → 120 (на двох п'ятих) → 108. Окрема нота — своєю дугою, як раніше.
+    // всю фразу — 100 → 122 (на двох п'ятих) → 104 (було 104 → 120 → 108: 2,5 дБ угору, фраза ледь «дихала»).
+    // Окрема нота — своєю дугою, як раніше.
     const groups: number[][] = []
     for (const start of starts) {
       const g = groups[groups.length - 1]
@@ -1440,7 +1480,7 @@ function swells(played: Played[], ch: number, phrases = false): MidiEv[] {
       const steps = Math.min(96, Math.max(6, Math.round(span / (PPQ / 4))))
       for (let k = 0; k <= steps; k++) {
         const t = k / steps
-        const v = t < 0.4 ? 104 + (16 * t) / 0.4 : 120 - (12 * (t - 0.4)) / 0.6
+        const v = t < 0.4 ? 100 + (22 * t) / 0.4 : 122 - (18 * (t - 0.4)) / 0.6
         cc(from + t * span * 0.98, Math.round(v))
       }
     }
@@ -1452,13 +1492,14 @@ function swells(played: Played[], ch: number, phrases = false): MidiEv[] {
     const len = end - start
     if (len < PPQ && !p.soft) return void cc(start, 112)
     const steps = Math.min(p.fade ? 24 : 12, Math.max(4, Math.round(len / (PPQ / 4))))
-    // Швидко вгору до третини, повільно вниз: 100 → 120 → 102. М'який акцент <> — 92 → 124 → 92 посередині.
+    // Швидко вгору до третини, повільно вниз: 96 → 122 → 100 (було 100 → 120 → 102). М'який акцент <> — 92 → 124 → 92
+    // посередині.
     // Вилка над самою нотою: затихання — 114 і рівно вниз до 56; наростання — 84 → 124.
     const arc = (t: number): number => {
       if (p.fade === ">") return t < 0.12 ? 114 : 114 - (58 * (t - 0.12)) / 0.88
       if (p.fade === "<") return 84 + 40 * t
       if (p.soft) return t < 0.5 ? 92 + (32 * t) / 0.5 : 124 - (32 * (t - 0.5)) / 0.5
-      return t < 0.33 ? 100 + (20 * t) / 0.33 : 120 - (18 * (t - 0.33)) / 0.67
+      return t < 0.33 ? 96 + (26 * t) / 0.33 : 122 - (22 * (t - 0.33)) / 0.67
     }
     for (let k = 0; k <= steps; k++) {
       const t = k / steps
@@ -2247,13 +2288,16 @@ export function toMidi(input: NotaDoc, opts: MidiOptions = {}): {
           const note = ev as NoteEvent
           let velocity = levelAt(s, vi, at)
           const dynWord = ev.dyn ?? said.find((d): d is Extract<Direction, { kind: "dynamic" }> => d.kind === "dynamic")?.value
-          if (dynWord && DYN_ACCENT[dynWord]) velocity = Math.min(124, velocity + DYN_ACCENT[dynWord])
-          if (note.art?.includes("accent")) velocity = Math.min(124, velocity + 14)
-          if (note.art?.includes("marcato")) velocity = Math.min(126, velocity + 20)
-          if (note.art?.includes("stress")) velocity = Math.min(124, velocity + 8)
-          if (note.art?.includes("unstress")) velocity = Math.max(1, velocity - 8)
+          // Акценти — у децибелах, однаково на будь-якому рівні: акцент +5 дБ, маркато +7 (було +14 і +20 сили удару —
+          // на f це 2,3 і 3,4 дБ, акцентів у «Dancing Queen» майже не було чути).
+          if (dynWord && DYN_ACCENT[dynWord])
+            velocity = STRIKE_THEN_SOFT.has(dynWord) ? louder(DYN_VELOCITY.f, DYN_ACCENT[dynWord] - 3) : louder(velocity, DYN_ACCENT[dynWord])
+          if (note.art?.includes("accent")) velocity = louder(velocity, 5)
+          if (note.art?.includes("marcato")) velocity = louder(velocity, 7, 126)
+          if (note.art?.includes("stress")) velocity = louder(velocity, 2.5)
+          if (note.art?.includes("unstress")) velocity = louder(velocity, -2.5)
           if (note.art?.includes("spiccato")) velocity = Math.max(1, velocity - 4)
-          if (note.art?.includes("softAccent")) velocity = Math.min(124, velocity + 4)
+          if (note.art?.includes("softAccent")) velocity = louder(velocity, 1)
           // Прийоми (етап 4): флажолет — тихіше; піцикато Бартока — різко; мідь закрито (+) — приглушено.
           if (note.art?.includes("harmonic")) velocity = Math.max(1, velocity - 10)
           if (note.art?.includes("snapPizz")) velocity = Math.min(124, velocity + 12)
@@ -2266,6 +2310,14 @@ export function toMidi(input: NotaDoc, opts: MidiOptions = {}): {
           if (shaped) velocity = Math.max(1, velocity - headSoft(shaped))
           // Ударні: хрестик і кружечок — це сам ударний, а дужки — «примарна» нота (ghost): ледь чутний удар.
           if (staffLines[0]?.kit && note.head === "paren") velocity = Math.max(1, velocity - 30)
+          // Метрика (власник 15.12 про «Dancing Queen»: «не слышно использование правил игры нот, слышу только перебор
+          // по нотам»): кожна нота була однаково сильною, хоч на першій долі, хоч між долями. Живий музикант тримає такт —
+          // metricDb. Ударна установка — своїм грувом (відкритий хет диско — якраз між долями).
+          if (opts.humanize !== false && !staffLines[0]?.kit) {
+            const full = Math.round(toNum(measureLength(mc.time)) * WHOLE)
+            const shift = measure.pickup ? Math.max(0, full - Math.round(toNum(mc.length) * WHOLE)) : 0
+            velocity = louder(velocity, metricDb(at - mStart + shift, len, mc.time, full))
+          }
           if (opts.humanize !== false) velocity = Math.round(velocity + jitter(at + s * 7 + vi) * 3)
 
           // Довжина звучання: лига — зв'язно, стакато — коротко, решта — з маленьким повітрям.

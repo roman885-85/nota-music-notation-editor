@@ -802,12 +802,12 @@ check("введення: ударні — клавіша ударного", prev
   }
   const lowLine = (extra: object) => [q("C4"), q("C4"), mark("C4", extra), q("C4")]
   const lowF = byVoice(twoVoices(four(), lowLine({ dyn: "f" })))
-  check("f у другого голосу з третьої долі: обидва голоси стану гучнішають із третьої долі", [lowF[0].slice(0, 4), lowF[1].slice(0, 4)], [[72, 72, 92, 92], [72, 72, 92, 92]])
+  check("f у другого голосу з третьої долі: обидва голоси стану гучнішають із третьої долі", [lowF[0].slice(0, 4), lowF[1].slice(0, 4)], [[72, 72, 86, 86], [72, 72, 86, 86]])
   const upF = byVoice(twoVoices([q("C5"), q("D5"), mark("E5", { dyn: "f" }), q("F5")], lowLine({})))
-  check("f у першого голосу з третьої долі: другий голос до неї грає на попередньому рівні", upF[1].slice(0, 4), [72, 72, 92, 92])
+  check("f у першого голосу з третьої долі: другий голос до неї грає на попередньому рівні", upF[1].slice(0, 4), [72, 72, 86, 86])
   // Двом голосам стану в одну мить надруковано різне (тенорові «p» над станом, басові «mf» під ним): кожному своє.
   const split = byVoice(twoVoices([mark("C5", { dyn: "p" }), q("D5"), q("E5"), q("F5")], [mark("C4", { dyn: "mf" }), q("C4"), q("C4"), q("C4")]))
-  check("двом голосам стану в одну мить різна динаміка (p і mf): кожен тримає свою й у наступному такті", [new Set(split[0]).size, split[0][0], new Set(split[1]).size, split[1][0]], [1, 50, 1, 78])
+  check("двом голосам стану в одну мить різна динаміка (p і mf): кожен тримає свою й у наступному такті", [new Set(split[0]).size, split[0][0], new Set(split[1]).size, split[1][0]], [1, 43, 1, 68])
   // Рояль — одна партія на двох станах: динаміка й вилка, надруковані між станами (записані біля ноти одного з
   // них), — обом рукам. Раніше рука, біля якої їх не записано, грала на звичайній гучності.
   const grand = (right: object[], left: object[], next?: [object[], object[]]): NotaDoc =>
@@ -825,11 +825,11 @@ check("введення: ударні — клавіша ударного", prev
     return [n.filter((x) => x.key >= 60).map((x) => x.velocity), n.filter((x) => x.key < 60).map((x) => x.velocity)]
   }
   const leftP = hands(grand(four(), [mark("C3", { dyn: "p" }), q("C3"), q("C3"), q("C3")]))
-  check("рояль: «p», записане біля лівої руки, — обом рукам", [new Set(leftP[0]).size, leftP[0][0], leftP[1][0]], [1, 50, 50])
+  check("рояль: «p», записане біля лівої руки, — обом рукам", [new Set(leftP[0]).size, leftP[0][0], leftP[1][0]], [1, 43, 43])
   const both = hands(grand([mark("C5", { dyn: "mf" }), q("D5"), q("E5"), q("F5")], [mark("C3", { dyn: "p" }), q("C3"), q("C3"), q("C3")]))
-  check("рояль: правій руці «mf», лівій «p» в одну мить — кожній своє, і в наступному такті", [new Set(both[0]).size, both[0][0], new Set(both[1]).size, both[1][0]], [1, 78, 1, 50])
+  check("рояль: правій руці «mf», лівій «p» в одну мить — кожній своє, і в наступному такті", [new Set(both[0]).size, both[0][0], new Set(both[1]).size, both[1][0]], [1, 68, 1, 43])
   const swell = hands(grand(four(), [mark("C3", { dyn: "p", hp: "<" }), q("C3"), q("C3"), q("C3")], [[mark("C5", { dyn: "f" }), q("D5"), q("E5"), q("F5")], [mark("C3", { hp: "!" }), q("C3"), q("C3"), q("C3")]]))
-  check("рояль: наростання, записане біля лівої руки, — в обох руках, до f", [swell[0][3] > swell[0][0], swell[1][3] > swell[1][0], swell[0][4], swell[1][4]], [true, true, 92, 92])
+  check("рояль: наростання, записане біля лівої руки, — в обох руках, до f", [swell[0][3] > swell[0][0], swell[1][3] > swell[1][0], swell[0][4], swell[1][4]], [true, true, 86, 86])
   const lens = (d: NotaDoc) => parseMidi(toMidi(d, { humanize: false }).bytes).notes.map((n) => n.end - n.start)
   const st = lens(piece({ bpm: 96 }, [four("staccato")]))
   const lg = lens(piece({ bpm: 96 }, [four("cantabile")]))
@@ -2499,6 +2499,26 @@ check("введення: ударні — клавіша ударного", prev
   const hDoc = { ...withChords, meta: { title: "h", chordNames: "H" } } as NotaDoc
   ;(hDoc.measures[0].s[0].v[0][0] as NoteEvent).h = "B7"
   check("MusicXML у нотах із показом «H»: B7 — сі (без root-alter)", /<root-step>B<\/root-step><\/root>/.test(toMusicXml(hDoc)), true)
+  // Ударні від Audiveris (15.12, «Dancing Queen»): у midi-unpitched він пише саму клавішу General MIDI (хет закритий — 42),
+  // не з одиниці, як велить MusicXML; видно з назв інструментів. З «−1» хет звучав томом, великий барабан — другим.
+  const drumXml = (named: boolean) =>
+    `<?xml version="1.0"?><score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Drums</part-name>` +
+    (named ? `<score-instrument id="P1-I42"><instrument-name>Closed_Hi_Hat</instrument-name></score-instrument><score-instrument id="P1-I36"><instrument-name>Bass_Drum_1</instrument-name></score-instrument>` : "") +
+    `<midi-instrument id="P1-I42"><midi-channel>10</midi-channel><midi-unpitched>42</midi-unpitched></midi-instrument><midi-instrument id="P1-I36"><midi-channel>10</midi-channel><midi-unpitched>36</midi-unpitched></midi-instrument></score-part></part-list>` +
+    `<part id="P1"><measure number="1"><attributes><divisions>1</divisions><time><beats>2</beats><beat-type>4</beat-type></time><clef><sign>percussion</sign></clef></attributes>` +
+    `<note><unpitched><display-step>G</display-step><display-octave>5</display-octave></unpitched><duration>1</duration><instrument id="P1-I42"/><type>quarter</type></note>` +
+    `<note><unpitched><display-step>F</display-step><display-octave>4</display-octave></unpitched><duration>1</duration><instrument id="P1-I36"/><type>quarter</type></note></measure></part></score-partwise>`
+  const drumKeysOf = (xml: string) => parseMidi(toMidi(importMusicXml(xml), { humanize: false }).bytes).notes.sort((a, b) => a.start - b.start).map((n) => n.key)
+  check("ударні з назвами General MIDI (Audiveris) — клавіша як є: хет 42, великий барабан 36; без назв — за MusicXML, з одиниці: 41 і 35", [drumKeysOf(drumXml(true)), drumKeysOf(drumXml(false))], [[42, 36], [41, 35]])
+  // Порожній такт лише в одній партії (Audiveris «1+1») — не такт: партія відставала б на такт, а в кінці мовчали б усі.
+  const qx = (step: string, octave: number) => `<note><pitch><step>${step}</step><octave>${octave}</octave></pitch><duration>1</duration><type>quarter</type></note>`
+  const attrs = `<attributes><divisions>1</divisions><time><beats>1</beats><beat-type>4</beat-type></time></attributes>`
+  const stray = importMusicXml(
+    `<?xml version="1.0"?><score-partwise version="4.0"><part-list><score-part id="P1"><part-name>A</part-name></score-part><score-part id="P2"><part-name>B</part-name></score-part></part-list>` +
+      `<part id="P1"><measure number="1">${attrs}${qx("C", 5)}</measure><measure number="2">${qx("D", 5)}</measure></part>` +
+      `<part id="P2"><measure number="1">${attrs}${qx("C", 4)}</measure><measure number="1+1"/><measure number="2">${qx("D", 4)}</measure></part></score-partwise>`,
+  )
+  check("порожній такт лише в одній партії (Audiveris «1+1») — викинуто: тактів 2, у другому D5 разом із D4", [stray.measures.length, (stray.measures[1]?.s[1]?.v[0]?.[0] as NoteEvent | undefined)?.n?.[0]], [2, "D4"])
 }
 
 if (failed) {
