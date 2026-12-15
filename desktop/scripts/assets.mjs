@@ -31,8 +31,9 @@ const copies = [
   // Смичкові v7 і альт (15.12): звичайний звук — з живим вібрато (GeneralUser GS), Айова й VSCO — варіантами в тих самих
   // файлах (tools/sound/iowa/rebank-strings.sh). Флейта v7: звичайний звук — попередній запис v5, Айова — варіантом
   // (tools/sound/iowa/rebank-winds.sh). Туба v5: звичайний звук — знову v3 (VSCO), v4 (TinySOL) — варіантом
-  // (tools/sound/rebank-tuba.sh).
-  ...["violin-v7", "viola-v7", "cello-v7", "contrabass-v9", "trumpet-v4", "trombone-v4", "oboe-v5", "clarinet-v6", "flute-v7", "tuba-v5"].map(
+  // (tools/sound/rebank-tuba.sh). Гобой v6 (15.12, вечір): звичайний звук — загальний банк, Айова — варіантом
+  // (tools/sound/iowa/rebank-oboe.sh).
+  ...["violin-v7", "viola-v7", "cello-v7", "contrabass-v9", "trumpet-v4", "trombone-v4", "oboe-v6", "clarinet-v6", "flute-v7", "tuba-v5"].map(
     (f) => [`soundfonts/nota-${f}.sf3`, `soundfonts/nota-${f}.sf3`],
   ),
   // Сольний голос із записів співаків VocalSet (15.12, 0,6 МБ): жіночий і чоловічий, попередній синтезатор — у тому
@@ -48,6 +49,10 @@ const copies = [
   ["soundfonts/nota-guitar-distortion-v5.sf3", "soundfonts/nota-guitar-distortion-v5.sf3"],
   // Бас пальцями v6 (15.12): звичайний звук — «Thunderbird», AB-95 v5 — варіантом (tools/sound/rebank-bass.sh).
   ["soundfonts/nota-bass-finger-v6.sf3", "soundfonts/nota-bass-finger-v6.sf3"],
+  // Саксофон сопрано v3 (15.12, вечір, 1,9 МБ): звичайний звук — загальний банк, записи MTG v2 — варіантом
+  // (src/main/main.ts SAX_FILES, tools/sound/rebank-sax-soprano.sh). Сопрано v2 є й у наборі доповнень «Саксофони» —
+  // вбудований v3 стоїть над ним (overlays.ts mergeOverlays).
+  ["soundfonts/nota-sax-soprano-v3.sf3", "soundfonts/nota-sax-soprano-v3.sf3"],
   // мініатюри відеоуроків для довідки «Відеоуроки й посібник» (самі відео — на сайті); ~2 МБ
   ["media/nota/thumbs", "media/nota/thumbs"],
 ]
@@ -91,9 +96,9 @@ const notes = `Nota — нотний редактор церкви «Відро�
   (CC0-1.0.txt). https://github.com/sgossner/VSCO-2-CE (змінено: петлі, коротший подих на початку однієї ноти,
   стиснено; попередній звук пікколо — з GeneralUser GS 2.0.3).
 - Оркестр (у самій програмі: скрипка, альт, віолончель, контрабас, флейта, гобой, кларнет, труба, тромбон, туба) —
-  гобой, кларнет, труба, тромбон і варіанти скрипки, віолончелі, контрабаса й флейти — University of Iowa Electronic
+  кларнет, труба, тромбон і варіанти скрипки, віолончелі, контрабаса, флейти й гобоя — University of Iowa Electronic
   Music Studios, MIS: «may be used for any projects, without restrictions» (nota-iowa.LICENSE.txt).
-  theremin.music.uiowa.edu/MIS.html. Звичайний звук смичкових — GeneralUser GS 2.0.3 (GeneralUser-GS-LICENSE.txt),
+  theremin.music.uiowa.edu/MIS.html. Звичайний звук смичкових і гобоя — GeneralUser GS 2.0.3 (GeneralUser-GS-LICENSE.txt),
   флейти, туби й попередні смичкові — VS Chamber Orchestra 2 Community Edition (CC0 1.0); попередня туба v4 — TinySOL
   (CC BY 4.0, nota-tinysol.LICENSE.txt).
 - Голос (соло; у самій програмі) — VocalSet (Julia Wilkins, Prem Seetharaman, Alison Wahl, Bryan Pardo; ISMIR 2018).
@@ -126,7 +131,8 @@ const notes = `Nota — нотний редактор церкви «Відро�
 - Ударні установки (доповнення) — AVL Drumkits (Glen MacArthur; github.com/x42/avldrums.lv2), CC BY-SA 3.0, і
   MuldjordKit (DrumGizmo, FreePats), CC BY 4.0.
 - Саксофони (доповнення) — MTG Solo Saxophones (Music Technology Group, Universitat Pompeu Fabra;
-  github.com/sfzinstruments/MTG.SoloSax). CC BY 4.0.
+  github.com/sfzinstruments/MTG.SoloSax). CC BY 4.0. Саксофон сопрано v3 (у самій програмі): звичайний звук —
+  GeneralUser GS 2.0.3, попередній v2 — записи MTG.
 - Акордеон, баян, туба й група туб (доповнення) — TinySOL: записи Ircam (Studio On Line, 1996–1999); набір
   C.-E. Cella, D. Ghisi, V. Lostanlen, F. Lévy, J. Fineberg, Y. Maresz. CC BY 4.0 (nota-tinysol.LICENSE.txt),
   https://zenodo.org/records/3685367

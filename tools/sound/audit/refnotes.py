@@ -5,10 +5,12 @@
      - TRIOS, PHENICX — ноти з вирівняного MIDI / розмітки авторів;
      - MDB Drums — удари з розмітки (клас удару → клавіша GM);
      - GuitarSet — ноти по струнах із розмітки JAMS;
-     - доріжки MusicDelta, Aalto (тромбони, туба, пікколо), VocalSet — одноголосся, ноти знаходить pyin (librosa).
+     - доріжки MusicDelta, Aalto (тромбони, туба, пікколо), VocalSet — одноголосся, ноти знаходить pyin (librosa);
+     - литаври (Aalto, Freesound) — за ударами (strokes): кожен удар — нота.
    Сила ноти — з гучності живого запису в цю мить (refmeasure.velocities: 90-й перцентиль — сила 110, кожні 40·lg —
    удвічі тихше), далі audit.py підганяє силу так, щоб і наш звук мав ту саму криву гучності.
-   python refnotes.py <вихід.json> [набір …]   (набори: trios mdb musicdelta phenicx aalto guitarset vocalset csd)"""
+   python refnotes.py <вихід.json> [набір …]   (набори: trios mdb musicdelta phenicx phenicxmore aalto guitarset csd mdpoly
+   commons freesound)"""
 import sys, os, json, glob, re
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -23,13 +25,13 @@ SRC = os.path.expanduser('~/Documents/nota-omr/sound/src')
 PROGRAMS = {
     'violin': [40, 5040, 104040, 70040], 'viola': [41, 104041, 70041], 'cello': [42, 5042, 104042, 70042],
     'doublebass': [43, 5043, 70043], 'doublebass-pizz': [32, 43, 70032],
-    'flute': [73, 5073, 104073, 70073], 'piccolo': [72], 'oboe': [68, 5068, 1068], 'clarinet': [71, 5071, 104071, 1071],
+    'flute': [73, 5073, 104073, 70073], 'piccolo': [72], 'oboe': [68, 6068, 5068, 1068], 'clarinet': [71, 5071, 104071, 1071],
     'bassoon': [70, 1070], 'horn': [60, 70060], 'trumpet': [56, 5056, 70056], 'trombone': [57, 5057, 70057],
     'tuba': [58, 104058, 70058], 'timpani': [47, 70047],
-    'sax-soprano': [64], 'sax-alto': [65], 'sax-tenor': [66, 2066], 'sax-baritone': [67],
+    'sax-soprano': [64, 5064], 'sax-alto': [65], 'sax-tenor': [66, 2066], 'sax-baritone': [67],
     'piano': [0, 1, 3000, 2000], 'bass-electric': [33, 34], 'guitar-acoustic': [25, 24, 2025],
     'guitar-clean': [27, 26], 'guitar-distorted': [29, 30], 'voice-male': [3085], 'voice-female': [85],
-    'harpsichord': [6, 2006], 'organ': [19], 'harmonica': [22], 'accordion': [21, 23], 'harp': [46], 'recorder': [74],
+    'harpsichord': [6, 2006], 'organ': [19], 'harmonica': [22, 1022], 'accordion': [21, 23], 'harp': [46], 'recorder': [74],
     'mandolin': [107], 'vibraphone': [11, 2011],
     'drums': [128000, 128008, 128016, 128032], 'drums-brush': [128040, 128032],
 }
@@ -201,6 +203,28 @@ def transcribe(x, sr, fmin, fmax, plucked=False, min_d=0.07):
     return notes
 
 
+def strokes(x, sr, fmin, fmax, hop=256):
+    """Удари (литаври; 15.12, вечір): кожен початок звуку — нота до наступного удару (не довше 2 с), висота — pyin на
+       0,05–0,35 с після удару. transcribe() зливав удари однієї висоти, а то й паузи між ними, у «ноти» по 15–40 с —
+       і Nota грала один удар там, де живий литаврист грав десяток. Дріб тут — часті окремі удари: записаний дріб v3
+       на тих самих місцях звучав далі від живого (0,056 проти 0,029, Freesound 668439)."""
+    import librosa
+    env = librosa.onset.onset_strength(y=x, sr=sr, hop_length=hop, fmax=2000, n_mels=64)
+    on = librosa.onset.onset_detect(onset_envelope=env, sr=sr, hop_length=hop, units='time', backtrack=True, delta=0.03, wait=2)
+    rms = librosa.feature.rms(y=x, hop_length=hop)[0]
+    peak = float(np.max(rms)) + 1e-9
+    hits = []
+    for t in on:
+        a = int(t * sr / hop)
+        if a >= len(rms) or float(np.max(rms[a:a + 8])) < peak * 0.01: continue
+        seg = x[int((t + 0.05) * sr): int((t + 0.35) * sr)]
+        if len(seg) < sr * 0.1: continue
+        f0, vf, _ = librosa.pyin(seg, fmin=fmin, fmax=fmax, sr=sr, frame_length=4096, hop_length=512)
+        f0 = f0[vf] if np.any(vf) else f0[~np.isnan(f0)]
+        if len(f0): hits.append((float(t), int(round(librosa.hz_to_midi(np.median(f0))))))
+    return [dict(t=t, d=min(2.0, (hits[k + 1][0] if k + 1 < len(hits) else t + 2) - t), p=p) for k, (t, p) in enumerate(hits)]
+
+
 MD_INST = {'electric bass': ('bass-electric', 35, 400, True), 'double bass': ('doublebass-pizz', 35, 400, True),
            'tenor saxophone': ('sax-tenor', 90, 1000, False), 'baritone saxophone': ('sax-baritone', 60, 700, False),
            'alto saxophone': ('sax-alto', 120, 1200, False), 'soprano saxophone': ('sax-soprano', 200, 1600, False),
@@ -336,19 +360,20 @@ def phenicx():
 AALTO = {  # партія → (інструмент, наші програми, fmin, fmax, щипкове/удар)
     'trb1': ('trombone', None, 60, 700, False), 'tuba': ('tuba', None, 30, 400, False),
     # fl1 у Малера — флейта, не пікколо (висота та сама, що в PHENICX flute: медіана 84) — лише Малер, Брукнерову є в PHENICX.
-    'fl1': ('flute', None, 500, 4500, False), 'timp': ('timpani', None, 60, 300, True), 'timp1': ('timpani', None, 60, 300, True),
+    'fl1': ('flute', None, 500, 4500, False), 'timp': ('timpani', None, 55, 320, True), 'timp1': ('timpani', None, 55, 320, True),
+    'timp2': ('timpani', None, 55, 320, True),  # другі литаври Малера (15.12, вечір — дособрати литаври)
 }
 
 
 def aalto():
     out = []
-    for piece in ('bruckner', 'mahler'):
+    for piece in ('beethoven', 'bruckner', 'mahler'):  # Бетховен — лише литаври (fetch-refs.sh)
         for part, (inst, progs, fmin, fmax, plucked) in AALTO.items():
             if part == 'fl1' and piece != 'mahler': continue
             f = f'{REF}/aalto/{piece}/{piece}_{part}_6.mp3'
             if not os.path.exists(f): continue
             x = load(f)
-            ns = transcribe(x, SR, fmin, fmax, plucked)
+            ns = strokes(x, SR, fmin, fmax) if inst == 'timpani' else transcribe(x, SR, fmin, fmax, plucked)
             if len(ns) < 8: continue
             out.append(item(f'aalto-{piece}-{part}', 'Aalto', piece, PH_STYLE[piece], inst, f, set_vel(ns, mono_levels(x, ns))))
         # Тромбони групою (Брукнер, Малер: три тромбони) — наш пресет групи.
@@ -504,9 +529,22 @@ COMMONS = [  # (файл, інструмент, стиль, многоголос
     ('Soparino demo.ogg', 'recorder', 'сопраніно-блокфлейта (демо)', False),
     ('MandolinenDemo.ogg', 'mandolin', 'мандоліна (демо)', True),
     ('F scale on vibraphone.oga', 'vibraphone', 'гама фа мажор (вібрафон)', True),
+    # 15.12, вечір (дособрати сопрано-саксофон і губну гармоніку; ті самі записи, що для замірів вібрато й гармоніки раніше)
+    ('Georg Philipp Telemann - Fantasia No 11 - Soprano saxophone - David Hernando Vitores.ogg', 'sax-soprano',
+     'бароко: Телеман, фантазія № 11 (сопрано-саксофон)', False),
+    ('Niccolò Paganini - Caprice No.24 Arr for alto saxophone - David Hernando Vitores.ogg', 'sax-alto',
+     'романтика: Паганіні, каприс № 24 (альт-саксофон)', False),
+    ('Jakob Dont - Caprice Dont Mib Major - Arr for tenor saxophone - David Hernando Vitores.ogg', 'sax-tenor',
+     'романтика: Донт, каприс мі-бемоль мажор (тенор-саксофон)', False),
+    ('St James Infirmary by Julien Grandgagnage-tenor sax.oga', 'sax-tenor', 'джаз: St. James Infirmary (тенор-саксофон)', False),
+    ('Harmonica.ogg', 'harmonica', 'губна гармоніка (mastermesh, 1)', True),
+    ('Harmonica 02.ogg', 'harmonica', 'губна гармоніка (mastermesh, 2)', True),
+    ('Harmonica 05.ogg', 'harmonica', 'губна гармоніка (mastermesh, 5)', True),
+    ('Harmonica playing.ogg', 'harmonica', 'губна гармоніка (mastermesh, гра)', True),
 ]
 COMMONS_RANGE = {'harpsichord': (40, 2100), 'organ': (30, 2100), 'harmonica': (180, 2400), 'accordion': (60, 2100),
-                 'harp': (30, 3000), 'recorder': (500, 3000), 'mandolin': (190, 2100), 'vibraphone': (170, 1800)}
+                 'harp': (30, 3000), 'recorder': (500, 3000), 'mandolin': (190, 2100), 'vibraphone': (170, 1800),
+                 'sax-soprano': (200, 1800), 'sax-alto': (130, 1300), 'sax-tenor': (95, 950)}
 
 
 def commons_fetch(title, folder):
@@ -546,7 +584,67 @@ def commons():
     return out
 
 
-SETS = {'trios': trios, 'mdb': mdb, 'musicdelta': musicdelta, 'phenicx': phenicx, 'aalto': aalto, 'guitarset': guitarset, 'csd': csd, 'mdpoly': mdpoly, 'commons': commons}
+# ---------------------------------------------------------------- Freesound (CC0, CC BY, CC BY-NC — лише для замірів)
+# 15.12, вечір (власник: «Да, дособери» — литаври, губна гармоніка, гобой, сопрано-саксофон): живі соло без супроводу й
+# без ефектів (не віртуальні інструменти — за описом автора); звук — mp3 128 кбіт/с з freesound.org (fetch-refs.sh).
+FREESOUND = [  # (номер, автор, інструмент, стиль, многоголосо?)
+    ('171198', 'vedas', 'sax-soprano', 'фанк і джаз: соло сопрано-саксофона (з ревербом)', False),
+    ('91779', 'zinzan_101', 'sax-soprano', 'сопрано-саксофон: фрази (мікрофон біля розтруба)', False),
+    ('46688', 'uauaua', 'sax-soprano', 'вільний джаз: сопрано-саксофон', False),
+    ('46695', 'uauaua', 'sax-soprano', 'сопрано-саксофон: фраза', False),
+    ('323041', 'piermic', 'oboe', 'імпровізація: гобой (Marigaux)', False),
+    ('668439', 'Ustym_Petrovych', 'timpani', 'п\'єса для литавр (відрізок)', False),
+    ('224002', 'secretmojo', 'harmonica', 'блюз: «гудки потяга» (Hohner Blues Harp)', True),
+    ('196565', 'SeryLis', 'harmonica', 'блюз (Hohner Silverstar)', True),
+    ('245091', 'NeilSeggar', 'harmonica', 'блюз: імпровізація (гармоніка соль)', True),
+    ('132712', 'JustPlainPhillip', 'harmonica', 'каджун: фраза (Hohner Blues Harp)', True),
+    ('403104', 'Vibratair', 'harmonica', 'блюз (Marine Band)', True),
+    ('403113', 'Vibratair', 'harmonica', 'блюз: джем (Marine Band)', True),
+    ('391886', 'laizgomes', 'harmonica', 'мелодія (губна гармоніка)', True),
+    ('371903', 'JD_Brick_Productions', 'harmonica', '«Twinkle, twinkle, little star» (губна гармоніка)', True),
+    ('2634', 'TexasMusicForge', 'harmonica', 'блюз: Остін, Техас (без обробки)', True),
+]
+FREESOUND_RANGE = {'sax-soprano': (200, 1800), 'oboe': (220, 1800), 'timpani': (55, 320), 'harmonica': (180, 2400)}
+
+
+def freesound():
+    out = []
+    for sid, user, inst, style, poly in FREESOUND:
+        f = f'{REF}/freesound/{sid}.mp3'
+        if not os.path.exists(f): continue
+        fmin, fmax = FREESOUND_RANGE[inst]
+        x = load(f)
+        ns = poly_notes(f, fmin, fmax) if poly else strokes(x, SR, fmin, fmax) if inst == 'timpani' else transcribe(x, SR, fmin, fmax)
+        if len(ns) < 8: continue
+        lv = [note_level(x, SR, n['t'] - 0.01, 0.08, peak=True) for n in ns] if poly else mono_levels(x, ns)
+        out.append(item(f'fs-{sid}-{inst}', 'Freesound', f'{user}/{sid}', style, inst, f, set_vel(ns, lv)))
+    return out
+
+
+def phenicx_more():
+    """Решта музикантів партії PHENICX (15.12, вечір — дособрати гобой): другі–четверті гобої Брукнера й Малера, кожен —
+       окремий запис; ноти — ті, що справді звучать на доріжці (split_by_track). phenicx() бере лише першого."""
+    root = glob.glob(f'{REF}/phenicx/*/')[0]
+    out = []
+    for piece in ('bruckner', 'mahler'):
+        for src in ('oboe',):
+            notes = []
+            for line in open(f'{root}annotations/{piece}/{src}.txt'):
+                q = line.strip().split(',')
+                if len(q) >= 3: notes.append(dict(t=float(q[0]), d=max(0.03, float(q[1]) - float(q[0])), p=note_num(q[2])))
+            files = sorted(glob.glob(f'{root}audio/{piece}/{src}*.wav'), key=lambda f: int(re.sub(r'\D', '', os.path.basename(f)) or 0))
+            tracks = [load(f) for f in files]
+            per = split_by_track(notes, tracks)
+            for k in range(1, len(per)):
+                ns = per[k]
+                if len(ns) < 20: continue
+                set_vel(ns, mono_levels(tracks[k], ns))
+                out.append(item(f'ph-{piece}-{os.path.basename(files[k])[:-4]}', 'PHENICX+', piece, PH_STYLE[piece], PH_INST[src], files[k], ns))
+    return out
+
+
+SETS = {'trios': trios, 'mdb': mdb, 'musicdelta': musicdelta, 'phenicx': phenicx, 'aalto': aalto, 'guitarset': guitarset, 'csd': csd, 'mdpoly': mdpoly, 'commons': commons,
+        'freesound': freesound, 'phenicxmore': phenicx_more}
 
 if __name__ == '__main__':
     outp = sys.argv[1]

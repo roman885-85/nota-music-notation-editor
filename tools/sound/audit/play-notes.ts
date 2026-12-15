@@ -1,7 +1,9 @@
 // Ноти живого виконання → звук нашого інструмента (15.12, перевірка за еталоном). Ті самі ноти в ті самі миті, з тією
 // самою силою, що в записі музиканта (tools/sound/audit/refnotes.py): синтезатор SpessaSynth, основний банк і записи
 // інструментів (NOTA_OVERLAYS — першими), як у програвачі. Як грав би програвач, якби в нотах це було позначено:
-//   - нота вступає, поки звучить попередня іншої висоти (зв'язна фраза), — двійником легато (LEGATO_TWIN);
+//   - нота вступає, поки звучить попередня іншої висоти (зв'язна фраза), — двійником легато (LEGATO_TWIN); духові
+//     (articulationOf — «tongue») — ні: ноти без знаків вони беруть язиком, двійником грають лише під лігою, а ліг у
+//     записах живих музикантів немає (15.12, вечір; до того двійник саксофонів грав кожну зв'язану ноту — exp13);
 //   - коротка відривиста нота (до 0,25 с і пауза після неї), — пресетом стакато, якщо він записаний (TECHNIQUES.short);
 //   - нота з прийомом у самому записі (tech: "pizz", "trem", "mute") — пресетом прийому;
 //   - гітара: нота зі струною (s 1–6) — пресетом своєї струни, приглушена долонею (pm) — приглушеним (GUITAR_STRINGS);
@@ -30,7 +32,7 @@ import {
   type Technique,
 } from "@/lib/nota/instruments"
 import { onsetLeadMs } from "@/lib/nota/onset-lead"
-import { PPQ, VIBRATO, breathes, swells, vibratos } from "@/lib/nota/midi"
+import { PPQ, VIBRATO, articulationOf, breathes, swells, vibratos } from "@/lib/nota/midi"
 import { RECORDED_VIBRATO_MIN } from "@/lib/nota/instruments"
 import { SpessaSynthProcessor, SoundBankLoader } from "spessasynth_core"
 
@@ -75,7 +77,7 @@ async function render(job: Job) {
   const kit = job.program >= 128000
   const notes = [...job.notes].sort((a, b) => a.t - b.t)
   // Який пресет грає кожна нота.
-  const twin = !kit && job.legato !== false ? LEGATO_TWIN[job.program] : undefined
+  const twin = !kit && job.legato !== false && articulationOf(job.program) !== "tongue" ? LEGATO_TWIN[job.program] : undefined
   const gcfg = !kit && !gm ? GUITAR_STRINGS[job.program] : undefined
   const shortProgram = !kit && job.short !== false ? techniqueProgram(job.program, "short") : undefined
   const presetOf = notes.map((n, i) => {

@@ -13,6 +13,7 @@
 #     окремо в безлунній камері, з розміткою нот.
 #   Aalto, Брукнер і Малер у mp3 (ті самі записи, усі партії) — тромбони, туба, литаври, пікколо, яких немає в PHENICX.
 #   GuitarSet (Q. Xi та ін., 2018; CC BY 4.0; https://doi.org/10.5281/zenodo.3371780) — гітара в п'яти стилях.
+#   Aalto, Бетховен — литаври; Freesound — живі соло сопрано-саксофона, гобоя, литавр і губної гармоніки (15.12, вечір).
 #   REF=<тека> (типово ~/Documents/nota-omr/sound/ref); уже скачане не качає вдруге.
 set -u
 setopt null_glob
@@ -73,6 +74,22 @@ mkdir -p $REF/phenicx && get "https://zenodo.org/api/records/1289821/files/PHENI
 for w in bruckner mahler; do
   mkdir -p $REF/aalto/$w && get "https://mediatech.aalto.fi/images/research/virtualacoustics/recordings/${w}_mp3.zip" $REF/aalto/$w/$w.zip && unz $REF/aalto/$w/$w.zip $REF/aalto/$w
 done
+# Aalto: Бетховен — лише литаври (15.12, вечір: дособрати литаври; решта партій є в PHENICX)
+B=$REF/aalto/beethoven && mkdir -p $B
+if [[ ! -s $B/beethoven_timp_6.mp3 ]]; then
+  get "https://mediatech.aalto.fi/images/research/virtualacoustics/recordings/beethoven_mp3.zip" $B/b.zip &&
+    unzip -q -o -j $B/b.zip '*timp*' -d $B && rm -f $B/b.zip
+fi
+# Freesound (15.12, вечір: дособрати литаври, губну гармоніку, гобой, сопрано-саксофон) — живі соло, CC0, CC BY і
+# CC BY-NC; mp3 128 кбіт/с (превʼю, без входу на сайт). Перелік і автори — FREESOUND у refnotes.py.
+FS=$REF/freesound && mkdir -p $FS
+for p in 171/171198_828209 91/91779_1491361 46/46688_37253 46/46695_37253 323/323041_3874114 668/668439_6611666 \
+         224/224002_82274 196/196565_1823830 245/245091_2284034 132/132712_2422953 403/403104_7814793 403/403113_7814793 \
+         391/391886_7352821 371/371903_6832358 2/2634_5150; do
+  id=${p#*/}
+  get "https://cdn.freesound.org/previews/$p-hq.mp3" $FS/${id%%_*}.mp3
+done
+# Wikimedia Commons (клавесин, орган, акордеон, гармоніка, саксофони…) — refnotes.py commons качає сам.
 # GuitarSet: розмітка і мікрофон
 G=$REF/guitarset && mkdir -p $G
 get "https://zenodo.org/api/records/3371780/files/annotation.zip/content" $G/annotation.zip && unz $G/annotation.zip $G/annotation
