@@ -609,16 +609,22 @@ const MIME: Record<string, string> = {
  * Оркестр із записів University of Iowa MIS (15.12): смичкові, дерев'яні й мідні духові — нові версії файлів наборів
  * «Струнні» й «Духові»; у кожному файлі й попередній звук (банк 5 — 5000 + програма), а в гобоя, кларнета й фагота —
  * ще й рівний звук (банк 1). Ті самі програми й файли, що в lib/nota/instruments.ts NOTA_OVERLAYS.
+ * Смичкові v7 (15.12, перевірка за живим еталоном): звичайний звук — смичкові з живим вібрато (GeneralUser GS),
+ * записи Айови — варіантом (6000 + програма), попередній VSCO — як був (5000 + програма); альт — теж у програмі.
+ * Флейта v7: звичайний звук — попередній запис v5 (ближчий до живих флейтистів), Айова — варіантом 6073.
+ * Туба v5 (15.12, перевірка за живим еталоном): звичайний звук — знову записи v3 (VSCO), v4 (TinySOL) — варіантом 5058.
  */
 const IOWA_FILES: [string, number[]][] = [
-  ["nota-violin-v6.sf3", [40, 5040]],
-  ["nota-cello-v6.sf3", [42, 5042]],
-  ["nota-contrabass-v8.sf3", [43, 5043]],
+  ["nota-violin-v7.sf3", [40, 5040, 6040]],
+  ["nota-viola-v7.sf3", [41, 5041]],
+  ["nota-cello-v7.sf3", [42, 5042, 6042]],
+  ["nota-contrabass-v9.sf3", [43, 5043, 6043]],
   ["nota-trumpet-v4.sf3", [56, 5056]],
   ["nota-trombone-v4.sf3", [57, 5057]],
   ["nota-oboe-v5.sf3", [68, 1068, 5068]],
   ["nota-clarinet-v6.sf3", [71, 1071, 5071]],
-  ["nota-flute-v6.sf3", [73, 5073]],
+  ["nota-flute-v7.sf3", [73, 5073, 6073]],
+  ["nota-tuba-v5.sf3", [58, 5058]],
 ]
 /**
  * Сольний голос (15.12): записи співаків VocalSet — жіночий (85) і чоловічий (3085); попередній синтезатор (5085) —
@@ -634,10 +640,21 @@ const CHOIR_FILES: [string, number[]][] = [
   ["nota-choir-female-v3.sf3", [2052, 5052]],
   ["nota-choir-male-v3.sf3", [3052, 6052]],
 ]
+/**
+ * Овердрайв (29) і дисторшн (30) v5 (15.12, перевірка за живим еталоном): звичайний звук — загальний банк, записи EG-IPT
+ * v4 — варіантом (5029, 5030) у тих самих файлах. Ті самі програми, що в lib/nota/instruments.ts NOTA_OVERLAYS; набір
+ * доповнень «Гітари» з v4 поступається їм (overlays.ts mergeOverlays).
+ */
+const GUITAR_FILES: [string, number[]][] = [
+  ["nota-guitar-overdrive-v5.sf3", [29, 5029]],
+  ["nota-guitar-distortion-v5.sf3", [30, 5030]],
+  // Бас пальцями v6 (15.12): звичайний звук — «Thunderbird», попередній AB-95 — варіантом 5033.
+  ["nota-bass-finger-v6.sf3", [33, 5033]],
+]
 const BUNDLED_OVERLAYS: { program: number; url: string }[] = [
   { program: 72, url: "/soundfonts/nota-piccolo-v1.sf3" },
   { program: 1072, url: "/soundfonts/nota-piccolo-v1.sf3" },
-  ...[...IOWA_FILES, VOICE_FILE, ...CHOIR_FILES].flatMap(([file, programs]) => programs.map((program) => ({ program, url: `/soundfonts/${file}` }))),
+  ...[...IOWA_FILES, VOICE_FILE, ...CHOIR_FILES, ...GUITAR_FILES].flatMap(([file, programs]) => programs.map((program) => ({ program, url: `/soundfonts/${file}` }))),
 ]
 
 
@@ -648,9 +665,9 @@ const BUNDLED_OVERLAYS: { program: number; url: string }[] = [
 const BUNDLED_SOUNDS: { id: string; title: string; purpose: string; files: string[] }[] = [
   {
     id: "iowa-orchestra",
-    title: "Оркестр: скрипка, віолончель, контрабас, флейта, гобой, кларнет, труба, тромбон",
+    title: "Оркестр: скрипка, альт, віолончель, контрабас, флейта, гобой, кларнет, труба, тромбон, туба",
     purpose:
-      "Живі записи University of Iowa (MIS): кожна нота записана окремо, три сили звуку — тихо, помірно, гучно. Уже в самій програмі — встановлювати не треба. Попередній звук кожного інструмента лишився вибором у списку («попередній запис»).",
+      "Гобой, кларнет, труба й тромбон — живі записи University of Iowa (MIS): кожна нота записана окремо, три сили звуку — тихо, помірно, гучно. Флейта й туба — записи VS Chamber Orchestra 2, смичкові — записи з живим вібрато (GeneralUser GS): за порівнянням із живими музикантами, що грали ті самі ноти, вони найближчі до справжньої гри; записи Айови — вибором у списку («записи Айови»). Уже в самій програмі — встановлювати не треба. Попередній звук кожного інструмента лишився вибором у списку («попередній запис»).",
     files: IOWA_FILES.map(([file]) => file),
   },
   {
@@ -666,6 +683,13 @@ const BUNDLED_SOUNDS: { id: string; title: string; purpose: string; files: strin
     purpose:
       "Записи хорових груп (Sonatina Symphonic Orchestra), а низ альтів і верх тенорів — партії живого хору (Choral Singing Dataset): кожну партію співали четверо разом. Уже в самій програмі — встановлювати не треба. Попередній хор лишився вибором у списку («попередній запис v2»).",
     files: CHOIR_FILES.map(([file]) => file),
+  },
+  {
+    id: "guitars-bass",
+    title: "Електрогітари (овердрайв, дисторшн) і бас-гітара (пальцями)",
+    purpose:
+      "Овердрайв і дисторшн — запис гітари з перевантаженням (GeneralUser GS), приглушення долонею й флажолети — живі записи EG-IPT; бас пальцями — записи баса «Thunderbird» (Black And Blue Basses). За порівнянням із живими гітаристами й басистами, що грали ті самі ноти, вони найближчі до справжньої гри. Уже в самій програмі — встановлювати не треба. Попередній звук лишився вибором у списку («попередній запис v4», «v5»).",
+    files: GUITAR_FILES.map(([file]) => file),
   },
   {
     id: "piccolo",

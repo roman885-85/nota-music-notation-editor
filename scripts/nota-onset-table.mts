@@ -4,7 +4,7 @@
  *   npx tsx scripts/nota-onset-table.mts            — виміряти файли з NOTA_OVERLAYS, які змінились (за розміром), і
  *                                                     переписати таблицю; решта рядків лишається з попередньої
  *   npx tsx scripts/nota-onset-table.mts --all      — виміряти все наново
- *   npx tsx scripts/nota-onset-table.mts --file steel — наново лише файли з цим словом у назві
+ *   npx tsx scripts/nota-onset-table.mts --file steel — наново лише файли з цим словом у назві (кілька — через кому)
  *   npx tsx scripts/nota-onset-table.mts --print 73 — показати виміри одного пресета (банк × 1000 + програма)
  *
  * Окремо записана нота флейти, кларнета, хору, органа, смичкових починається з розгону — подих, смичок, труба
@@ -25,8 +25,8 @@ const SR = 44100
 const VELS = [50, 72, 100]
 const print = process.argv.includes("--print") ? Number(process.argv[process.argv.indexOf("--print") + 1]) : undefined
 const all = process.argv.includes("--all")
-/** --file steel — виміряти наново файли, у назві яких є це слово (хоч розмір і не змінився). */
-const force = process.argv.includes("--file") ? process.argv[process.argv.indexOf("--file") + 1] : undefined
+/** --file steel — виміряти наново файли, у назві яких є це слово (хоч розмір і не змінився); кілька слів — через кому. */
+const force = process.argv.includes("--file") ? process.argv[process.argv.indexOf("--file") + 1].split(",") : undefined
 await BasicSoundBank.isSF3DecoderReady
 
 /** b — межі шарів сили удару пресета [останній тихий, останній середній], коли вони не 56 і 85 (записи Айови — 48 і 80). */
@@ -36,6 +36,13 @@ const table = new Map<number, Row>()
 const files: Record<string, number> = {}
 const presetsOf: Record<string, number[]> = {}
 const code = (ms: number) => "0123456789abcdefghijklmnop"[Math.max(0, Math.min(25, Math.round(ms / 10)))]
+/**
+ * Пресети без випередження (15.12, перевірка за живим еталоном — tools/sound/audit/README.md): скрипка й альт v7
+ * (загальний банк, GeneralUser GS). Ті самі ноти, що грали живі скрипалі й альтисти (TRIOS, PHENICX), без
+ * випередження ближчі до них (0,142 → 0,133 і 0,158 → 0,137; ближче в 6 записах із 9 і в усіх 6). Віолончелі й
+ * контрабасу v7 випередження допомагає (0,130 → 0,126; контрабас — нарівні, ближче в 3 записах із 4) — лишилось.
+ */
+const NO_LEAD = new Set([40, 41])
 
 // Попередня таблиця: рядки файлів, що не змінились, беремо з неї.
 let prev: { ONSET_FILES: Record<string, number>; ONSET_PRESETS: Record<string, number[]>; ONSET_TABLE: Record<number, Row> } | null = null
@@ -56,9 +63,16 @@ let measured = 0
 for (const [url, offset] of byUrl) {
   const size = statSync(`public${url}`).size
   files[url] = size
-  if (prev && prev.ONSET_FILES[url] === size && prev.ONSET_PRESETS?.[url] && !(force && url.includes(force))) {
-    presetsOf[url] = prev.ONSET_PRESETS[url]
-    for (const id of presetsOf[url]) if (prev.ONSET_TABLE[id]) table.set(id, prev.ONSET_TABLE[id])
+  // Рядки файлу з попередньої таблиці — лише якщо їхні ключі відповідають теперішньому банку файлу. Файл, що став
+  // варіантом (попередній запис — банк 104 і т. ін.), мав ключі звичайного звуку (40, 10040…) — і з ними переносився
+  // далі, переписуючи рядки теперішнього інструмента (15.12: скрипка, альт, віолончель Айови грали з випередженням v4,
+  // туба v4 — з випередженням v3). Такий файл міряється наново.
+  const ids = prev?.ONSET_PRESETS?.[url]
+  const fresh = !!ids && ids.every((id) => Math.floor(id / 1000) >= offset)
+  if (prev && prev.ONSET_FILES[url] === size && ids && fresh && !force?.some((w) => url.includes(w))) {
+    presetsOf[url] = ids
+    // Рядок, уже знятий з іншого файлу (виміряного наново), не переписується.
+    for (const id of ids) if (prev.ONSET_TABLE[id] && !table.has(id)) table.set(id, prev.ONSET_TABLE[id])
     continue
   }
   measured++
@@ -74,6 +88,7 @@ for (const [url, offset] of byUrl) {
     if (preset.isGMGSDrum) continue
     const id = (preset.bankMSB + offset) * 1000 + preset.program
     if (print !== undefined && print !== id) continue
+    if (NO_LEAD.has(id)) continue
     let lo = 127
     let hi = 0
     let looped = false

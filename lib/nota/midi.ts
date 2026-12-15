@@ -1346,7 +1346,7 @@ function jitter(seed: number): number {
  * початок трохи тихіше, найгучніше на третині, під кінець знову тихіше. Клавішні, орган,
  * арфа й ударні звучать як є; акордеон, баян і губна гармоніка — дихають (міх, подих).
  */
-function breathes(program: number): boolean {
+export function breathes(program: number): boolean {
   program = baseProgram(program)
   // 21–23 — акордеон, губна гармоніка, баян: міх і подих ведуть фразу так само, як смичок (04.10).
   return (program >= 21 && program <= 23) || (program >= 40 && program <= 44) || (program >= 48 && program <= 54) || (program >= 56 && program <= 79) || program === 85
@@ -1446,7 +1446,8 @@ function metricDb(pos: number, len: number, time: { beats: number; unit: number 
   return near(pos, beat / (compound ? 3 : 2)) ? -1 : -1.5
 }
 
-function swells(played: Played[], ch: number, phrases = false): MidiEv[] {
+/** Експортовано для перевірки інструментів за еталоном (tools/sound/audit/play-notes.ts). */
+export function swells(played: Played[], ch: number, phrases = false): MidiEv[] {
   const out: MidiEv[] = []
   const cc = (tick: number, value: number) => out.push({ tick: Math.round(tick), order: 6, bytes: [0xb0 | ch, 11, value] })
   // Акорд у голосі — одна дуга на найдовшу ноту з тих, що починаються разом.
@@ -1519,26 +1520,34 @@ function swells(played: Played[], ch: number, phrases = false): MidiEv[] {
  * глибини (довша нота — глибше), наступна нота — знову з рівного. Частота — з банку.
  */
 /** Глибина (центи на піку) і найкоротша нота з вібрато (с). Замір згладжує пік (~0,8). */
-const VIBRATO: Record<number, { cents: number; min: number }> = {
+export const VIBRATO: Record<number, { cents: number; min: number }> = {
+  // Гобой — так (15.12, перевірка за живим еталоном, tools/sound/audit/README.md: ті самі ноти, що грали живі гобоїсти
+  // PHENICX — Бетховен, Брукнер; без вібрато наш гобой від живого далі: 0,16 проти 0,13–0,14).
   68: { cents: 14, min: 0.3 }, // гобой
-  70: { cents: 20, min: 0.3 }, // фагот
-  71: { cents: 11, min: 0.4 }, // кларнет
+  // Фагот і кларнет — ні (15.12): живі фаготисти й кларнетисти оркестру (PHENICX — Моцарт, Бетховен, Брукнер, Малер;
+  // TRIOS — Моцарт, Люсьє) ведуть ноту рівно, і наше вібрато колесом віддаляло від живого: фагот 0,145 → 0,173 (без
+  // нього ближче в 4 записах із 5, п'ятий — нарівні), кларнет 0,140 → 0,155 (у 8 із 8). Попередні гобой і кларнет
+  // (5068, 5071) грають, як грали.
   // Блокфлейта (записи VCSL — рівним звуком): жива (Телеман, соната для блокфлейти, Commons) — вібрато на
   // витриманих нотах, 4 Гц; тут скромніше й лише на довгих нотах.
   74: { cents: 10, min: 0.6 },
   // Саксофони (03.10; записи MTG — рівним звуком): живі саксофоністи (Commons: Вітореса — сопрано, альт, тенор;
   // Ґранґаньяж — тенор, джаз) ведуть витримані ноти з вібрато в 40–60 % нот, ±8…±13 ц, 4–6 Гц.
   // min 0,6 с: з 0,45 вібрато виходило в 93 % витриманих нот — рівніше, ніж у живих (40–60 %).
-  64: { cents: 11, min: 0.6 },
-  65: { cents: 13, min: 0.6 },
-  66: { cents: 13, min: 0.6 },
-  67: { cents: 13, min: 0.65 },
+  // Глибина 6 ц (15.12, перевірка за живим еталоном): ті самі ноти, що грали живі саксофоністи (MusicDelta — бібоп,
+  // кул, модальний, фанк і ф'южн; TRIOS — «Take Five»; ноти без знаків — язиком, як їх грає програвач), з ±6 ц
+  // ближчі до живих, ніж з ±11…13, у 5 записах із 6 (сопрано 0,178 → 0,163, альт 0,152 → 0,148, тенор 0,101 → 0,097;
+  // баритон — нарівні, 0,127 і 0,128); заміряні ±8…±13 ц — пік найглибших нот, а не звичайна витримана нота.
+  64: { cents: 6, min: 0.6 },
+  65: { cents: 6, min: 0.6 },
+  66: { cents: 6, min: 0.6 },
+  67: { cents: 6, min: 0.65 },
   // Попередні гобой і кларнет (VSCO, банк 5 файлів Айови — 5068, 5071) грають, як грали.
   5068: { cents: 14, min: 0.3 },
   5071: { cents: 11, min: 0.4 },
 }
 
-function vibratos(played: Played[], ch: number, program: number, tempos: { tick: number; qpm: number }[], toSec: (tick: number) => number): MidiEv[] {
+export function vibratos(played: Played[], ch: number, program: number, tempos: { tick: number; qpm: number }[], toSec: (tick: number) => number): MidiEv[] {
   const v = VIBRATO[program] ?? (bankOfProgram(program) === 0 ? VIBRATO[baseProgram(program)] : undefined)
   if (!v) return []
   const out: MidiEv[] = []

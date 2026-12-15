@@ -1106,10 +1106,11 @@ check("введення: ударні — клавіша ударного", prev
   const fast = oneStaff({ program: 71 }, "G", tune)
   for (const m of fast.measures) for (const e of m.s[0].v[0]) e.d = "16"
   check("кларнет шістнадцятими — без вібрато", cc1(toMidi(fast, { humanize: true, perform: true, vibrato: true }).bytes).filter((v) => v > 0).length, 0)
-  check("фагот глибше за гобой, кларнет — легше", [
-    Math.max(...cc1(toMidi(oneStaff({ program: 70 }, "F", ["C3", "E3", "G3", "C4"]), { humanize: true, perform: true, vibrato: true }).bytes)) > Math.max(...on),
-    Math.max(...cc1(toMidi(oneStaff({ program: 71 }, "G", tune), { humanize: true, perform: true, vibrato: true }).bytes)) < Math.max(...on),
-  ], [true, true])
+  // Фагот і кларнет — рівним звуком (15.12, перевірка за живим еталоном: живі оркестрові ведуть ноту рівно).
+  check("фагот і кларнет — без вібрато колесом (як живі в оркестрі)", [
+    Math.max(0, ...cc1(toMidi(oneStaff({ program: 70 }, "F", ["C3", "E3", "G3", "C4"]), { humanize: true, perform: true, vibrato: true }).bytes)),
+    Math.max(0, ...cc1(toMidi(oneStaff({ program: 71 }, "G", tune), { humanize: true, perform: true, vibrato: true }).bytes)),
+  ], [0, 0])
   // Попередні гобой і фагот (VSCO, банк 5 файлів Айови, 15.12) — з вібрато, як грали; новий звук Айови — теж рівним звуком.
   const depth = (program: number, clef: "G" | "F", notes: string[]) => Math.max(0, ...cc1(toMidi(oneStaff({ program }, clef, notes), { humanize: true, perform: true }).bytes))
   check("попередні гобой і кларнет (VSCO, 5068, 5071) грають з вібрато, як грали", [depth(5068, "G", tune) === Math.max(...on), depth(5071, "G", ["C5", "E5", "G5", "C6"]) > 0], [true, true])
@@ -2111,9 +2112,18 @@ check("введення: ударні — клавіша ударного", prev
     check("ліцензія CC BY 4.0 набору EG-IPT лежить поруч із файлами електрогітар", [readFileSync("public/soundfonts/nota-guitar-egipt.LICENSE.txt", "utf8").includes("Creative Commons Attribution 4.0"), readFileSync("public/soundfonts/nota-guitar-egipt.LICENSE.txt", "utf8").includes("10.5281/zenodo.15205644")], [true, true])
     check("арктоп і попередня металева — у переліку, записами, у наборі гітар", [2025, 70025].map((pr) => [INSTRUMENTS.some((i) => i.program === pr), isLiveInstrument(pr), soundPackOf(pr), baseProgram(pr)]), [[true, true, "guitars", 25], [true, true, "guitars", 25]])
     check("баси: попередні записи лишились вибором (пальцями v1 і v3, медіатором v1)", [70033, 104033, 70034].map((pr) => [INSTRUMENTS.some((i) => i.program === pr), isLiveInstrument(pr), baseProgram(pr)]), [[true, true, 33], [true, true, 33], [true, true, 34]])
-    const bass = oneStaff({ program: 33 }, "F", ["E2", "A2", "D3", "G3"])
-    ;(bass.measures[0].s[0].v[0][1] as NoteEvent).art = ["staccato"]
-    check("бас пальцями: стакато — записом (банк 20)", tracksOf(toMidi(bass, { humanize: false }).bytes).find((t) => t.bank === 20)?.keys.length, 1)
+    // Бас пальцями v6 (15.12): звичайний звук — «Thunderbird», AB-95 v5 — варіантом 5033 зі своїм стакато (банк 25).
+    check(
+      "бас пальцями v6: 33 і 5033 — з файлу v6, 5033 у переліку, записом; у файлі банки 0, 5 і 25",
+      [[33, 5033].map((pr) => NOTA_OVERLAYS.find((o) => o.program === pr)?.url), INSTRUMENTS.some((i) => i.program === 5033), isLiveInstrument(5033), [0, 5, 25].filter((bk) => !presets("/soundfonts/nota-bass-finger-v6.sf3").has(`${bk}:33`))],
+      [["/soundfonts/nota-bass-finger-v6.sf3", "/soundfonts/nota-bass-finger-v6.sf3"], true, true, []],
+    )
+    const bassOf = (program: number) => {
+      const b = oneStaff({ program }, "F", ["E2", "A2", "D3", "G3"])
+      ;(b.measures[0].s[0].v[0][1] as NoteEvent).art = ["staccato"]
+      return tracksOf(toMidi(b, { humanize: false }).bytes)
+    }
+    check("бас пальцями: v6 — стакато тим самим звуком; v5 (5033) — записом (банк 25)", [bassOf(33).some((t) => t.bank >= 20), bassOf(5033).find((t) => t.bank === 25)?.keys.length], [false, 1])
   }
   // ── Електрогітари по струнах; друга й третя гітара табулатури — на наступних портах (04.10) ──
   {
@@ -2139,6 +2149,19 @@ check("введення: ударні — клавіша ударного", prev
     check("дисторшн v4 грає по струнах: банки 41–46, приглушена долонею нота — на каналі своєї струни банком 61–66", [banks.every((x) => (x >= 41 && x <= 46) || (x >= 61 && x <= 66)), banks.some((x) => x >= 61 && x <= 66)], [true, true])
     // Перевантажені гітари v4 (EG-IPT через знімки підсилювачів): у файлах — струни, записане приглушення й флажолети.
     check("овердрайв і дисторшн v4: у файлах є пресети струн 41–46, приглушення 60–66 і флажолетів 80–86", [["overdrive-v4", 29], ["distortion-v4", 30], ["clean-v4", 27], ["jazz-v4", 26]].map(([f, pr]) => [0, 41, 42, 43, 44, 45, 46, 60, 61, 62, 63, 64, 65, 66, 80, 81, 82, 83, 84, 85, 86].filter((bk) => !presets(`/soundfonts/nota-guitar-${f}.sf3`).has(`${bk}:${pr}`))), [[], [], [], []])
+    // Овердрайв і дисторшн v5 (15.12, перевірка за живим еталоном): звичайний звук — загальний банк, v4 — варіантом.
+    check(
+      "овердрайв і дисторшн v5: звичайний звук і струни (0, 41–46), v4 (5, струни 47–52), приглушення (60–66) і флажолети (80–86)",
+      [["overdrive-v5", 29], ["distortion-v5", 30]].map(([f, pr]) => [0, 5, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 60, 61, 62, 63, 64, 65, 66, 80, 81, 82, 83, 84, 85, 86].filter((bk) => !presets(`/soundfonts/nota-guitar-${f}.sf3`).has(`${bk}:${pr}`))),
+      [[], []],
+    )
+    check(
+      "овердрайв і дисторшн: 29 і 30 — v5; попередні v4 (5029, 5030) — у переліку, записами, з того самого файлу, по струнах банками 47–52",
+      [29, 30, 5029, 5030].map((pr) => [NOTA_OVERLAYS.find((o) => o.program === pr)?.url.replace(/^.*nota-guitar-/, ""), INSTRUMENTS.some((i) => i.program === pr), isLiveInstrument(pr), GUITAR_STRINGS[pr]?.strings]),
+      [["overdrive-v5.sf3", true, true, 40], ["distortion-v5.sf3", true, true, 40], ["overdrive-v5.sf3", true, true, 46], ["distortion-v5.sf3", true, true, 46]],
+    )
+    const eg4 = oneStaff({ program: 5030 }, "G", ["E3", "G3", "B3", "E4"])
+    check("попередній дисторшн v4 (5030) грає по струнах банками 47–52", [...new Set(tracksOf(toMidi(eg4, { humanize: false }).bytes).map((t) => t.bank))].every((x) => x >= 47 && x <= 52), true)
     check("овердрайв і дисторшн FreePats (v3) лишились варіантами: у переліку, записами, банк 57", [57029, 57030].map((pr) => [INSTRUMENTS.some((i) => i.program === pr), isLiveInstrument(pr), baseProgram(pr), NOTA_OVERLAYS.find((o) => o.program === pr)?.bank, GUITAR_STRINGS[pr]?.strings, GUITAR_STRINGS[pr]?.muted]), [[true, true, 29, 57, 97, 117], [true, true, 30, 57, 97, 117]])
     {
       // Флажолет — записом флажолета своєї струни: мі другої октави — октавний флажолет першої струни (12-й лад).
@@ -2182,24 +2205,34 @@ check("введення: ударні — клавіша ударного", prev
   {
     const prev = [104040, 104041, 104042, 104048, 104049]
     check("смичкові: попередні записи v4 — у переліку, записами, у наборі струнних", prev.map((pr) => [INSTRUMENTS.some((i) => i.program === pr), isLiveInstrument(pr), soundPackOf(pr), baseProgram(pr), bankOfProgram(pr)]), prev.map((pr) => [true, true, "strings", pr % 1000, 104]))
-    // Скрипка й віолончель — v6 (15.12, записи Айови): у файлі новий звук (0) і його двійник (10), попередній v5 (5)
-    // і його двійник (15), прийоми v5 (20–22). Альт Айови «вухо» чує органом — альт лишився v5; оркестр (48, 49) — v5.
-    const files: Record<number, string> = { 40: "violin-v6", 41: "viola-v5", 42: "cello-v6", 48: "strings-v5", 49: "strings-v5" }
+    // Смичкові v7 (15.12, перевірка за живим еталоном, tools/sound/audit/README.md): у файлі звичайний звук (0, смичкові
+    // GeneralUser GS із живим вібрато) і його двійник (10), попередній v5 (5) і його двійник (15), записи Айови (6 і 16; в
+    // альта Айови немає — її не брали й раніше), прийоми v5 (20–22). Оркестр (48, 49) — v5.
+    const files: Record<number, string> = { 40: "violin-v7", 41: "viola-v7", 42: "cello-v7", 48: "strings-v5", 49: "strings-v5" }
     check(
-      "смичкові: у файлах є легато-двійник (банк 10), спікато (20), тремоло (21); у скрипки, альта й віолончелі — піцикато (22) і попередній запис v5 з двійником (5, 15)",
-      Object.entries(files).flatMap(([pr, name]) => [0, 10, 20, 21, ...(Number(pr) < 48 ? [22] : []), ...(name.endsWith("-v6") ? [5, 15] : [])].filter((bk) => !presets(`/soundfonts/nota-${name}.sf3`).has(`${bk}:${pr}`)).map((bk) => `${name} ${bk}:${pr}`)),
+      "смичкові: у файлах є легато-двійник (банк 10), спікато (20), тремоло (21); у скрипки, альта й віолончелі — піцикато (22) і попередній запис v5 з двійником (5, 15); у скрипки й віолончелі — записи Айови з двійником (6, 16)",
+      Object.entries(files).flatMap(([pr, name]) => [0, 10, 20, 21, ...(Number(pr) < 48 ? [22, 5, 15] : []), ...([40, 42].includes(Number(pr)) ? [6, 16] : [])].filter((bk) => !presets(`/soundfonts/nota-${name}.sf3`).has(`${bk}:${pr}`)).map((bk) => `${name} ${bk}:${pr}`)),
       [],
     )
     check(
-      "попередні смичкові v5 (5040–5043) — у переліку й меню, записами, з тих самих файлів, що й нові; двійник — банк 15",
-      [5040, 5042, 5043].map((pr) => [INSTRUMENTS.some((i) => i.program === pr), isLiveInstrument(pr), NOTA_OVERLAYS.find((o) => o.program === pr)?.url === NOTA_OVERLAYS.find((o) => o.program === pr % 1000)?.url, LEGATO_TWIN[pr]]),
-      [5040, 5042, 5043].map((pr) => [true, true, true, pr + 10000]),
+      "попередні смичкові v5 (5040–5043) і записи Айови (6040, 6042, 6043) — у переліку й меню, записами, з тих самих файлів, що й звичайний звук; двійник — банк + 10",
+      [5040, 5041, 5042, 5043, 6040, 6042, 6043].map((pr) => [INSTRUMENTS.some((i) => i.program === pr), isLiveInstrument(pr), NOTA_OVERLAYS.find((o) => o.program === pr)?.url === NOTA_OVERLAYS.find((o) => o.program === pr % 1000)?.url, LEGATO_TWIN[pr]]),
+      [5040, 5041, 5042, 5043, 6040, 6042, 6043].map((pr) => [true, true, true, pr + 10000]),
+    )
+    check(
+      "контрабас v9: звичайний звук (0) з двійником (10), попередній v7 (5, 15), Айова (6, 16), спікато й тремоло (20, 21)",
+      ["0:43", "10:43", "5:43", "15:43", "6:43", "16:43", "20:43", "21:43"].filter((x) => !presets("/soundfonts/nota-contrabass-v9.sf3").has(x)),
+      [],
     )
     check("попередні v4 грають зі своїх файлів (банк 104)", prev.map((pr) => presets(`/soundfonts/nota-${files[pr % 1000].replace(/-v\d+$/, "")}-v4.sf3`).has(`0:${pr % 1000}`)), prev.map(() => true))
-    check("флейта — v6 (записи Айови); v5 — вибором 5073 з того самого файлу, v4 прибрано, v3 і v1 лишились вибором", [NOTA_OVERLAYS.find((o) => o.program === 73)?.url, NOTA_OVERLAYS.find((o) => o.program === 5073)?.url, NOTA_OVERLAYS.some((o) => o.url.includes("flute-v4")), [5073, 70073, 104073].map((pr) => INSTRUMENTS.some((i) => i.program === pr))], ["/soundfonts/nota-flute-v6.sf3", "/soundfonts/nota-flute-v6.sf3", false, [true, true, true]])
+    check(
+      "флейта v7: звичайний звук — запис v5 (банк 0 і, як був, 5073), Айова — 6073 з того самого файлу; v4 прибрано, v3 і v1 лишились вибором",
+      [[73, 5073, 6073].map((pr) => NOTA_OVERLAYS.find((o) => o.program === pr)?.url), ["0:73", "5:73", "6:73", "20:73"].filter((x) => !presets("/soundfonts/nota-flute-v7.sf3").has(x)), NOTA_OVERLAYS.some((o) => o.url.includes("flute-v4")), [5073, 6073, 70073, 104073].map((pr) => INSTRUMENTS.some((i) => i.program === pr) && isLiveInstrument(pr))],
+      [["/soundfonts/nota-flute-v7.sf3", "/soundfonts/nota-flute-v7.sf3", "/soundfonts/nota-flute-v7.sf3"], [], false, [true, true, true, true]],
+    )
     // Оркестр Айови (15.12): кожен файл — новий звук (0), попередній (5); гобой і кларнет — і рівний звук (1).
     // Альт, фагот і валторну Айови «вухо» (PANNs, у залі) чує гірше за попередні — лишились попередні (tools/sound/iowa/README.md).
-    const iowa: [string, number][] = [["violin-v6", 40], ["cello-v6", 42], ["contrabass-v8", 43], ["trumpet-v4", 56], ["trombone-v4", 57], ["oboe-v5", 68], ["clarinet-v6", 71], ["flute-v6", 73]]
+    const iowa: [string, number][] = [["violin-v7", 40], ["cello-v7", 42], ["contrabass-v9", 43], ["trumpet-v4", 56], ["trombone-v4", 57], ["oboe-v5", 68], ["clarinet-v6", 71], ["flute-v7", 73]]
     check(
       "оркестр Айови: програма й попередній запис (5000 + програма) — з нового файлу, у файлі обидва пресети; гобой, кларнет і фагот — ще й рівний звук (банк 1)",
       iowa.flatMap(([name, pr]) => {
@@ -2274,7 +2307,9 @@ check("введення: ударні — клавіша ударного", prev
       )
     }
     // Туба v4 (04.10): TinySOL — кожна нота записана; попередня (VSCO v3) — варіантом на банку 104.
-    check("туба — v4; v3 і v1 лишились вибором", [NOTA_OVERLAYS.find((o) => o.program === 58)?.url, NOTA_OVERLAYS.find((o) => o.program === 104058)?.url, NOTA_OVERLAYS.find((o) => o.program === 104058)?.bank, [70058, 104058].map((pr) => INSTRUMENTS.some((i) => i.program === pr))], ["/soundfonts/nota-tuba-v4.sf3", "/soundfonts/nota-tuba-v3.sf3", 104, [true, true]])
+    // Туба v5 (15.12, перевірка за живим еталоном): звичайний звук — знову записи v3, v4 — варіантом 5058.
+    check("туба — v5; v4, v3 і v1 лишились вибором", [NOTA_OVERLAYS.find((o) => o.program === 58)?.url, NOTA_OVERLAYS.find((o) => o.program === 5058)?.url, NOTA_OVERLAYS.find((o) => o.program === 104058)?.url, NOTA_OVERLAYS.find((o) => o.program === 104058)?.bank, [70058, 104058, 5058].map((pr) => INSTRUMENTS.some((i) => i.program === pr) && isLiveInstrument(pr))], ["/soundfonts/nota-tuba-v5.sf3", "/soundfonts/nota-tuba-v5.sf3", "/soundfonts/nota-tuba-v3.sf3", 104, [true, true, true]])
+    check("у файлі туби v5 — звичайний пресет (v3), v4 (банк 5) і її коротка нота (25); у туби v5 записаної короткої ноти немає", [["0:58", "5:58", "25:58", "20:58"].map((x) => presets("/soundfonts/nota-tuba-v5.sf3").has(x)), techniqueProgram(58, "short"), techniqueProgram(5058, "short")], [[true, true, true, false], undefined, 25058])
     check("група туб — v2 із записів туби v4; попередня група — варіантом 106058 (банк файла 2 + зсув 104)", [NOTA_OVERLAYS.find((o) => o.program === 2058)?.url, NOTA_OVERLAYS.find((o) => o.program === 106058)?.url, NOTA_OVERLAYS.find((o) => o.program === 106058)?.bank, INSTRUMENTS.some((i) => i.program === 106058), presets("/soundfonts/nota-tuba-sec-v2.sf3").has("2:58"), presets("/soundfonts/nota-tuba-sec-v1.sf3").has("2:58")], ["/soundfonts/nota-tuba-sec-v2.sf3", "/soundfonts/nota-tuba-sec-v1.sf3", 104, true, true, true])
     check("у файлі туби v4 — звичайний пресет і коротка нота (банк 20)", ["0:58", "20:58"].map((x) => presets("/soundfonts/nota-tuba-v4.sf3").has(x)), [true, true])
     check("ліцензія CC BY 4.0 набору TinySOL лежить поруч із тубою", [readFileSync("public/soundfonts/nota-tinysol.LICENSE.txt", "utf8").includes("Creative Commons Attribution 4.0"), readFileSync("public/soundfonts/nota-tinysol.LICENSE.txt", "utf8").includes("nota-tuba-v4.sf3")], [true, true])
@@ -2561,7 +2596,8 @@ check("введення: ударні — клавіша ударного", prev
   mtext.measures[1].text = "rit."
   check("напис над тактом «rit.» звучить, як ремарка над нотою", durOf(mtext) > plainDur + 0.2, true)
   // Смичок: ⊓ — удар вагоміший, V — легший; нота зі знаком смичка — новим рухом: попередня на неї не заходить.
-  const bow = (art?: string) => solo(40, [[q("C5"), q("D5", art ? { art: [art] } : {}), q("E5"), q("F5")]])
+  // Скрипка з двійником — попередній запис VSCO (5040): у звичайної скрипки v7 двійника немає (15.12).
+  const bow = (art?: string) => solo(5040, [[q("C5"), q("D5", art ? { art: [art] } : {}), q("E5"), q("F5")]])
   check("смичок у скрипки: ⊓ — гучніше, V — тихіше за ноту без знака", [vel(bow("downBow"), 1) > vel(bow(), 1), vel(bow("upBow"), 1) < vel(bow(), 1)], [true, true])
   // Канал другої ноти: без знака вона вступає під кінець першої — легато-двійником (без атаки), зі знаком смичка — на
   // основному каналі, своєю атакою, а перша кінчається раніше, ніж без знака.

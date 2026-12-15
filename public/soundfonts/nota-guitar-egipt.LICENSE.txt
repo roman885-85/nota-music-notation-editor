@@ -38,3 +38,12 @@ Build scripts in the Nota sources: tools/soundfont/build_egipt.sh, egipt_sfz.py,
 guitar_strings.mjs.
 
 This derived work is distributed under the same license (CC BY 4.0). No endorsement by the dataset authors is implied.
+
+Overdrive and distortion v5 (nota-guitar-overdrive-v5.sf3, nota-guitar-distortion-v5.sf3; shipped inside the Nota
+program): the default sound of both (bank 0 and the string presets 41-46) is the overdrive guitar preset of
+GeneralUser GS 2.0.3 by S. Christian Collins, copied as is (its licence: GeneralUser-GS-LICENSE.txt, shipped with
+Nota) - compared with live guitarists on the same notes (MusicDelta recordings; tools/sound/audit/README.md in the
+Nota sources) it came closer to live playing than the re-amped EG-IPT recordings and the GeneralUser distortion
+guitar. The palm-muted notes (banks 60-66),
+the harmonics (80-86) and the whole previous v4 sound (bank 5, string presets 47-52) are the EG-IPT recordings of
+the v4 files above, copied as is (tools/sound/rebank-guitars.sh).

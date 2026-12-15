@@ -28,7 +28,11 @@ const copies = [
   ["soundfonts/nota-piccolo-v1.sf3", "soundfonts/nota-piccolo-v1.sf3"],
   // Оркестр із записів University of Iowa MIS (15.12, ~60 МБ): нові версії смичкових і духових — у самій програмі,
   // бо сайту немає, а записи «живіші» за набори доповнень (src/main/main.ts IOWA_FILES, tools/sound/iowa/README.md).
-  ...["violin-v6", "cello-v6", "contrabass-v8", "trumpet-v4", "trombone-v4", "oboe-v5", "clarinet-v6", "flute-v6"].map(
+  // Смичкові v7 і альт (15.12): звичайний звук — з живим вібрато (GeneralUser GS), Айова й VSCO — варіантами в тих самих
+  // файлах (tools/sound/iowa/rebank-strings.sh). Флейта v7: звичайний звук — попередній запис v5, Айова — варіантом
+  // (tools/sound/iowa/rebank-winds.sh). Туба v5: звичайний звук — знову v3 (VSCO), v4 (TinySOL) — варіантом
+  // (tools/sound/rebank-tuba.sh).
+  ...["violin-v7", "viola-v7", "cello-v7", "contrabass-v9", "trumpet-v4", "trombone-v4", "oboe-v5", "clarinet-v6", "flute-v7", "tuba-v5"].map(
     (f) => [`soundfonts/nota-${f}.sf3`, `soundfonts/nota-${f}.sf3`],
   ),
   // Сольний голос із записів співаків VocalSet (15.12, 0,6 МБ): жіночий і чоловічий, попередній синтезатор — у тому
@@ -38,6 +42,12 @@ const copies = [
   // Singing Dataset; попередній v2 — у тих самих файлах (src/main/main.ts CHOIR_FILES, tools/sound/csd/README.md).
   ["soundfonts/nota-choir-female-v3.sf3", "soundfonts/nota-choir-female-v3.sf3"],
   ["soundfonts/nota-choir-male-v3.sf3", "soundfonts/nota-choir-male-v3.sf3"],
+  // Овердрайв і дисторшн v5 (15.12, 12 МБ): звичайний звук — загальний банк, записи EG-IPT v4 — варіантом
+  // (src/main/main.ts GUITAR_FILES, tools/sound/rebank-guitars.sh).
+  ["soundfonts/nota-guitar-overdrive-v5.sf3", "soundfonts/nota-guitar-overdrive-v5.sf3"],
+  ["soundfonts/nota-guitar-distortion-v5.sf3", "soundfonts/nota-guitar-distortion-v5.sf3"],
+  // Бас пальцями v6 (15.12): звичайний звук — «Thunderbird», AB-95 v5 — варіантом (tools/sound/rebank-bass.sh).
+  ["soundfonts/nota-bass-finger-v6.sf3", "soundfonts/nota-bass-finger-v6.sf3"],
   // мініатюри відеоуроків для довідки «Відеоуроки й посібник» (самі відео — на сайті); ~2 МБ
   ["media/nota/thumbs", "media/nota/thumbs"],
 ]
@@ -80,9 +90,12 @@ const notes = `Nota — нотний редактор церкви «Відро�
 - Флейта-пікколо (у самій програмі) — записи VS Chamber Orchestra 2 Community Edition (Versilian Studios). CC0 1.0
   (CC0-1.0.txt). https://github.com/sgossner/VSCO-2-CE (змінено: петлі, коротший подих на початку однієї ноти,
   стиснено; попередній звук пікколо — з GeneralUser GS 2.0.3).
-- Оркестр (у самій програмі: скрипка, віолончель, контрабас, флейта, гобой, кларнет, труба, тромбон) — University
-  of Iowa Electronic Music Studios, MIS: «may be used for any projects, without restrictions»
-  (nota-iowa.LICENSE.txt). theremin.music.uiowa.edu/MIS.html
+- Оркестр (у самій програмі: скрипка, альт, віолончель, контрабас, флейта, гобой, кларнет, труба, тромбон, туба) —
+  гобой, кларнет, труба, тромбон і варіанти скрипки, віолончелі, контрабаса й флейти — University of Iowa Electronic
+  Music Studios, MIS: «may be used for any projects, without restrictions» (nota-iowa.LICENSE.txt).
+  theremin.music.uiowa.edu/MIS.html. Звичайний звук смичкових — GeneralUser GS 2.0.3 (GeneralUser-GS-LICENSE.txt),
+  флейти, туби й попередні смичкові — VS Chamber Orchestra 2 Community Edition (CC0 1.0); попередня туба v4 — TinySOL
+  (CC BY 4.0, nota-tinysol.LICENSE.txt).
 - Голос (соло; у самій програмі) — VocalSet (Julia Wilkins, Prem Seetharaman, Alison Wahl, Bryan Pardo; ISMIR 2018).
   CC BY 4.0 (nota-vocalset.LICENSE.txt), https://zenodo.org/records/1442513 (змінено: ноти одного співака
   вирізано з гам і довгих нот, висоту виправлено, петлі, два шари сили, стиснено; попередній голос — GeneralUser GS).
@@ -99,14 +112,17 @@ const notes = `Nota — нотний редактор церкви «Відро�
   (змінено: місця, де партія тримає одну ноту, вирізано й зведено по чотири разом, висоту виправлено, петлі,
   еквалайзер, стиснено).
 - Гітари й баси (доповнення) — записи FreePats і Discord SFZ GM Bank (металева гітара Martin HD28 —
-  Jeff Learman; бас пальцями «Killer Bass» — Karoryfer Samples). CC0 1.0.
+  Jeff Learman; бас пальцями «Killer Bass» — Karoryfer Samples). CC0 1.0. Бас-гітара пальцями й медіатором —
+  Black And Blue Basses (Karoryfer Samples, D. Smolken), CC0 1.0: «Thunderbird» (медіатор; ним же звучить бас
+  пальцями v6, у самій програмі), Washburn AB-95 (попередній бас пальцями v5).
 - Класична гітара (нейлон, доповнення) — University of Iowa Electronic Music Studios, MIS (гітара Raimundo 118):
   «may be used for any projects, without restrictions». theremin.music.uiowa.edu/MIS.html
 - Металева гітара (Taylor) і дванадцятиструнна — набір AG-PT-set (D. Stefani, L. Turchet;
   doi:10.5281/zenodo.10159492). CC BY 4.0 (nota-guitar-steel-v4.LICENSE.txt). Металева гітара (Fender) —
   Ella Gitauru 5 (Malaclypse the Younger). MIT (nota-guitar-steel-v3.LICENSE.txt). Електрогітари, овердрайв і
   дисторшн — набір EG-IPT (M. Fiorini, N. Brochec, J. Borg, R. Pasini; doi:10.5281/zenodo.15205644). CC BY 4.0
-  (nota-guitar-egipt.LICENSE.txt).
+  (nota-guitar-egipt.LICENSE.txt). Овердрайв і дисторшн v5 (у самій програмі): звичайний звук обох — запис овердрайву
+  GeneralUser GS 2.0.3, приглушення долонею, флажолети й попередній звук v4 — записи EG-IPT.
 - Ударні установки (доповнення) — AVL Drumkits (Glen MacArthur; github.com/x42/avldrums.lv2), CC BY-SA 3.0, і
   MuldjordKit (DrumGizmo, FreePats), CC BY 4.0.
 - Саксофони (доповнення) — MTG Solo Saxophones (Music Technology Group, Universitat Pompeu Fabra;

@@ -1,6 +1,8 @@
-nota-violin-v6.sf3, nota-cello-v6.sf3, nota-contrabass-v8.sf3, nota-flute-v6.sf3, nota-oboe-v5.sf3,
-nota-clarinet-v6.sf3, nota-trumpet-v4.sf3, nota-trombone-v4.sf3 — instruments for the Nota score player
-(preset 0 of bank 0 in each file)
+nota-oboe-v5.sf3, nota-clarinet-v6.sf3, nota-trumpet-v4.sf3, nota-trombone-v4.sf3 —
+instruments for the Nota score player (preset 0 of bank 0 in each file);
+nota-violin-v7.sf3, nota-cello-v7.sf3, nota-contrabass-v9.sf3, nota-flute-v7.sf3 — the same Iowa recordings as a
+variant (bank 6; the strings' legato twin — bank 16; in earlier files nota-violin-v6, nota-cello-v6,
+nota-contrabass-v8, nota-flute-v6 they were bank 0)
 
 Source
 ------
@@ -25,3 +27,17 @@ The other presets of each file are earlier Nota sounds of the same instrument (b
 vibrato; bank 5: the previous recording; bank 15: its legato twin; banks 20–23: playing techniques) —
 their sources and licences are listed in the licences of those earlier files (VSCO 2 CE, CC0 1.0;
 TinySOL, CC BY 4.0).
+
+Strings v7 (nota-violin-v7.sf3, nota-viola-v7.sf3, nota-cello-v7.sf3, nota-contrabass-v9.sf3): the default sound
+(bank 0 and its legato twin, bank 10) is the violin, viola, cello or contrabass preset of GeneralUser GS 2.0.3 by
+S. Christian Collins, copied as is (its licence: GeneralUser-GS-LICENSE.txt, shipped with Nota). Compared with live
+players on the same notes (TRIOS, PHENICX recordings; tools/sound/audit/README.md), these recordings with their own
+vibrato and bow attack came closest to live playing, so the Iowa strings became a variant. The legato twin
+(bank 10) plays the same recordings from the body of the tone: without the separately recorded bow attack (an
+unlooped layer of the GeneralUser GS violin and cello) and with the same soft 60 ms attack at every velocity
+(tools/sound/iowa/rebank-strings.sh, legato_twin.mjs --drop-oneshot).
+
+Flute v7 (nota-flute-v7.sf3): the default sound (bank 0; the same preset is also bank 5) is the previous Nota flute
+v5 — VSCO 2 Community Edition by Versilian Studios, CC0 1.0 — which came closer to live flautists on the same notes
+than the Iowa flute (5 recordings of 7); the Iowa flute is a variant (bank 6); bank 20 — staccato, as before
+(tools/sound/iowa/rebank-winds.sh).

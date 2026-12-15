@@ -1,4 +1,6 @@
 nota-accordion-v1.sf3, nota-bayan-v1.sf3, nota-tuba-v4.sf3, nota-tuba-sec-v2.sf3 — instruments for the Nota score player
+(nota-tuba-v5.sf3 holds the same tuba v4 recordings as a variant, bank 5; its default sound is VS Chamber Orchestra 2
+Community Edition, CC0)
 
 Source
 ------
