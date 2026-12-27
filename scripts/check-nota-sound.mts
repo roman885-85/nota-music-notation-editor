@@ -31,6 +31,17 @@ import { settleGraces } from "../lib/nota/types"
 import { toMei } from "../lib/nota/mei"
 import { tabKey, tabPositions } from "../lib/nota/guitar"
 import { eventId, hairpinSpans } from "../lib/nota/score"
+import { existsSync } from "node:fs"
+
+/**
+ * Попередні записи, яких програма у собі не везе, а докачує з сайту на вибір («Доповнення»): у свіжій копії репозиторію
+ * немає жодного, тож їхній вміст тут пропускаємо. Бракує лише частини — файли загубились, і перевірки це скажуть.
+ */
+const own = new Set(BUNDLED_OVERLAYS.map((o) => o.url))
+const previous = [...new Set(NOTA_OVERLAYS.map((o) => o.url))].filter((url) => !own.has(url))
+const fresh = !previous.some((url) => existsSync(`public${url}`))
+const notHere = (url: string) => fresh && !own.has(url) && !existsSync(`public${url}`)
+if (fresh) console.log(`Свіжа копія: ${previous.length} попередніх записів тут немає — їхній вміст не перевірено.`)
 
 let failed = 0
 function check(name: string, got: unknown, want: unknown) {
@@ -2009,8 +2020,9 @@ check("введення: ударні — клавіша ударного", prev
   const { SoundBankLoader, BasicSoundBank } = await import("spessasynth_core")
   await BasicSoundBank.isSF3DecoderReady
   const { readFileSync } = await import("node:fs")
-  const presetsOf = new Map<string, Set<string>>()
+  const presetsOf = new Map<string, { has: (preset: string) => boolean }>()
   const presets = (url: string) => {
+    if (notHere(url)) return { has: () => true }
     if (!presetsOf.has(url)) {
       const b = readFileSync(`public${url}`)
       const bank = SoundBankLoader.fromArrayBuffer(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer)
@@ -2052,7 +2064,7 @@ check("введення: ударні — клавіша ударного", prev
     const { ONSET_FILES, onsetLeadMs } = await import("../lib/nota/onset-lead")
     const { statSync } = await import("node:fs")
     const urls = [...new Set(NOTA_OVERLAYS.filter((o) => o.program < 128000).map((o) => o.url))]
-    check("таблицю випередження знято з нинішніх файлів банків (змінився файл — npx tsx scripts/nota-onset-table.mts)", urls.filter((u) => ONSET_FILES[u] !== statSync(`public${u}`).size), [])
+    check("таблицю випередження знято з нинішніх файлів банків (змінився файл — npx tsx scripts/nota-onset-table.mts)", urls.filter((u) => !notHere(u) && ONSET_FILES[u] !== statSync(`public${u}`).size), [])
     /** Натискання нот MIDI: доріжка, тік, клавіша. */
     const noteOns = (bytes: Uint8Array) => {
       const out: { track: number; tick: number; key: number; off?: number }[] = []
@@ -2662,8 +2674,7 @@ check("введення: ударні — клавіша ударного", prev
     check("редактор: строй −2 пишеться в партію й звучить, 0 прибирає поле", [withTr.parts[0].transpose, notesOf(withTr), "transpose" in setPart(withTr, 0, { transpose: 0 }).parts[0]], [-2, [70], false])
     check("редактор: ударна партія без строю", "transpose" in setPartKit(withTr, 0, 0).parts[0], false)
   }
-  const { existsSync } = await import("node:fs")
-  check("кожен файл із переліку записів лежить у public/soundfonts", [...new Set(NOTA_OVERLAYS.map((o) => o.url))].filter((u) => !existsSync(`public${u}`)), [])
+  check("кожен файл із переліку записів лежить у public/soundfonts", [...new Set(NOTA_OVERLAYS.map((o) => o.url))].filter((u) => !existsSync(`public${u}`) && !notHere(u)), [])
   // ── Зміна інструмента словом: флейтист бере пікколо («Piccolo» … «Flute») ─────────
   {
     // Третя флейта «Dancing Queen»: такт 1 — флейта, з другої ноти такту 2 — пікколо (слово над паузою перед нею), такт 4 —
