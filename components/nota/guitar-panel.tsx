@@ -8,7 +8,9 @@ import { capoOf, frettedKind, openStrings, tabKey, tabPositions, tuningLabel, tu
 import { eventAt, eventId } from "@/lib/nota/score"
 import type { NotaDoc, NoteEvent } from "@/lib/nota/types"
 import { FretboardPanel } from "./fretboard-panel"
+import { useSounding } from "./sounding"
 import { cx } from "./ui"
+import type { NotaPlayer } from "./use-nota-player"
 
 /**
  * Режим гітари — на виду (власник 30.09: «усе має бути на виду»; «гриф постійно порожній, не розумію
@@ -19,20 +21,24 @@ import { cx } from "./ui"
 export function GuitarPanel({
   doc,
   sel,
-  playing,
+  player,
   onFret,
   onHide,
   touch = false,
 }: {
   doc: NotaDoc
   sel: E.Selection | null
-  playing: string[]
+  player: NotaPlayer
   onFret: (string: number, midi: number, staff: number, chord: boolean) => void
   onHide?: () => void
   /** Режим «Сенсорний екран»: вищий гриф. */
   touch?: boolean
 }) {
   const t = useT()
+  // Звучні ноти — лише поки грає: на паузі підсвічення лишається в нотах, а гриф іде за вибраною нотою (власник 30.09:
+  // «при ручному переході по нотах лади не змінюються на поточне положення»).
+  const sounding = useSounding(player)
+  const playing = player.status === "playing" ? sounding.ids : []
   // Акорд із грифа (як «у ту саму долю» в ударних): нота — до щойно введеної (чи виділеної), а не на наступну долю.
   const [stack, setStack] = useState(false)
   const staves = useMemo(() => doc.parts.flatMap((p) => p.staves.map((st) => ({ p, st }))), [doc])

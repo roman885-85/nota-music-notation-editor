@@ -202,6 +202,7 @@ $PY tools/sound/live/pack.py voicefemale $U/pool-voicefemale.json public/live/no
 | повтори того самого уривка | `node tools/sound/live/run.mjs variety.ts <файл.nota>` |
 | ансамбль URMP цілком, час розрахунку | `node tools/sound/live/run.mjs scoretest.ts …` |
 | у самій програмі: гра, перемотка, темп | `desktop/scripts/live-check.mjs` + `appsync.py` |
+| місце гри: чи видно риску, чи йде вона зі звуком, чи встигає сторінка | `desktop/scripts/cursor-check.mjs` |
 | проба інструмента, варіант «окремі ноти» | `desktop/scripts/live-try-check.mjs` |
 | запис у файл | `desktop/scripts/live-export-check.mjs` + `exportsync.py` |
 

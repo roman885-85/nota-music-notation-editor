@@ -4,6 +4,7 @@ import type { BasicMIDI, MIDIMessage } from "spessasynth_core"
 import type { Sequencer, WorkletSynthesizer } from "spessasynth_lib"
 import { CHOIR_SECTIONS, CHOIR_SECTION_SOUNDS, NOTA_OVERLAYS, bankOfProgram, baseProgram, selectProgram } from "@/lib/nota/instruments"
 import { LIVE_PROCESSOR } from "@/lib/nota/live/packs"
+import { honestClock } from "@/lib/nota/seq-clock"
 
 /**
  * Синтезатор пісенника: SpessaSynth + звуковий банк, один на сторінку.
@@ -368,6 +369,7 @@ export function getEngine(): Promise<Engine> {
     synth.setSystemParameter("reverbGain", 0)
     const seq = new Sequencer(synth, { skipToFirstNoteOn: false })
     seq.loopCount = 0
+    honestClock(ctx, synth, seq)
     return { ctx, synth, seq, bank: "", dry, wet, presence, liveModule }
   })()
   engine.catch(() => {

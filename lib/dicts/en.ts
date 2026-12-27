@@ -148,6 +148,7 @@ const dict: Dict = {
   "Прибрати голос {a} у цьому такті — його ноти зникнуть": "Remove voice {a} in this measure — its notes will be deleted",
   "Прибрати голос {a} у цьому такті": "Remove voice {a} in this measure",
   "Букви акордів над нотами грає гітара — як акомпаніатор за буквами. Вимкнено — букви лише написані": "The chord letters above the notes are played by a guitar, like an accompanist reading them. Off — the letters are only written",
+  "До місця гри": "Back to playback",
   "Місце гри": "Play position",
   "Місце гри: курсор іде нотами, такт, що звучить, підсвічено, сторінка гортається за рядками. Вимкнено — ноти стоять спокійно, нічого не світиться й не гортається": "Play position: a cursor moves through the notes, the bar being played is highlighted and the page turns line by line. Off — the score stays still: nothing lights up or scrolls",
   "Записати звук:": "Record the sound:",

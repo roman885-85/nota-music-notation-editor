@@ -16,6 +16,21 @@
   const g = globalThis
   const register = g.registerProcessor
 
+  /**
+   * Перемотали на паузі — стояти саме там. Секвенсор бібліотеки ставав на найближчу подію далі: довга нота чи пауза до
+   * неї пропускалась, гра починалась не звідти, звідки просили, а полоска місця гри за секунду перескакувала (27.12).
+   */
+  const standWhereAsked = (seq) => {
+    const setTimeTo = seq.setTimeTo
+    if (seq.__nota || typeof setTimeTo !== "function") return
+    seq.__nota = true
+    seq.setTimeTo = (time, ticks) => {
+      const ok = setTimeTo(time, ticks)
+      if (ok && ticks === undefined && seq.paused) seq.pausedTime = time
+      return ok
+    }
+  }
+
   g.registerProcessor = function (name, ctor) {
     if (name === "nota-live") return register.call(g, name, ctor)
     let hooked = ctor
@@ -30,6 +45,7 @@
           const core = this.core
           const seq = core && core.sequencers && core.sequencers[0]
           if (seq) {
+            standWhereAsked(seq)
             const st = g.__notaSeq || (g.__notaSeq = { frame: -1, t: 0, paused: true, rate: 1 })
             st.frame = currentFrame
             st.t = seq.currentTime

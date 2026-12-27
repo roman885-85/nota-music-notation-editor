@@ -128,7 +128,7 @@ export function NotaScore({
       {/* Своя область прокрутки: під час гри за нотою їде лише вона, а сторінка з
           темпом і тональністю стоїть (зауваження власника: «фокус уїжджає за нотою»). */}
       <div className="max-h-[75vh] overflow-y-auto overscroll-contain print:max-h-none print:overflow-visible rounded-2xl border border-border bg-white p-2 shadow-sm sm:p-4">
-        <ScoreView doc={doc} playing={player.cursor ? player.playingIds : []} cursor={playCursor(player)} followPlaying={false} onPick={onPick} lines={lines && breaks} />
+        <ScoreView doc={doc} cursor={playCursor(player)} onPick={onPick} lines={lines && breaks} />
       </div>
       <p className="text-xs text-muted-foreground">{t("Натисніть на ноту — музика заграє з неї. Тональність і темп змінюються лише для вас.")}</p>
       <div className="flex flex-wrap items-center gap-2">

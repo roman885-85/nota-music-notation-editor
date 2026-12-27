@@ -25,7 +25,7 @@ import type { AudioFormat } from "@/lib/nota/audio-export"
 import { EditorHints } from "./editor-hints"
 import { DURATIONS } from "./durations"
 import { NotePalette } from "./note-palette"
-import { PianoKeys, lineColor, type SoundingKey } from "./piano-keys"
+import { SoundingPiano } from "./sounding-piano"
 import { fretOnString, frettedKind, shiftString, withGuitarTab } from "@/lib/nota/guitar"
 import { Inspector } from "./inspector"
 import { GuitarPanel, NotationViewSwitch } from "./guitar-panel"
@@ -642,10 +642,26 @@ export function NotaEditor({ initial, onSave, saveLabel, noDraft, host = webHost
 
   const zoomBy = useCallback((d: number) => savePrefs({ ...prefs, zoom: d === 0 ? 100 : Math.max(60, Math.min(180, prefs.zoom + d)) }), [prefs])
 
+  /**
+   * Виділення, яке гра вже врахувала: «Грати» після паузи чи перемотування йде далі від риски. Виділили інше або
+   * змінили виділену ноту — грає з неї; після «Стоп» — теж із виділеної. Досі пауза й «Грати» щоразу вертали на
+   * виділене, а щойно відкриті ноти мають виділену найпершу ноту — і гра починалась спочатку (27.12).
+   */
+  const selKey = useMemo(() => JSON.stringify([sel, selEvent]), [sel, selEvent])
+  const selKeyRef = useRef(selKey)
+  selKeyRef.current = selKey
+  const playedSel = useRef("")
+  useEffect(() => {
+    if (player.status === "playing") playedSel.current = selKeyRef.current
+  }, [player.status])
+  useEffect(() => {
+    playedSel.current = selKeyRef.current
+  }, [player.seeks])
   const togglePlay = useCallback(() => {
-    if (player.status === "playing") player.pause()
-    else void player.play(sel && !sel.after ? eventId(sel.path) : undefined)
-  }, [player, sel])
+    if (player.status === "playing") return player.pause()
+    const from = player.status !== "paused" || playedSel.current !== selKey
+    void player.play(from && sel && !sel.after ? eventId(sel.path) : undefined)
+  }, [player, sel, selKey])
 
   const print = useCallback(async () => {
     try {
@@ -1026,24 +1042,6 @@ export function NotaEditor({ initial, onSave, saveLabel, noDraft, host = webHost
     if (!e || !("n" in e)) return []
     return e.n.map((x) => parsePitch(x)).filter((x): x is Pitch => !!x).map(midiOf)
   }, [selEvent])
-  /**
-   * Клавіші, що звучать: те, що чути (контрабас — октавою нижче запису), кожна партія своїм
-   * кольором (одна партія — червоним, як і було). Вимкнені в мікшері партії не світяться.
-   */
-  const multiLine = player.lines.length > 1
-  const soundingKeys = useMemo(
-    (): SoundingKey[] => player.playingKeys.map((k) => (multiLine ? { key: k.key, color: lineColor(k.line) } : k.key)),
-    [player.playingKeys, multiLine],
-  )
-  /** Партії, що звучать зараз, — підпис кольорів під клавіатурою. */
-  const soundingLines = useMemo(() => [...new Set(player.playingKeys.map((k) => k.line))].sort((a, b) => a - b), [player.playingKeys])
-  /** Межі клавіатури: звичайні 36–84, ширше — якщо п'єса звучить нижче чи вище (басові, піколо). */
-  const [pianoFrom, pianoTo] = useMemo(() => {
-    const r = player.soundRange
-    if (!r) return [36, 84]
-    return [Math.max(21, Math.min(36, Math.floor(r[0] / 12) * 12)), Math.min(108, Math.max(84, Math.ceil(r[1] / 12) * 12))]
-  }, [player.soundRange])
-
   const { key, mode } = docKey(doc)
   const problems = useMemo(() => E.checkMeasures(doc), [doc])
   const breaksHere = useMemo(() => hasLineBreaks(doc), [doc])
@@ -1265,9 +1263,7 @@ export function NotaEditor({ initial, onSave, saveLabel, noDraft, host = webHost
               onHide={() => savePrefs({ ...prefs, fretboard: false })}
               doc={doc}
               sel={sel}
-              // Звучні ноти — лише поки грає: на паузі підсвічення лишається в нотах, а гриф іде за вибраною
-              // нотою (власник 30.09: «при ручному переході по нотах лади не змінюються на поточне положення»).
-              playing={player.status === "playing" ? player.playingIds : []}
+              player={player}
               onFret={(string, midi, staff, chord) => {
                 // Shift чи «у ту саму долю» — нота в акорд на цій струні (до щойно введеної чи виділеної).
                 if (chord && sel && sel.path.s === staff && addChordNote(E.pitchOfMidi(midi, ctx[sel.path.m]?.key ?? key), string)) return
@@ -1300,29 +1296,15 @@ export function NotaEditor({ initial, onSave, saveLabel, noDraft, host = webHost
                   {t("у ту саму долю")}
                 </button>
               </p>
-              <PianoKeys
+              <SoundingPiano
+                player={player}
                 touch={touchOn}
                 stack={pianoStack}
-                from={pianoFrom}
-                to={pianoTo}
                 keySig={ctx[sel?.path.m ?? 0]?.key ?? key}
                 selected={selMidi}
-                sounding={soundingKeys}
                 disabled={!sel}
                 onKey={(p, _m, chord) => enterPitch(p, chord)}
               />
-              {/* Підпис кольорів — завжди той самий (усі партії), щоб блок не «стрибав» по висоті,
-                  коли партії вступають і замовкають; ті, що звучать зараз, — яскравіші. */}
-              {multiLine && (
-                <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 px-1 text-xs text-muted-foreground" aria-label={t("Кольори партій на клавіатурі")}>
-                  {player.lines.map((l, li) => (
-                    <span key={l.label} className={`flex items-center gap-1.5 transition-opacity ${soundingLines.includes(li) || !soundingLines.length ? "" : "opacity-45"}`}>
-                      <span className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: lineColor(li) }} aria-hidden="true" />
-                      {t(l.label)}
-                    </span>
-                  ))}
-                </div>
-              )}
             </div>
           )}
           <StatusLine doc={doc} sel={sel} ctx={ctx} inputMode={inputMode} problems={problems} onProblem={() => problems[0] && select({ path: { m: problems[0].m, s: problems[0].s, v: problems[0].v, i: 0 } })} />
@@ -1363,7 +1345,7 @@ export function NotaEditor({ initial, onSave, saveLabel, noDraft, host = webHost
             {review && review.length > 0 && <ReviewPanel items={review} storeKey={reviewKey} current={sel ? { m: sel.path.m, staff: sel.path.s } : null} onJump={jumpToReview} />}
             {/* Своя область прокрутки: під час гри за нотою їде лише вона, сторінка стоїть. */}
             <div className="max-h-[75vh] overflow-y-auto overscroll-contain print:max-h-none print:overflow-visible rounded-2xl border border-border bg-white p-2 shadow-[0_2px_12px_rgba(60,40,20,0.06)] sm:p-5">
-              <ScoreView doc={doc} selected={selectedIds} playing={player.cursor ? player.playingIds : []} cursor={playCursor(player)} followPlaying={false} onPick={onPick} zoom={prefs.zoom} lines={lines} onDrag={onNoteDrag} onContext={onScoreContext} onZoom={(z) => savePrefs({ ...prefs, zoom: z })} />
+              <ScoreView doc={doc} selected={selectedIds} cursor={playCursor(player)} onPick={onPick} zoom={prefs.zoom} lines={lines} onDrag={onNoteDrag} onContext={onScoreContext} onZoom={(z) => savePrefs({ ...prefs, zoom: z })} />
               {menu && menuView && <ScoreMenu x={menu.x} y={menu.y} title={menuView.title} entries={menuView.entries} onClose={closeMenu} />}
             </div>
             <div className="rounded-2xl border border-border bg-card p-3 sm:p-4">

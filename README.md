@@ -99,6 +99,7 @@ npm run dist:mac-arm64   # установники: dist:mac-arm64, dist:mac-x64,
 node tools/scan-ts/run.mjs ../../scripts/check-nota-edit.mts      # правки нот
 node tools/scan-ts/run.mjs ../nota-edit/edit-check.ts 40000 1     # 40 000 випадкових правок
 node tools/scan-ts/run.mjs ../../scripts/check-nota-guitar.mts    # гітара й табулатура
+node tools/sound/live/run.mjs ../../../scripts/check-nota-cursor.mts   # місце гри: годинник, такт, шлях риски
 node tools/scan-ts/run.mjs ../../scripts/fetch-sounds.mts         # звукові банки для перевірки звуку (~450 МБ)
 node tools/scan-ts/run.mjs ../../scripts/check-nota-sound.mts     # звук
 ```

@@ -21,6 +21,9 @@ import { lineSource, livePack, notesProgram } from "@/lib/nota/live/packs"
 import { volumeGain } from "@/lib/nota/live/level"
 import { liveAvailable, liveDebug, livePlayerFor, type LivePlayer, type LiveStatus } from "@/lib/nota/live/player"
 import type { Target } from "@/lib/nota/live/engine"
+import { playClock, type PlayClock } from "@/lib/nota/seq-clock"
+import { LINGER, occurrenceAt, soundingAt } from "./play-cursor"
+import { SoundingStore } from "./sounding"
 
 /** base — інструмент партії в самих нотах; якщо його змінили там, змінюється й звук (якщо в мікшері не вибрано інший). */
 export type LineState = { on: boolean; solo: boolean; volume: number; program: number; base: number }
@@ -31,6 +34,8 @@ export type PlayerState = {
   /** Завантаження звукового банку, 0…1 (null — не вантажиться). */
   progress: number | null
   position: number
+  /** Скільки разів перемотували: ноти щоразу стають до місця гри. */
+  seeks: number
   duration: number
   /** Відсотки від записаного темпу. */
   tempo: number
@@ -57,13 +62,8 @@ export type NotaPlayer = PlayerState & {
   lines: SoundLine[]
   mix: Record<string, LineState>
   timeline: Timeline | null
-  /** Ідентифікатори подій, що звучать зараз (для підсвічування). */
-  playingIds: string[]
-  /**
-   * Клавіші, що звучать зараз, з партією (індекс у lines): для клавіатури — кожна партія своїм
-   * кольором. Лише чутні партії (вимкнені в мікшері й заглушені «соло» інших — ні).
-   */
-  playingKeys: { key: number; line: number }[]
+  /** Що звучить зараз (клавіатура, гриф) — useSounding. */
+  sounding: SoundingStore
   /** Найнижча й найвища клавіша, що звучать у п'єсі (для меж клавіатури); null — нот немає. */
   soundRange: [number, number] | null
   play: (fromId?: string) => Promise<void>
@@ -77,11 +77,8 @@ export type NotaPlayer = PlayerState & {
   setVerses: (on: boolean) => void
   setPedal: (on: boolean) => void
   setCursor: (on: boolean) => void
-  /**
-   * Час у п'єсі, який зараз чути, секунди: двигун рахує звук наперед на затримку виходу (динаміки — сотні
-   * мілісекунд, Bluetooth — до 0,2 с), і без поправки курсор і підсвічування бігли б попереду звуку.
-   */
-  now: () => number
+  /** Годинник гри: котру мить п'єси чути зараз (lib/nota/seq-clock.ts) — за ним іде риска місця гри. */
+  clock: () => PlayClock
   /** Кнопка «Педаль» щось змінює: у нотах є партія фортепіано, де педаль не позначено (lib/nota/midi.ts pedalChoice). */
   pedalUseful: boolean
   /**
@@ -241,12 +238,27 @@ function pauseSettled(eng: Engine, at: number): Promise<void> {
   })
 }
 
+/**
+ * З якої миті грати виділене: нота — трохи раніше, ніж вступає; пауза — з початку її такту. З повторами й куплетами
+ * подія звучить кілька разів — той раз, що найближчий до near: натиснули на ноту в другому куплеті — грає другий.
+ */
+function placeOf(tl: Timeline, id: string, near: number): number | null {
+  const notes = tl.events.filter((e) => e.id === id).map((e) => e.start - 0.02)
+  const measure = Number(/^e(\d+)_/.exec(id)?.[1] ?? NaN)
+  const at = notes.length ? notes : tl.measures.filter((m) => m.index === measure).map((m) => m.start)
+  if (!at.length) return null
+  const best = at.reduce((a, b) => (Math.abs(b - near) < Math.abs(a - near) ? b : a))
+  // Найперше в п'єсі — з самого початку: разом із відліком такту.
+  return best <= tl.measures[0].start + 0.05 ? 0 : best
+}
+
 export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
   const [state, setState] = useState<PlayerState>({
     status: "idle",
     error: null,
     progress: null,
     position: 0,
+    seeks: 0,
     duration: 0,
     tempo: 100,
     metronome: false,
@@ -263,8 +275,7 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
     if (prefs.pedal) setState((s) => ({ ...s, pedal: true }))
     if (prefs.cursor === false) setState((s) => ({ ...s, cursor: false }))
   }, [])
-  const [playingIds, setPlayingIds] = useState<string[]>([])
-  const [playingKeys, setPlayingKeys] = useState<{ key: number; line: number }[]>([])
+  const [sounding] = useState(() => new SoundingStore())
   /**
    * Живі ноти (lib/nota/live; власник 26.12: «Встраивай»): інструменти, чиї пакети записів живих виконань є в
    * програмі, — їхні звичайні ноти грає рушій живих нот, а не банк. null — ще не знаємо чи живих нот тут немає
@@ -284,6 +295,8 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
   const liveRef = useRef<LivePlayer | null>(null)
   /** Кожна «Грати», «Пауза» й «Стоп» — новий номер: те, що чекало на готовність звуку, бачить, що його вже не чекають. */
   const turnRef = useRef(0)
+  /** Звідки піде гра, поки звук ще вантажиться: риска місця гри вже там. */
+  const startRef = useRef(0)
   /** Гру притримано, поки рахується звук живих рядків (перемотування, новий темп). */
   const holdRef = useRef(false)
   /** Скільки станів поспіль звуковий потік живих нот не бачить секвенсора. */
@@ -542,35 +555,30 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
     // була (без цього курсор і підсвічування бігли б по цих нотах з часом чужої пісні). Поки свої ноти
     // вантажаться (busy) чи двигун між піснями (song ще нема) — це не чужа гра.
     if (eng.song && loadedRef.current && eng.song.key !== loadedRef.current && busyRef.current === 0) {
-      setPlayingIds([])
-      setPlayingKeys([])
+      sounding.clear()
       liveDebug("tick-foreign", { song: eng.song.key, loaded: loadedRef.current })
       if (stateRef.current.status === "playing") stateRef.current = { ...stateRef.current, status: "paused" }
       setState((s) => (s.status === "playing" ? { ...s, status: "paused" } : s))
       return
     }
-    const t = eng.seq.currentHighResolutionTime
-    // Що світиться — за тим, що чути (з поправкою на затримку звуку), а кінець п'єси — за двигуном.
-    const heard = eng.seq.paused ? t : Math.max(0, t - outputLag(eng))
-    const ids: string[] = []
-    const keys: { key: number; line: number }[] = []
+    const t = eng.seq.currentTime
+    // Що світиться — за тим, що чути (звук іще йде до динаміків), а кінець п'єси — за двигуном. Перші миті після
+    // «Грати» чути ще тишу — світиться те, з чого почнеться.
+    const clock = playClock(eng.ctx, eng.seq)
+    const heard = Math.max(0, clock.t, clock.from)
     // Чутні партії: увімкнені й не заглушені «соло» інших.
     const anySolo = Object.values(mixRef.current).some((m) => m.solo)
     const audible = tl.lines.map((l) => {
       const m = mixRef.current[l.label]
       return !m || (m.on && (!anySolo || m.solo))
     })
-    // Події відсортовані за початком; беремо ті, що звучать зараз.
-    // Нота світиться, поки звучить, і ще мить після (між нотами ноти не «блимають»).
-    for (const e of tl.events) {
-      if (e.start > heard) break
-      if (e.end + 0.15 <= heard) continue
-      if (!ids.includes(e.id)) ids.push(e.id)
-      // Клавіша — лише поки нота справді звучить (без «миті після»): інакше повторена нота не блимає.
-      if (audible[e.line] && e.end > heard) for (const key of e.keys) keys.push({ key, line: e.line })
-    }
-    setPlayingIds((prev) => (prev.length === ids.length && prev.every((x, i) => x === ids[i]) ? prev : ids))
-    setPlayingKeys((prev) => (prev.length === keys.length && prev.every((x, i) => x.key === keys[i].key && x.line === keys[i].line) ? prev : keys))
+    // Нота світиться, поки звучить, і ще мить після (між нотами ноти не «блимають»), а клавіша — лише поки нота
+    // справді звучить: інакше повторена нота не блимала б.
+    const events = soundingAt(tl, heard, LINGER)
+    sounding.set({
+      ids: [...new Set(events.map((e) => e.id))],
+      keys: events.filter((e) => audible[e.line] && e.end > heard).flatMap((e) => e.keys.map((key) => ({ key, line: e.line }))),
+    })
     // Позиція — раз на ~¼ с: кожна зміна стану перемальовує весь редактор, і на старому Mac підсвічування
     // нот та гриф не встигали за звуком (власник 30.09: «відображення на табі із затримкою»).
     setState((s) => (Math.abs(s.position - t) > 0.25 ? { ...s, position: t } : s))
@@ -586,8 +594,7 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
         if (eng.seq.isFinished || t >= tl.duration - 1) ended = true
         else {
           liveDebug("tick-stalled", { t, busy: busyRef.current })
-          setPlayingIds([])
-          setPlayingKeys([])
+          sounding.clear()
           if (stateRef.current.status === "playing") stateRef.current = { ...stateRef.current, status: "paused", position: t }
           setState((s) => (s.status === "playing" ? { ...s, status: "paused", position: t } : s))
           return
@@ -600,12 +607,11 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
       eng.seq.pause()
       eng.seq.currentTime = 0
       setState((s) => ({ ...s, status: "idle", position: 0 }))
-      setPlayingIds([])
-      setPlayingKeys([])
+      sounding.clear()
       return
     }
     rafRef.current = requestAnimationFrame(tick)
-  }, [])
+  }, [sounding])
 
   const ensureLoaded = useCallback(async (): Promise<Engine | null> => {
     if (!built) return null
@@ -688,16 +694,23 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
       const fromStart = stateRef.current.status === "idle"
       liveDebug("play", { from: fromId ?? null, status: stateRef.current.status })
       const turn = ++turnRef.current
+      const ours = loadedRef.current !== "" && engRef.current?.song?.key === loadedRef.current
+      const now = fromStart ? 0 : ours ? engRef.current!.seq.currentTime : stateRef.current.position
+      const place = () => (fromId && timelineRef.current ? placeOf(timelineRef.current, fromId, now) : null)
+      startRef.current = place() ?? now
+      let { seeks } = stateRef.current
       setState((s) => ({ ...s, status: "loading", error: null }))
       try {
         const eng = await ensureLoaded()
         if (!eng) return
-        const tl = timelineRef.current
-        let at: number | null = null
-        if (fromId && tl) {
-          const ev = tl.events.find((e) => e.id === fromId)
-          if (ev) at = Math.max(0, ev.start - 0.02)
-        } else if (fromStart) at = 0
+        let at = place() ?? (fromStart ? 0 : null)
+        /** Поки вантажилось, перемотали — грати звідти. */
+        const moved = () => {
+          if (stateRef.current.seeks === seeks) return false
+          ;({ seeks, position: at } = stateRef.current)
+          return true
+        }
+        moved()
         if (at !== null) eng.seq.currentTime = at
         // Гітара по струнах грає з місця паузи: проба інструмента могла забрати канал струни (11–15) — секвенсор ставить
         // пресети струн заново, якими вони мають бути в цю мить (приглушення чи відкрита струна).
@@ -709,9 +722,11 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
         // Живі рядки: спершу їхній звук від цього місця, тоді музика — усі вступають разом.
         const live = liveRef.current
         if (live?.active) {
-          await live.ready(at ?? eng.seq.currentTime, "play")
-          // Поки чекали, натиснули «Пауза» чи «Стоп» — не грати.
-          if (turn !== turnRef.current) return
+          do {
+            await live.ready(at ?? eng.seq.currentTime, "play")
+            // Поки чекали, натиснули «Пауза» чи «Стоп» — не грати.
+            if (turn !== turnRef.current) return
+          } while (moved())
         }
         eng.seq.play()
         setState((s) => ({ ...s, status: "playing" }))
@@ -727,14 +742,16 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
   const pause = useCallback(() => {
     liveDebug("pause")
     turnRef.current++
-    engRef.current?.seq.pause()
+    const eng = engRef.current
+    eng?.seq.pause()
     liveRef.current?.hush()
     cancelAnimationFrame(rafRef.current)
     // Одразу й у stateRef, не чекаючи перемальовування: перезавантаження нот, що йде паралельно
     // (continueReady), інакше бачило «playing» і пускало гру знову (12.12: вибір інструмента в мікшері
     // ставить гру на паузу й грає пробу — а музика йшла далі під пробою, хоча кнопка показувала «Грати»).
-    stateRef.current = { ...stateRef.current, status: "paused" }
-    setState((s) => ({ ...s, status: "paused" }))
+    const position = eng && eng.song?.key === loadedRef.current ? eng.seq.currentTime : stateRef.current.position
+    stateRef.current = { ...stateRef.current, status: "paused", position }
+    setState((s) => ({ ...s, status: "paused", position }))
   }, [])
 
   const stop = useCallback(() => {
@@ -747,11 +764,10 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
     }
     liveRef.current?.hush()
     cancelAnimationFrame(rafRef.current)
-    setPlayingIds([])
-    setPlayingKeys([])
+    sounding.clear()
     stateRef.current = { ...stateRef.current, status: "idle", position: 0 }
     setState((s) => ({ ...s, status: "idle", position: 0 }))
-  }, [])
+  }, [sounding])
 
   /**
    * Посеред гри змінились ноти, інструмент чи банк — довести все до ладу (ensureLoaded: ноти наново й
@@ -770,6 +786,8 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
           try {
             const now = eng.seq.currentTime
             const pos = at !== undefined && now < at - 0.25 ? at : now
+            // Поки ноти перезавантажуються, риска стоїть тут.
+            stateRef.current = { ...stateRef.current, position: pos }
             await ensureLoaded()
             if (Math.abs(eng.seq.currentTime - pos) > 0.05) eng.seq.currentTime = pos
             // Живі рядки нової партитури — спершу їхній звук від цього місця.
@@ -801,17 +819,20 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
     engRef.current?.seq.pause()
   }, [])
 
-  const now = useCallback((): number => {
+  const clock = useCallback((): PlayClock => {
     const eng = engRef.current
+    const s = stateRef.current
+    const still = (t: number): PlayClock => ({ t, from: t, rate: 0 })
+    if (s.status === "loading") return still(startRef.current)
     // Двигун зараз з чужою піснею (інший програвач сторінки) чи ще без нот — місце з повзунка.
-    if (!eng || !loadedRef.current || eng.song?.key !== loadedRef.current) return stateRef.current.position
-    const t = eng.seq.currentHighResolutionTime
-    return eng.seq.paused ? t : Math.max(0, t - outputLag(eng))
+    if (!eng || !loadedRef.current || eng.song?.key !== loadedRef.current) return still(s.position)
+    return playClock(eng.ctx, eng.seq)
   }, [])
 
   const seek = useCallback((seconds: number) => {
     const eng = engRef.current
     const at = Math.max(0, seconds)
+    startRef.current = at
     const live = liveRef.current
     if (eng && loadedRef.current && live?.active && stateRef.current.status === "playing" && !eng.seq.paused && !holdRef.current) {
       // Гра йде, а є живі рядки: спершу їхній звук від нового місця, тоді всі інструменти вступають разом.
@@ -825,7 +846,8 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
         if (eng.seq.paused) eng.seq.play()
       })
     } else if (eng && loadedRef.current) eng.seq.currentTime = at
-    setState((s) => ({ ...s, position: seconds }))
+    // Перемотали ще до «Грати» — гра стоїть там, як на паузі: риску видно, і почнеться звідти (досі починалась спочатку).
+    setState((s) => ({ ...s, status: s.status === "idle" ? "paused" : s.status, position: at, seeks: s.seeks + 1 }))
   }, [])
 
   const setTempo = useCallback((percent: number) => {
@@ -1101,16 +1123,14 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
   // Котрий куплет звучить: за тактом, у якому зараз позиція.
   const chordLine = lines.find((l) => l.chords)
   const tl = built?.timeline
-  const currentVerse =
-    tl && tl.passes > 1 ? (tl.measures.find((m) => state.position >= m.start && state.position < m.end)?.pass ?? 0) + 1 : null
+  const currentVerse = tl && tl.passes > 1 ? (tl.measures[occurrenceAt(tl, state.position)]?.pass ?? 0) + 1 : null
 
   return {
     ...state,
     lines,
     mix,
     timeline: built?.timeline ?? null,
-    playingIds,
-    playingKeys,
+    sounding,
     soundRange,
     play,
     pause,
@@ -1129,7 +1149,7 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
       setState((s) => ({ ...s, cursor: on }))
       writePlayerPrefs({ cursor: on })
     },
-    now,
+    clock,
     pedalUseful,
     chords: !!chordLine && (mix[lineKey(chordLine)]?.on ?? true),
     setChords: (on) => {
@@ -1150,16 +1170,6 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
 /** Що програвач пам'ятає в браузері: на сайті й у програмі, для всіх нот. */
 const PLAYER_PREFS = "nota:player:v1"
 type PlayerPrefs = { pedal?: boolean; chords?: boolean; cursor?: boolean }
-
-/**
- * На скільки секунд п'єси звук відстає від двигуна: затримка виходу (outputLatency — до динаміків, Bluetooth — до
- * 0,2 с; baseLatency — буфер самого звуку), помножена на темп (у п'єсі час іде швидше чи повільніше).
- */
-function outputLag(eng: Engine): number {
-  const ctx = eng.ctx as AudioContext & { outputLatency?: number }
-  const lag = (ctx.outputLatency || 0) + (ctx.baseLatency || 0)
-  return Math.min(0.5, lag) * (eng.seq.playbackRate || 1)
-}
 
 function readPlayerPrefs(): PlayerPrefs {
   try {

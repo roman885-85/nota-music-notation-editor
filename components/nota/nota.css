@@ -8,6 +8,18 @@
 .nota-score svg {
   color: #111;
 }
+/* Рядок нот (components/nota/score-view.tsx SvgPages) за межами екрана браузер не розкладає й не малює: партитура на 34
+   партії — 47 рядків по 3–4 тисячі елементів. Висоту тримає aspect-ratio з розмірів рисунка, тож прокрутка не стрибає.
+   Запас довкола — щоб не обрізати ліги й написи, які трохи виступають. */
+.nota-page {
+  content-visibility: auto;
+  overflow-clip-margin: 40px;
+}
+@media print {
+  .nota-page {
+    content-visibility: visible;
+  }
+}
 /* Текст у нотах (слова, назви партій, темп) — Tinos: вільний шрифт (SIL OFL) з тими ж
    ширинами літер, що й Times, за якими Verovio розставляє слова (lib/nota/text-proxy.ts).
    Без нього на телефонах, де немає Times, слова наїжджали б одне на одне. Ті самі
@@ -76,7 +88,8 @@
   fill: #dc2626;
   color: #dc2626;
 }
-/* Курсор місця гри (як у Songsterr, components/nota/play-cursor.ts): риска й такт, що звучить. */
+/* Курсор місця гри (як у Songsterr, components/nota/play-strip.ts): риска й такт, що звучить. Рухає їх браузер окремими
+   шарами — ноти під ними не перемальовуються. */
 .nota-score .nota-cursor {
   background: rgba(13, 148, 136, 0.9);
   box-shadow: 0 0 6px rgba(13, 148, 136, 0.5);
@@ -84,6 +97,7 @@
 }
 .nota-score .nota-cursor-bar {
   background: rgba(13, 148, 136, 0.08);
+  transform-origin: 0 0;
   will-change: transform;
 }
 .nota-score g.note,

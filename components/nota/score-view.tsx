@@ -1,14 +1,16 @@
 "use client"
 
-import { memo, useEffect, useMemo, useRef, useState } from "react"
-import { Loader2 } from "lucide-react"
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { Loader2, LocateFixed } from "lucide-react"
 import { useT } from "@/components/i18n/lang-provider"
 import { toMei } from "@/lib/nota/mei"
 import { restoreTexts } from "@/lib/nota/text-proxy"
 import type { NotaDoc } from "@/lib/nota/types"
 import { ZOOM_MAX, ZOOM_MIN } from "./touch-ui"
 import { renderMei } from "./verovio"
-import { CursorGeometry, cursorAt, occurrenceAt, scrollBoxOf, type PlayCursor } from "./play-cursor"
+import type { PlayCursor } from "./play-cursor"
+import { PlayStrip } from "./play-strip"
+import { ScoreIndex } from "./score-index"
 
 /**
  * Перетягнута нота (власник 25.11: «перетягувати ноти по нотному стану»): угору-вниз — висота на стільки ступенів
@@ -32,11 +34,9 @@ export type ScoreContext = { x: number; y: number; id: string | null; staff: { m
 export function ScoreView({
   doc,
   selected = [],
-  playing = [],
   onPick,
   zoom = 100,
   lines = false,
-  followPlaying = true,
   cursor = null,
   className = "",
   onDrag,
@@ -46,18 +46,16 @@ export function ScoreView({
   doc: NotaDoc
   /** Ідентифікатори виділених подій або нот акорду. */
   selected?: string[]
-  playing?: string[]
   onPick?: (id: string, event: MouseEvent) => void
   /** Відсотки масштабу. */
   zoom?: number
   /** «Рядки як у нотах» — записані переноси рядків (components/nota/view-prefs.ts). */
   lines?: boolean
-  followPlaying?: boolean
   /**
-   * Курсор місця гри, як у Songsterr (components/nota/play-cursor.ts): риска йде тактом, такт підсвічено, прокрутка —
-   * за рядками. Задано — стеження за нотою (followPlaying) не діє: його робить курсор. null — курсора немає.
+   * Місце гри, як у Songsterr (components/nota/play-strip.ts): риска йде тактом, такт і ноти, що звучать, підсвічено,
+   * прокрутка — за рядками. null — не показувати.
    */
-  cursor?: (PlayCursor & { position: number }) | null
+  cursor?: PlayCursor | null
   className?: string
   /** Перетягування нот (редактор): мишею — будь-яку, пальцем — виділену (інакше палець не гортав би ноти). */
   onDrag?: (d: NoteDrag) => void
@@ -68,17 +66,15 @@ export function ScoreView({
 }) {
   const t = useT()
   const boxRef = useRef<HTMLDivElement>(null)
-  // Поки людина щось робить — стеження за нотою не заважає їй (див. FOLLOW_PAUSE_MS).
-  const followPausedUntil = useRef(0)
-  // Курсор місця гри: риска, такт, розміри нот і стан стеження (play-cursor.ts).
+  // Місце гри: риска, такт і «скло» над нотами (play-strip.ts); покажчик намальованих нот — наново після малювання.
   const frameRef = useRef<HTMLDivElement>(null)
   const lineRef = useRef<HTMLDivElement>(null)
   const barRef = useRef<HTMLDivElement>(null)
-  const geoRef = useRef<(CursorGeometry & { w: number; h: number }) | null>(null)
-  const follow = useRef({ on: true, force: false, sys: null as Element | null, idx: -1, t: 0, ours: 0, occ: 0 })
-  const cursorRef = useRef(cursor)
-  cursorRef.current = cursor
-  const cursorOn = !!cursor
+  const glassRef = useRef<HTMLDivElement>(null)
+  const backRef = useRef<HTMLButtonElement>(null)
+  const stripRef = useRef<PlayStrip | null>(null)
+  const indexRef = useRef<ScoreIndex | null>(null)
+  const index = useCallback(() => (indexRef.current ??= new ScoreIndex(boxRef.current!)), [])
   const [width, setWidth] = useState(0)
   const [pages, setPages] = useState<string[] | null>(null)
   const [error, setError] = useState("")
@@ -133,143 +129,34 @@ export function ScoreView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mei, texts, width, zoom, lines])
 
-  // Підсвічування: класи на групах SVG з нашими ідентифікаторами.
-  useEffect(() => {
-    const el = boxRef.current
-    if (!el || !pages) return
-    el.querySelectorAll(".nota-sel").forEach((n) => n.classList.remove("nota-sel"))
-    for (const id of selected) findAll(el, id).forEach((n) => n.classList.add("nota-sel"))
-  }, [selected, pages])
-
-  useEffect(() => {
-    const el = boxRef.current
-    if (!el || !pages) return
-    el.querySelectorAll(".nota-play").forEach((n) => n.classList.remove("nota-play"))
-    let first: Element | null = null
-    for (const id of playing)
-      findAll(el, id).forEach((n) => {
-        n.classList.add("nota-play")
-        first ??= n
-      })
-    if (first && followPlaying && !cursorOn && Date.now() >= followPausedUntil.current) keepInView(first as Element)
-  }, [playing, pages, followPlaying, cursorOn])
-
-  // ── Курсор місця гри (як у Songsterr) ──
-  useEffect(() => {
-    geoRef.current = null
-  }, [pages, width, zoom, lines])
-  // «Грати» після паузи чи зупинки — одразу до курсора (Songsterr: «pause and press Play»).
-  const cursorPlaying = !!cursor?.playing
-  useEffect(() => {
-    if (!cursorPlaying) return
-    follow.current.on = true
-    follow.current.force = true
-  }, [cursorPlaying])
-  const cursorTimeline = cursor?.timeline ?? null
-  const cursorPosition = cursor && !cursor.playing ? cursor.position : -1
-  useEffect(() => {
-    const line = lineRef.current
-    const bar = barRef.current
-    const frame = frameRef.current
-    const box = boxRef.current
-    const hide = () => {
-      if (line) line.style.opacity = "0"
-      if (bar) bar.style.opacity = "0"
-    }
-    if (!cursorOn || !cursorTimeline || !pages || !line || !bar || !frame || !box) {
-      hide()
-      return
-    }
-    let raf = 0
-    const f = follow.current
-    const step = () => {
-      const cur = cursorRef.current
-      if (!cur) return hide()
-      const fr = frame.getBoundingClientRect()
-      let geo = geoRef.current
-      // Ноти перемалювались чи блок змінив розмір — міряємо наново.
-      if (!geo || geo.w !== Math.round(fr.width) || geo.h !== Math.round(fr.height)) {
-        geo = Object.assign(new CursorGeometry(box, frame, findAll), { w: Math.round(fr.width), h: Math.round(fr.height) })
-        geoRef.current = geo
-      }
-      const t = cur.now()
-      f.occ = occurrenceAt(cur.timeline, t, f.occ)
-      const at = f.occ >= 0 ? cursorAt(geo, cur.timeline, f.occ, t) : null
-      if (!at) hide()
-      else {
-        const { m } = at
-        line.style.opacity = "1"
-        line.style.transform = `translate(${at.x - 1.5}px, ${m.top - 8}px)`
-        line.style.height = `${m.bottom - m.top + 16}px`
-        bar.style.opacity = "1"
-        bar.style.transform = `translate(${m.left}px, ${m.top - 8}px)`
-        bar.style.width = `${m.right - m.left}px`
-        bar.style.height = `${m.bottom - m.top + 16}px`
-        const sys = m.system
-        if (sys && (sys !== f.sys || f.force)) {
-          const idx = geo.systems.indexOf(sys)
-          // Стеження вимкнула прокрутка людини — вертається на зміні рядка, якщо гра стрибнула назад або з рядка, який
-          // щойно лишили, видно хоч половину.
-          if (!f.on && f.sys && sys !== f.sys && (t < f.t - 0.3 || idx < f.idx || halfVisible(f.sys))) f.on = true
-          if (f.on && cur.playing) {
-            f.ours = performance.now() + 1200
-            showLines(sys, geo.systems[idx + 1] ?? null, f.force)
-          }
-          f.sys = sys
-          f.idx = idx
-          f.force = false
-        }
-      }
-      f.t = t
-      if (cur.playing) raf = requestAnimationFrame(step)
-    }
-    step()
-    return () => cancelAnimationFrame(raf)
-  }, [cursorOn, cursorPlaying, cursorTimeline, cursorPosition, pages])
-  // Людина гортає сама (коліщатко, палець, смуга прокрутки, клавіші) — стеження стає (і через п'ять секунд не вертається).
-  useEffect(() => {
-    if (!cursorOn) return
-    const tops = new WeakMap<object, number>()
-    const off = () => {
-      if (performance.now() >= follow.current.ours) follow.current.on = false
-    }
-    const wheel = (e: WheelEvent) => {
-      if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) follow.current.on = false
-    }
-    const scroll = (e: Event) => {
-      const target = e.target === document ? document : (e.target as Element)
-      const top = target === document ? window.scrollY : (target as Element).scrollTop
-      const was = tops.get(target)
-      tops.set(target, top)
-      // Лише вертикальна прокрутка: клавіатура фортепіано гортається вбік сама.
-      if (was !== undefined && Math.abs(was - top) >= 1) off()
-    }
-    const opts = { passive: true, capture: true } as const
-    window.addEventListener("wheel", wheel, opts)
-    window.addEventListener("scroll", scroll, opts)
+  // ── Місце гри (як у Songsterr) ──
+  useLayoutEffect(() => {
+    const strip = new PlayStrip({ frame: frameRef.current!, notes: boxRef.current!, line: lineRef.current!, bar: barRef.current!, glass: glassRef.current!, back: backRef.current! }, index)
+    stripRef.current = strip
     return () => {
-      window.removeEventListener("wheel", wheel, opts)
-      window.removeEventListener("scroll", scroll, opts)
+      strip.destroy()
+      stripRef.current = null
     }
-  }, [cursorOn])
-
-  /**
-   * Рух людини зупиняє стеження на кілька секунд. Інакше під час гри сторінка
-   * весь час їде за нотою — і темп, тональність чи гучність неможливо
-   * натиснути: кнопка тікає з-під пальця. Слухаємо лише те, що робить саме
-   * людина (коліщатко, дотик, клавіші, натиск), — власна плавна прокрутка
-   * таких подій не породжує й себе не глушить.
-   */
+  }, [index])
+  // Ноти перемальовано — до показу на екрані: ні риска, ні підсвічування не блимають.
+  useLayoutEffect(() => {
+    indexRef.current = null
+    stripRef.current?.drawn()
+  }, [pages])
+  const cursorRef = useRef(cursor)
+  cursorRef.current = cursor
   useEffect(() => {
-    const mark = () => {
-      followPausedUntil.current = Date.now() + FOLLOW_PAUSE_MS
-    }
-    const opts = { passive: true, capture: true } as const
-    for (const ev of USER_EVENTS) window.addEventListener(ev, mark, opts)
-    return () => {
-      for (const ev of USER_EVENTS) window.removeEventListener(ev, mark, opts)
-    }
-  }, [])
+    stripRef.current?.show(cursorRef.current)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [!cursor, cursor?.timeline, cursor?.playing, cursor?.loading, cursor?.seeks])
+
+  // Виділене: клас на групах SVG з нашими ідентифікаторами.
+  useEffect(() => {
+    if (!pages) return
+    const els = selected.flatMap((id) => index().find(id))
+    for (const el of els) el.classList.add("nota-sel")
+    return () => els.forEach((el) => el.classList.remove("nota-sel"))
+  }, [selected, pages, index])
 
   // ── Перетягування ноти ──
   const drag = useRef<Drag | null>(null)
@@ -529,6 +416,7 @@ export function ScoreView({
       {/* Курсор місця гри: такт, що звучить, і риска (під нотами — не заважає натискати на них). */}
       <div ref={barRef} className="nota-cursor-bar pointer-events-none absolute left-0 top-0 z-0 rounded-md opacity-0 print:hidden" aria-hidden="true" />
       <div ref={lineRef} className="nota-cursor pointer-events-none absolute left-0 top-0 z-[2] w-[3px] rounded-full opacity-0 print:hidden" aria-hidden="true" />
+      <div ref={glassRef} className="pointer-events-none absolute inset-0 z-[3] print:hidden" aria-hidden="true" />
       <div
         ref={boxRef}
         onClick={onClick}
@@ -542,6 +430,18 @@ export function ScoreView({
       >
         {pages && <SvgPages pages={pages} />}
       </div>
+      {/* Прогорнули ноти, а гра йде деінде — назад до риски (показує й ставить на місце play-strip.ts). */}
+      <button
+        ref={backRef}
+        type="button"
+        onClick={() => stripRef.current?.toPlace()}
+        className="fixed left-0 top-0 z-[20] inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-lg hover:opacity-90 print:hidden"
+        style={HIDDEN}
+      >
+        {/* Колір — кнопки: рисунки в нотах чорні (nota.css). */}
+        <LocateFixed className="h-4 w-4" style={INHERIT} aria-hidden="true" />
+        {t("До місця гри")}
+      </button>
       {onZoom && (
         <span
           ref={badgeRef}
@@ -561,28 +461,41 @@ export function ScoreView({
   )
 }
 
+/** Сталий об'єкт: перемальовування компонента не ховає кнопки, яку показав play-strip.ts. */
+const HIDDEN = { display: "none" } as const
+const INHERIT = { color: "inherit" } as const
+
 /**
- * Сторінки SVG окремим компонентом: програвач оновлює сторінку десятки разів
- * на секунду, а ноти не повинні перевставлятися (інакше зникає підсвічування).
+ * Рисунки рядків нот — окремим компонентом: стан редактора змінюється часто, а ноти не повинні перевставлятися (інакше
+ * зникає підсвічування). Висота — наперед з розмірів рисунка: рядок за екраном браузер не розкладає (nota.css .nota-page).
  */
 const SvgPages = memo(function SvgPages({ pages }: { pages: string[] }) {
   return (
     <>
-      {pages.map((svg, i) => (
-        <div key={i} dangerouslySetInnerHTML={{ __html: svg }} />
-      ))}
+      {pages.map((svg, i) => {
+        const size = /<svg[^>]*? viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(svg)
+        return <div key={i} className="nota-page" style={size ? { aspectRatio: `${size[1]} / ${size[2]}` } : undefined} dangerouslySetInnerHTML={{ __html: svg }} />
+      })}
     </>
   )
 })
 
-function findAll(root: HTMLElement, id: string): Element[] {
-  const out = [...root.querySelectorAll(`[data-id="${id}"]`)]
-  // Цифри табулатури тієї ж ноти (lib/nota/mei.ts: «Y{подія}f{номер у акорді}») — світяться разом із нею.
-  const tab = /^(e[\d_]+?)(?:n(\d+))?$/.exec(id)
-  if (tab) out.push(...root.querySelectorAll(tab[2] !== undefined ? `[data-id="Y${tab[1]}f${tab[2]}"]` : `[data-id^="Y${tab[1]}f"]`))
-  if (out.length) return out
-  const el = root.querySelector(`[id="${id}"]`)
-  return el ? [el] : []
+/**
+ * Рядки нот біля висоти y: ближчі за 60 px, а немає таких — найближчий. Далеких не чіпаємо: за екраном браузер їх не
+ * розкладає, і питати їхні розміри — змусити його.
+ */
+function rowsNear(root: Element, y: number): Element[] {
+  const rows = [...root.children].map((el) => {
+    const r = el.getBoundingClientRect()
+    return { el, d: Math.max(r.top - y, y - r.bottom, 0) }
+  })
+  const least = Math.min(...rows.map((r) => r.d))
+  return rows.filter((r) => r.d <= Math.max(60, least)).map((r) => r.el)
+}
+
+/** Елементи нот біля висоти y. */
+function elementsNear<T extends Element = Element>(root: Element, y: number, selector: string): T[] {
+  return rowsNear(root, y).flatMap((row) => [...row.querySelectorAll<T>(selector)])
 }
 
 type Drag = {
@@ -635,7 +548,7 @@ function measureColumns(g: Element): { id: string; x: number }[] {
 /** Виділена нота (група ноти чи акорду) не далі за max px від точки — для дотику пальцем поруч із нею. */
 function selectedNear(root: Element, x: number, y: number, max: number): SVGGraphicsElement | null {
   let best: { el: SVGGraphicsElement; d: number } | null = null
-  root.querySelectorAll<SVGGraphicsElement>("g.note.nota-sel, g.chord.nota-sel").forEach((el) => {
+  elementsNear<SVGGraphicsElement>(root, y, "g.note.nota-sel, g.chord.nota-sel").forEach((el) => {
     const r = el.getBoundingClientRect()
     const dx = Math.max(r.left - x, 0, x - r.right)
     const dy = Math.max(r.top - y, 0, y - r.bottom)
@@ -645,130 +558,13 @@ function selectedNear(root: Element, x: number, y: number, max: number): SVGGrap
   return (best as { el: SVGGraphicsElement; d: number } | null)?.el ?? null
 }
 
-/** Скільки стеження мовчить після дії людини. */
-const FOLLOW_PAUSE_MS = 5000
-const USER_EVENTS = ["wheel", "touchmove", "pointerdown", "keydown"] as const
-
-/** Найближча область прокрутки над нотами (якщо ноти в своєму вікні). */
-function scrollBox(el: Element): HTMLElement | null {
-  for (let p = el.parentElement; p; p = p.parentElement) {
-    const oy = getComputedStyle(p).overflowY
-    if ((oy === "auto" || oy === "scroll") && p.scrollHeight > p.clientHeight + 4) return p
-  }
-  return null
-}
-
-/**
- * Яка смуга нот справді видна людині: перетин області нот (чи вікна) з екраном мінус те, що лежить поверх —
- * прилипла панель редактора, шапка сайту, палітра внизу на телефоні. Міряємо точками по висоті: чи зверху в них
- * лежать самі ноти. Найдовша така смуга — видна частина.
- */
-function visibleBand(box: HTMLElement | null, x: number): { top: number; bottom: number } {
-  const area = box ? box.getBoundingClientRect() : { top: 0, bottom: window.innerHeight }
-  const top = Math.max(area.top, 0)
-  const bottom = Math.min(area.bottom, window.innerHeight)
-  let best = { top, bottom: top }
-  let run: { top: number; bottom: number } | null = null
-  for (let y = top + 2; y < bottom; y += 14) {
-    const hit = document.elementFromPoint(x, y)
-    const ours = !!hit && (box ? box.contains(hit) : !!hit.closest(".nota-score"))
-    if (ours) {
-      run ??= { top: y, bottom: y }
-      run.bottom = y
-    } else if (run) {
-      if (run.bottom - run.top > best.bottom - best.top) best = run
-      run = null
-    }
-  }
-  if (run && run.bottom - run.top > best.bottom - best.top) best = run
-  return best
-}
-
-/**
- * Прокрутити так, щоб нота була на екрані (без стрибків, якщо вже видно).
- * Якщо ноти мають власну область прокрутки — рухаємо лише її: сторінка
- * стоїть, і кнопки програвача лишаються на місці.
- *
- * Видно — лише те, що нічим не закрите (visibleBand). До 25.11.2026 межею була вся область нот, і коли сторінку
- * прогорнуто так, що верх нот під прилиплою панеллю редактора, на початку другого куплету нота ставала саме туди —
- * «не завжди видно місце програвання, особливо на переході з першого куплету на наступні» (власник). Якщо область
- * нот далі не прокручується (нота в самому верху чи низу), сторінка зсувається рівно на решту.
- */
-function keepInView(el: Element) {
-  const r = el.getBoundingClientRect()
-  const box = scrollBox(el)
-  const band = visibleBand(box, r.left + r.width / 2)
-  const h = band.bottom - band.top
-  // Нот майже не видно — людина відгорнула сторінку від них; не тягнемо її назад.
-  if (h < Math.max(48, r.height * 1.5)) return
-  if (r.top > band.top + h * 0.1 && r.bottom < band.top + h * 0.8) return
-  const delta = r.top - (band.top + h * 0.25)
-  if (!box) {
-    window.scrollBy({ top: delta, behavior: "smooth" })
-    return
-  }
-  const max = box.scrollHeight - box.clientHeight
-  const inside = Math.max(0, Math.min(max, box.scrollTop + delta))
-  const moved = inside - box.scrollTop
-  if (Math.abs(moved) >= 1) box.scrollBy({ top: moved, behavior: "smooth" })
-  // Область нот уже в самому верху (низу), а нота все одно закрита панеллю чи за краєм екрана — сторінку зсуваємо
-  // рівно настільки, щоб нота стала видна (і лише тоді: видну ноту сторінка не женеться).
-  const top = r.top - moved
-  const bottom = r.bottom - moved
-  const rest = top < band.top + 4 ? top - (band.top + 8) : bottom > band.bottom - 4 ? Math.min(bottom - (band.bottom - 8), top - (band.top + 8)) : 0
-  if (Math.abs(rest) >= 4) window.scrollBy({ top: rest, behavior: "smooth" })
-}
-
-/** З рядка нот видно хоч половину (Songsterr: стеження вертається, якщо видно половину рядка, який щойно лишили). */
-function halfVisible(sys: Element): boolean {
-  const r = sys.getBoundingClientRect()
-  if (!r.height) return false
-  const band = visibleBand(scrollBoxOf(sys), r.left + Math.min(40, r.width / 2))
-  return Math.min(r.bottom, band.bottom) - Math.max(r.top, band.top) >= r.height / 2
-}
-
-/**
- * Курсор перейшов на новий рядок нот: гортати, лише якщо не видно цього рядка й наступного (Songsterr), і тоді — рядок
- * угору, щоб далі вмістилось, скільки вміщається. force — «Грати» після паузи: до курсора, навіть якщо ноти відгорнуто.
- */
-function showLines(cur: Element, next: Element | null, force: boolean) {
-  const r = cur.getBoundingClientRect()
-  const box = scrollBoxOf(cur)
-  const band = visibleBand(box, r.left + Math.min(40, r.width / 2))
-  const h = band.bottom - band.top
-  if (h < Math.max(48, r.height * 0.5)) {
-    if (force) cur.scrollIntoView({ block: "center", behavior: "smooth" })
-    return
-  }
-  const n = next?.getBoundingClientRect()
-  if (r.top >= band.top + 2 && (n ?? r).bottom <= band.bottom - 2) return
-  // Рядок вищий за видиму смугу разом із наступним — він сам угору; поточний і так весь видно — не чіпаємо, якщо
-  // наступного немає (кінець п'єси).
-  if (!n && r.top >= band.top + 2 && r.bottom <= band.bottom - 2) return
-  const delta = r.top - (band.top + 8)
-  if (!box) {
-    window.scrollBy({ top: delta, behavior: "smooth" })
-    return
-  }
-  const max = box.scrollHeight - box.clientHeight
-  const inside = Math.max(0, Math.min(max, box.scrollTop + delta))
-  const moved = inside - box.scrollTop
-  if (Math.abs(moved) >= 1) box.scrollBy({ top: moved, behavior: "smooth" })
-  // Область нот уже вгорі (внизу), а рядок чи наступний за ним усе одно закриті — решту зсуває сторінка (не далі,
-  // ніж до верху видимої смуги для поточного рядка).
-  const top = r.top - moved
-  const bottom = (n ?? r).bottom - moved
-  const rest = top < band.top + 4 ? top - (band.top + 8) : bottom > band.bottom - 4 ? Math.min(bottom - (band.bottom - 8), top - (band.top + 8)) : 0
-  if (Math.abs(rest) >= 4) window.scrollBy({ top: rest, behavior: "smooth" })
-}
-
 /**
  * Нотоносець під курсором: такт, наскрізний номер нотоносця (з ідентифікаторів подій усередині) і на скільки ступенів
  * нижче верхньої лінії (лінія чи проміжок — один ступінь; вище — від'ємне). Далі чотирьох проміжків від ліній — ні.
  */
 function staffAt(root: HTMLElement, x: number, y: number): ScoreContext["staff"] {
   let best: { m: number; s: number; steps: number; d: number } | null = null
-  root.querySelectorAll("g.staff").forEach((st) => {
+  elementsNear(root, y, "g.staff").forEach((st) => {
     const lines = [...st.querySelectorAll(":scope > path")].map((p) => p.getBoundingClientRect()).filter((r) => r.width > 0)
     // Лише п'ятилінійний нотоносець: у табулатурі (6 чи 4 струни) й однолінійних ударних висоти за місцем немає.
     if (lines.length !== 5) return
@@ -870,7 +666,7 @@ function signNear(root: HTMLElement, x: number, y: number): string | null {
     }
   let best: string | null = null
   let bestArea = Infinity
-  root.querySelectorAll("[data-id^='Z'], g.clef, g.keySig, g.meterSig, g.fermata, g.accid").forEach((g) => {
+  elementsNear(root, y, "[data-id^='Z'], g.clef, g.keySig, g.meterSig, g.fermata, g.accid").forEach((g) => {
     const id = g.getAttribute("data-id") || g.id
     // Розтягнуті знаки (ліга, вилка, вольта, октавна лінія, тріоль) — лише по самій лінії, не по рамці.
     if (/^Z(sl|sld|tie|hp|end|ott|gl|tup|lv)-/.test(id)) return
@@ -892,7 +688,7 @@ function signNear(root: HTMLElement, x: number, y: number): string | null {
 function eventBelow(root: HTMLElement, x: number, y: number): string | null {
   let best: string | null = null
   let bestD = Infinity
-  root.querySelectorAll("g.note, g.chord, g.rest, g.mRest").forEach((g) => {
+  elementsNear(root, y, "g.note, g.chord, g.rest, g.mRest").forEach((g) => {
     const id = (g.getAttribute("data-id") ?? g.id).replace(/n\d+$/, "")
     if (!/^e\d+_\d+_\d+_\d+(?:_\d+)?$/.test(id)) return
     const r = g.getBoundingClientRect()
@@ -913,7 +709,7 @@ function eventBelow(root: HTMLElement, x: number, y: number): string | null {
  * запису уроків.
  */
 function noteHeadAt(root: HTMLElement, x: number, y: number): string | null {
-  for (const g of root.querySelectorAll("g.note")) {
+  for (const g of elementsNear(root, y, "g.note")) {
     const id = g.getAttribute("data-id") ?? g.id
     if (!/^e\d+_\d+_\d+_\d+/.test(id)) continue
     const h = g.querySelector(".notehead")?.getBoundingClientRect()
@@ -925,7 +721,7 @@ function noteHeadAt(root: HTMLElement, x: number, y: number): string | null {
 function noteNear(root: HTMLElement, x: number, y: number): string | null {
   let best: string | null = null
   let bestD = Infinity
-  root.querySelectorAll("g.note").forEach((g) => {
+  elementsNear(root, y, "g.note").forEach((g) => {
     const id = g.getAttribute("data-id") ?? g.id
     if (!/^e\d+_\d+_\d+_\d+/.test(id)) return
     const h = (g.querySelector(".notehead") ?? g).getBoundingClientRect()
@@ -945,7 +741,7 @@ function noteNear(root: HTMLElement, x: number, y: number): string | null {
 function nearestOnStaff(root: HTMLElement, m: number, s: number, x: number, y: number): string | null {
   let best: string | null = null
   let bestD = Infinity
-  root.querySelectorAll("g.note, g.rest, g.mRest, g.chord").forEach((g) => {
+  elementsNear(root, y, "g.note, g.rest, g.mRest, g.chord").forEach((g) => {
     const id = (g.getAttribute("data-id") ?? g.id).replace(/n\d+$/, "")
     const p = /^e(\d+)_(\d+)_\d+_\d+(?:_\d+)?$/.exec(id)
     if (!p || Number(p[1]) !== m || Number(p[2]) !== s) return
@@ -963,7 +759,7 @@ function nearestOnStaff(root: HTMLElement, m: number, s: number, x: number, y: n
 function nearestEvent(root: HTMLElement, x: number, y: number): string | null {
   let best: string | null = null
   let bestD = Infinity
-  root.querySelectorAll("g.note, g.rest, g.mRest, g.chord").forEach((g) => {
+  elementsNear(root, y, "g.note, g.rest, g.mRest, g.chord").forEach((g) => {
     const id = g.getAttribute("data-id") ?? g.id
     if (!/^e\d+_\d+_\d+_\d+(_\d+)?$/.test(id)) return
     const r = g.getBoundingClientRect()

@@ -1,14 +1,15 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useState } from "react"
 import { Loader2, Music4 } from "lucide-react"
 import { useT } from "@/components/i18n/lang-provider"
 import type { AudioFormat } from "@/lib/nota/audio-export"
 import type { NotaDoc } from "@/lib/nota/types"
 import { downloadAudio } from "./file-io"
 import { InstrumentDemo } from "./instrument-demo"
-import { PianoKeys, lineColor, type SoundingKey } from "./piano-keys"
+import type { PlayCursor } from "./play-cursor"
 import { PlayerBar } from "./player-bar"
+import { SoundingPiano } from "./sounding-piano"
 import type { NotaPlayer } from "./use-nota-player"
 
 /**
@@ -40,15 +41,6 @@ export function PlayerPanel({
   const t = useT()
   const p = player
   const [demo, setDemo] = useState(false)
-  const multiLine = p.lines.length > 1
-  const sounding = useMemo((): SoundingKey[] => p.playingKeys.map((k) => (multiLine ? { key: k.key, color: lineColor(k.line) } : k.key)), [p.playingKeys, multiLine])
-  const soundingLines = useMemo(() => [...new Set(p.playingKeys.map((k) => k.line))], [p.playingKeys])
-  // Межі клавіатури — як у редакторі: звичайні 36–84, ширше — якщо п'єса звучить нижче чи вище.
-  const [from, to] = useMemo(() => {
-    const r = p.soundRange
-    if (!r) return [36, 84]
-    return [Math.max(21, Math.min(36, Math.floor(r[0] / 12) * 12)), Math.min(108, Math.max(84, Math.ceil(r[1] / 12) * 12))]
-  }, [p.soundRange])
   // Клавіша звучить інструментом першої партії (не ударних).
   const keyLine = p.lines.find((l) => !l.kit)
   const keyProgram = keyLine ? (p.mix[keyLine.label]?.program ?? keyLine.program) : 0
@@ -74,17 +66,7 @@ export function PlayerPanel({
     <div className="space-y-3">
       <PlayerBar player={p} keyLabel={keyLabel} transposed={transposed} onTranspose={onTranspose} onOpenInstruments={() => setDemo(true)} />
       <div>
-        <PianoKeys from={from} to={to} keySig={keySig} sounding={sounding} onKey={(_pitch, midi) => void p.preview([midi], keyProgram)} />
-        {multiLine && (
-          <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 px-1 text-xs text-muted-foreground" aria-label={t("Кольори партій на клавіатурі")}>
-            {p.lines.map((l, li) => (
-              <span key={l.label} className={`flex items-center gap-1.5 transition-opacity ${soundingLines.includes(li) || !soundingLines.length ? "" : "opacity-45"}`}>
-                <span className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: lineColor(li) }} aria-hidden="true" />
-                {t(l.label)}
-              </span>
-            ))}
-          </div>
-        )}
+        <SoundingPiano player={p} keySig={keySig} onKey={(_pitch, midi) => void p.preview([midi], keyProgram)} />
       </div>
       {audioExport && (
         <div className="flex flex-wrap items-center gap-2">
@@ -110,8 +92,8 @@ export function PlayerPanel({
   )
 }
 
-/** Курсор місця гри для ScoreView: є, коли ввімкнено «Місце гри» й ноти грають чи стоять на паузі. */
-export function playCursor(p: NotaPlayer) {
-  if (!p.cursor || !p.timeline || (p.status !== "playing" && p.status !== "paused")) return null
-  return { timeline: p.timeline, now: p.now, playing: p.status === "playing", position: p.position }
+/** Курсор місця гри для ScoreView: є, коли ввімкнено «Місце гри» й ноти грають, вантажать звук чи стоять на паузі. */
+export function playCursor(p: NotaPlayer): PlayCursor | null {
+  if (!p.cursor || !p.timeline || p.status === "idle") return null
+  return { timeline: p.timeline, clock: p.clock, playing: p.status === "playing", loading: p.status === "loading", seeks: p.seeks }
 }

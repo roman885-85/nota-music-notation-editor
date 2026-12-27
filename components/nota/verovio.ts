@@ -45,7 +45,7 @@ export type RenderOptions = {
   width: number
   /** Масштаб у відсотках (40 — дрібно, 60 — крупно). */
   scale?: number
-  /** Одна довга сторінка (на екрані) чи сторінки A4 (друк). */
+  /** Рядки нот один під одним, кожен своїм рисунком (на екрані), чи сторінки A4 (друк). */
   paged?: boolean
   /** Щільніше між рядками — для телефона. */
   compact?: boolean
@@ -128,7 +128,7 @@ function textOptions(opts: RenderOptions): Record<string, unknown> {
 /** Скільки рядків (систем) намальовано на всіх сторінках. */
 const systemCount = (pages: string[]) => pages.reduce((n, svg) => n + svg.split(/(?<!data-)class="system"/).length - 1, 0)
 
-/** MEI → сторінки SVG. */
+/** MEI → рисунки SVG: сторінки A4 (paged) або рядки нот. */
 export async function renderMei(mei: string, opts: RenderOptions): Promise<string[]> {
   // «Рядки як у нотах»: спершу зменшити ноти (до LINES_MIN_SCALE), щоб записані рядки влізли цілком. Рядок, якому не
   // вистачить і найменшого розміру, у розрахунок не йде (переноситься сам) — інакше один довгий рядок зменшував би все.
@@ -159,6 +159,7 @@ async function renderOnce(mei: string, opts: RenderOptions, shrink: number): Pro
   const scale = Math.round((opts.scale ?? 45) * shrink)
   // Verovio міряє сторінку у своїх одиницях: ширина / масштаб * 100.
   const pageWidth = Math.max(500, Math.round((opts.width * 100) / scale))
+  const spacing = opts.compact ? 10 : 14
   // Рушій у потоці пам'ятає попередні налаштування — тож обидва варіанти задають усе явно
   // (інакше після показу на екрані друк обрізав висоту сторінки й ноти з'їжджали на середину аркуша).
   const options: Record<string, unknown> = opts.paged
@@ -183,17 +184,22 @@ async function renderOnce(mei: string, opts: RenderOptions, shrink: number): Pro
         pageMarginLeft: 20,
         pageMarginRight: 20,
         pageMarginTop: 30,
-        pageMarginBottom: 20,
+        // Разом із верхнім полем наступного рядка — та сама відстань між рядками, що й на спільному аркуші (одиниця
+        // відстаней Verovio — половина проміжку між лінійками, 9).
+        pageMarginBottom: spacing * 9 - 30,
         header: "none",
         footer: "none",
-        pageHeight: 60000,
+        // Кожен рядок нот — окремим рисунком (сторінка нижча за рядок: Verovio ставить на неї рівно один, а висоту
+        // підганяє під нього). Одним рисунком на всю п'єсу партитура на 34 партії гальмувала: на кожну зміну кольору
+        // ноти браузер перебирав 43 тисячі елементів, а так — лише рядок, що на екрані (27.12; .nota-page у nota.css).
+        pageHeight: 100,
       }
   // Поріг явно щоразу: рушій у потоці пам'ятає попередні налаштування (0,66 — його власне типове);
   // так само adjustPageWidth — його вмикає замір рядків (lineWidths).
   options.breaksSmartSb = opts.lines ? 0 : 0.66
   options.adjustPageWidth = false
   Object.assign(options, textOptions(opts))
-  options.spacingSystem = opts.compact ? 10 : 14
+  options.spacingSystem = spacing
   options.justifyVertically = false
   const res = await call<{ pages: string[] }>({ cmd: "render", data: mei, options })
   return res.pages
