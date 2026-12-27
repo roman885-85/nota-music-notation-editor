@@ -6,7 +6,7 @@
  * Сервер дає файли шматками (сайт) — з кожного банку береться лише те, що прозвучить (bank-part.ts): пісні вистачає
  * 4–5 МБ замість сотні. Не дає (програма читає файли з диска) — банки беруться цілими.
  */
-import { openBank, presetsOf, type PartBank, type SoundNotes } from "./bank-part"
+import { openBank, presetsOf, standIn, type PartBank, type SoundNotes } from "./bank-part"
 
 /** Банк інструмента: файл і зсув банку (попередні записи — той самий файл старої версії під іншим номером банку). */
 export type BankFile = { url: string; bank?: number }
@@ -50,10 +50,12 @@ const inFile = (notes: SoundNotes, bank = 0): SoundNotes => (bank ? new Map([...
 class Meter {
   private total = 0
   private loaded = 0
-  constructor(
-    private readonly tell?: Progress,
-    readonly soon = false,
-  ) {}
+  private readonly tell?: Progress
+  readonly soon: boolean
+  constructor(tell?: Progress, soon = false) {
+    this.tell = tell
+    this.soon = soon
+  }
   expect(bytes: number): void {
     this.total += bytes
   }
@@ -78,9 +80,12 @@ export class SoundBanks {
   /** Пресети, які з основного банку вже просили (коли він не весь). */
   private readonly mainHas = new Set<string>()
   private mainJob: Promise<unknown> = Promise.resolve()
+  private readonly put: (bytes: ArrayBuffer, id: string, bank: number) => Promise<void>
 
   /** put — додати банк у синтезатор (те саме ім'я — замінити): банки інструментів — попереду основного. */
-  constructor(private readonly put: (bytes: ArrayBuffer, id: string, bank: number) => Promise<void>) {}
+  constructor(put: (bytes: ArrayBuffer, id: string, bank: number) => Promise<void>) {
+    this.put = put
+  }
 
   /**
    * Усе, що потрібне нотам: банки інструментів (files) і основний банк — перший із mains, який є; у нього — лише те,
@@ -92,7 +97,29 @@ export class SoundBanks {
     opening.catch(() => {})
     await this.instruments(files, notes, meter)
     const main = await opening
-    if (main) await this.inTurn(() => this.fillMain(main, notes(), meter))
+    if (!main) return
+    const asked = notes()
+    const full = this.withStandIns(asked, main.bank)
+    if (full !== asked) await this.instruments(files, () => full, meter)
+    await this.inTurn(() => this.fillMain(main, full, meter))
+    for (const k of asked.keys()) if (!full.has(k)) this.mainHas.add(k)
+  }
+
+  /**
+   * Пресета немає ні серед інструментів, ні в основному банку (у MIDI з мережі трапляється: труба, а банк пісенника її не
+   * має; «банк 121» із файлів GM2) — синтезатор сам візьме схожий. Тож його ноти — ноти того схожого: їх і докачуємо.
+   */
+  private withStandIns(notes: SoundNotes, main: PartBank): SoundNotes {
+    const keys = new Set([...[...this.own.values()].flatMap((b) => [...b.presets]), ...main.keys])
+    const lost = [...notes].filter(([k]) => !keys.has(k))
+    if (!lost.length) return notes
+    const full: SoundNotes = new Map(notes)
+    for (const [k, own] of lost) {
+      const other = standIn(keys, k)!
+      full.delete(k)
+      full.set(other, new Set([...(full.get(other) ?? []), ...own]))
+    }
+    return full
   }
 
   /** Банки інструментів; без notes — цілими. Не завантажився — цей інструмент грає основний банк, наступного разу — знову. */
@@ -196,9 +223,6 @@ export class SoundBanks {
     for (const [k, v] of notes) if (![...this.own.values()].some((b) => b.presets.has(k))) rest.set(k, v)
     // Записи нового місця не докачались, а банк цього інструмента вже грає: ці ноти мовчали б — краще сказати.
     for (const b of this.own.values()) if (b.failed && b.part && !b.part.enough(inFile(notes, b.file.bank), b.version)) throw new Error("записи інструмента не завантажились")
-    const has = new Set(bank.keys)
-    // Пресета немає ніде — синтезатор сам підбирає схожий з усього банку: тоді — весь банк.
-    if ([...rest.keys()].some((k) => !has.has(k))) return this.wholeMain(url, await wholeFile(url))
     // Синтезатор без жодного банку не грає взагалі — хоч одна нота (порожні ноти, «Грати»).
     if (!rest.size && !this.main && ![...this.own.values()].some((b) => b.whole || b.version)) rest.set("0:0", new Set([60 * 128 + 80]))
     meter.expect(bank.missing(rest))

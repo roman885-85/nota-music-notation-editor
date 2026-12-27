@@ -2,9 +2,9 @@
 
 import type { BasicMIDI, MIDIMessage } from "spessasynth_core"
 import type { Sequencer, WorkletSynthesizer } from "spessasynth_lib"
-import { CHOIR_SECTIONS, CHOIR_SECTION_SOUNDS, DRUM_BANK, NOTA_OVERLAYS, bankOfProgram, baseProgram, selectProgram } from "@/lib/nota/instruments"
+import { CHOIR_SECTIONS, CHOIR_SECTION_SOUNDS, DRUM_BANK, NOTA_OVERLAYS, bankOfProgram, baseProgram, kitOverlayProgram, selectProgram } from "@/lib/nota/instruments"
 import { notesInTracks, presetKey, type SoundNotes } from "@/lib/nota/bank-part"
-import { LIVE_PROCESSOR } from "@/lib/nota/live/packs"
+import { LIVE_PROCESSOR, isNotesVariant } from "@/lib/nota/live/packs"
 import { MAIN, SoundBanks, type BankFile, type LoadOptions } from "@/lib/nota/sound-banks"
 import { honestClock } from "@/lib/nota/seq-clock"
 
@@ -27,7 +27,7 @@ export const ACCOMPANIMENT_CHANNEL = 0
 
 /**
  * Звучання на вибір слухача — однакові пісні різними банками (tools/soundfont/README.md). З кожного качаються лише записи
- * нот самої пісні (songNotes, loadSounds) — 1–3 МБ, тож розміру банку в описі немає.
+ * нот самої пісні (songNotes, loadSounds) — 1–2 МБ, для великого твору 3–10, — тож розміру банку в описі немає.
  */
 export const SOUNDS = [
   {
@@ -59,6 +59,9 @@ export const SOUNDS = [
     credit: "GeneralUser GS (S. Christian Collins)",
   },
 ] as const
+
+/** Програми, які є в банках пісенника (усі звучання, крім повного набору). */
+const SONGBOOK_PROGRAMS: ReadonlySet<number> = new Set([0, 19, 21, 40, 48, 50, 52, 57, 71, 73, 82, 85])
 
 /**
  * Чим грати супровід і мелодію (−1 — як у файлі пісні). Раніше тут було три й вісім інструментів —
@@ -103,7 +106,8 @@ export const MELODY_INSTRUMENTS = [
   { program: -1, label: "Як у файлі" },
   { program: 52, label: "Хор «а-а»" },
   { program: 1052, label: "Хор «а-а» — загальний банк (попередній)" },
-  ...(CHOIR_SECTIONS ? CHOIR_SECTION_SOUNDS.map(({ program, label }) => ({ program, label })) : []),
+  // Без варіантів «окремі ноти»: живої гри тут немає, окремими нотами грає сам інструмент.
+  ...(CHOIR_SECTIONS ? CHOIR_SECTION_SOUNDS.filter(({ program }) => !isNotesVariant(program)).map(({ program, label }) => ({ program, label })) : []),
   { program: 40, label: "Скрипка" },
   { program: 41, label: "Альт" },
   { program: 42, label: "Віолончель" },
@@ -501,6 +505,9 @@ export async function loadSong(
     }
   }
   syllables.sort((a, b) => a.time - b.time)
+  // Слова розкладено по всій пісні. Кілька текстів на самому початку — то нотатки програми, що робила файл («note track»,
+  // «%staves (S1V1 S1V2)», «Music source: …» в abc2midi): не показуємо їх, ніби це слова.
+  if (new Set(syllables.map((s) => Math.round(s.time * 10))).size < 4) syllables.length = 0
   const lines: LyricLine[] = []
   for (const s of syllables) {
     const breaks = /^[\\/]/.test(s.text)
@@ -534,7 +541,7 @@ function filePrograms(midi: BasicMIDI): Map<number, number> {
 /**
  * Які ноти якими інструментами прозвучать у пісні: завантажуються лише їхні записи (loadSounds). Перетворення — ті самі,
  * що в loadSong; chosen — вибрані інструменти каналів, silent — вимкнені партії: їхніх записів не треба, доки не ввімкнуть.
- * programs — інструменти за самим файлом (overlayPrograms).
+ * notesOf — те саме для інших каналів, без перелічених (overlayPrograms).
  */
 export async function songNotes(
   url: string,
@@ -542,13 +549,13 @@ export async function songNotes(
   layout: Pick<ReturnType<typeof songLayout>, "channelShift" | "lowestOnly">,
   chosen: Map<number, number>,
   silent: ReadonlySet<number>,
-): Promise<{ notes: SoundNotes; programs: Map<number, number> }> {
+): Promise<{ notes: SoundNotes; notesOf: (skip: ReadonlySet<number>) => SoundNotes }> {
   const { BasicMIDI, MIDIMessage } = await import("spessasynth_core")
   const midi = BasicMIDI.fromArrayBuffer((await fetchMidi(url)).slice(0), "song.kar")
-  const programs = filePrograms(midi)
   shapeSong(midi, transpose, layout.channelShift, layout.lowestOnly)
   if (chosen.size) setChannelPrograms(midi, chosen, MIDIMessage)
-  return { notes: notesInTracks(midi.tracks, silent), programs }
+  const notesOf = (skip: ReadonlySet<number>) => notesInTracks(midi.tracks, skip)
+  return { notes: notesOf(silent), notesOf }
 }
 
 /**
@@ -685,25 +692,24 @@ export function songLayout(
  * Чиї записи догрузити до звуку: інструмент кожної УВІМКНЕНОЇ партії. Вимкнена партія не
  * догружає нічого: збережений з минулого разу контрабас у вимкненій мелодії качав 2,4 МБ
  * (туба — 1,3, струнні — 4,2) ще до першого звуку. Увімкнуть — догрузиться тоді.
- * `fromFile` («Повний набір») — ще й програми самого файлу для каналів, що грають «як у файлі».
+ * `fromFile` («Повний набір») — ще й програми самого файлу для каналів, що грають «як у файлі». За інших звучань решта
+ * каналів файлу (труба, гобой, ударні…) теж грає своїми записами, коли в банку пісенника такої програми немає: без них
+ * синтезатор ставив рояль. Супровід «як у файлі» там і далі рояль: у караоке пісенника його програма буває випадкова.
  */
-export function overlayPrograms(
-  accompaniment: PartChoice,
-  melody: PartChoice,
-  filePrograms: ReadonlyMap<number, number>,
-  fromFile: boolean,
-): number[] {
+export function overlayPrograms(accompaniment: PartChoice, melody: PartChoice, fromFile: boolean, notesOf: (skip: ReadonlySet<number>) => SoundNotes): number[] {
   const parts = new Map([
     [ACCOMPANIMENT_CHANNEL, accompaniment],
     [MELODY_CHANNEL, melody],
   ])
   const out = new Set<number>()
   for (const p of parts.values()) if (p.on && p.program >= 0) out.add(p.program)
-  if (fromFile)
-    for (const [ch, program] of filePrograms) {
-      const p = parts.get(ch)
-      if (!p || (p.on && p.program < 0)) out.add(program)
-    }
+  // Вимкнені й вибрані партії, а з банком пісенника — обидві: інструментів із файлу вони не грають.
+  const skip = new Set([...parts].filter(([, p]) => !fromFile || !p.on || p.program >= 0).map(([ch]) => ch))
+  for (const key of notesOf(skip).keys()) {
+    const [bank, program] = key.split(":").map(Number)
+    if (bank === DRUM_BANK) out.add(kitOverlayProgram(program))
+    else if (fromFile || !SONGBOOK_PROGRAMS.has(program)) out.add(program)
+  }
   return [...out]
 }
 

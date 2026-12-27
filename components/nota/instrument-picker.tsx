@@ -22,6 +22,7 @@ export function InstrumentPicker({
   options,
   kit = false,
   kits = "none",
+  livePlay = true,
   title,
   disabled,
   className,
@@ -36,6 +37,8 @@ export function InstrumentPicker({
   kit?: boolean
   /** "only" — лише набори ударних; "also" — ще один тип поряд з іншими. */
   kits?: "none" | "only" | "also"
+  /** Чи вміє програвач живу гру (lib/nota/live); ні — без позначки «жива гра»: звучать окремі ноти банку. */
+  livePlay?: boolean
   title: string
   disabled?: boolean
   className?: string
@@ -49,7 +52,7 @@ export function InstrumentPicker({
     ? t(DRUM_KITS.find((k) => k.program === value)?.label ?? "Ударна установка")
     : value < 0
       ? t(own ?? "Як у файлі")
-      : instrumentOption(t(own ?? INSTRUMENTS.find((i) => i.program === value)?.label ?? instrumentLabel(value)), value, t(LIVE_PLAY_WORD))
+      : instrumentOption(t(own ?? INSTRUMENTS.find((i) => i.program === value)?.label ?? instrumentLabel(value)), value, livePlay ? t(LIVE_PLAY_WORD) : null)
 
   return (
     <>
@@ -71,7 +74,7 @@ export function InstrumentPicker({
       </button>
       {open &&
         createPortal(
-          <Choices value={value} kit={kit} kits={kits} options={options} title={title} onClose={close} onPick={onPick} onTry={onTry} />,
+          <Choices value={value} kit={kit} kits={kits} options={options} livePlay={livePlay} title={title} onClose={close} onPick={onPick} onTry={onTry} />,
           document.body,
         )}
     </>
@@ -83,6 +86,7 @@ function Choices({
   kit,
   kits,
   options,
+  livePlay,
   title,
   onClose,
   onPick,
@@ -92,6 +96,7 @@ function Choices({
   kit: boolean
   kits: "none" | "only" | "also"
   options?: readonly MenuItem[]
+  livePlay: boolean
   title: string
   onClose: () => void
   onPick: (program: number, kit: boolean) => void
@@ -135,7 +140,7 @@ function Choices({
           <Check className={cx("h-4 w-4 shrink-0", !selected && "opacity-0")} aria-hidden="true" />
           <span className="min-w-0 break-words">
             {label}
-            {live && <span className="ml-1 text-xs text-muted-foreground">♪{!isKit && isLivePlay(program) ? ` ${t(LIVE_PLAY_WORD)}` : ""}</span>}
+            {live && <span className="ml-1 text-xs text-muted-foreground">♪{livePlay && !isKit && isLivePlay(program) ? ` ${t(LIVE_PLAY_WORD)}` : ""}</span>}
           </span>
         </button>
         {extra}

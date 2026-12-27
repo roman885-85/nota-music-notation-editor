@@ -20,6 +20,19 @@ export function addNote(to: SoundNotes, preset: string, key: number, velocity: n
   s.add(key * 128 + velocity)
 }
 
+/**
+ * Пресет, який синтезатор візьме замість того, якого немає в жодному банку (selectPatch у spessasynth_core; звіряє їх
+ * tools/sound/bank-part-check.ts): інструмент — той самий номер програми з іншого банку, а немає й такого — найменший
+ * номер, тобто рояль; набір ударних — перший із наборів. З будь-якої частини цих банків, де він є, вибір буде той самий.
+ */
+export function standIn(keys: Iterable<string>, key: string): string | undefined {
+  const parts = (k: string) => k.split(":").map(Number)
+  const [bank, program] = parts(key)
+  const all = [...keys].map((k) => ({ k, kit: parts(k)[0] === 128, bank: parts(k)[0], program: parts(k)[1] }))
+  all.sort((a, b) => Number(a.kit) - Number(b.kit) || a.program - b.program || a.bank - b.bank)
+  return (all.find((x) => (bank === 128 ? x.kit : !x.kit && x.program === program)) ?? all[0])?.k
+}
+
 const scanned = new WeakMap<Uint8Array, SoundNotes>()
 /** Які ноти якими пресетами грає MIDI (усі доріжки разом, за часом: пресет каналу — той, що стоїть на ту мить). */
 export function notesInMidi(bytes: Uint8Array): SoundNotes {
@@ -113,6 +126,40 @@ const HEAD = 8 * 1024
 /** Менший банк простіше взяти цілим: таблиці й дороги до сервера коштували б стільки ж. */
 const SMALL = 600 * 1024
 
+/** Довший опис — уже не опис: такий файл беремо цілим. */
+const INFO_MAX = 512 * 1024
+
+/**
+ * Опис банку без розширених таблиць (LIST xdta — у банку «Концертний рояль» пісенника). У них — кінці назв, довших за 20
+ * літер, і старші біти номерів, якщо рядків у таблицях понад 65 535. Назв синтезатор не питає; а є старші біти — null:
+ * такого банку шматками не складаємо.
+ */
+function plainInfo(info: Uint8Array): Uint8Array | null {
+  const dv = new DataView(info.buffer, info.byteOffset, info.byteLength)
+  for (let q = 12; q + 8 <= info.length; ) {
+    const size = dv.getUint32(q + 4, true)
+    const end = q + 8 + size + (size & 1)
+    if (dec(info, q) !== "LIST") {
+      q = end
+      continue
+    }
+    if (dec(info, q + 8) !== "xdta" || end > info.length) return null
+    for (let p = q + 12; p + 8 <= end; ) {
+      const bytes = dv.getUint32(p + 4, true)
+      /** Рядок таблиці й скільки в ньому займає назва. */
+      const [row, name] = { phdr: [38, 20], inst: [22, 20], shdr: [46, 20] }[dec(info, p)] ?? [4, 0]
+      for (let i = 0; i < bytes; i++) if (i % row >= name && info[p + 8 + i]) return null
+      p += 8 + bytes + (bytes & 1)
+    }
+    const rest = new Uint8Array(info.length - (end - q))
+    rest.set(info.subarray(0, q))
+    rest.set(info.subarray(end), q)
+    new DataView(rest.buffer).setUint32(4, rest.length - 8, true)
+    return plainInfo(rest)
+  }
+  return info
+}
+
 type Zone = { k0: number; k1: number; v0: number; v1: number; /** запис чи інструмент */ of: number; /** номер у таблиці */ bag: number }
 type Table = { at: number; size: number }
 
@@ -133,13 +180,14 @@ export class PartBank {
   /** Скільки докачувань щось додали: банк, складений після останнього, — версія version. */
   version = 0
 
-  /** smpl — де в файлі лежать записи; tables — таблиці (LIST pdta) цілком. */
-  private constructor(
-    private readonly file: PartFile,
-    info: Uint8Array,
-    private readonly smpl: number,
-    tables: Uint8Array,
-  ) {
+  private readonly file: PartFile
+  /** Де у файлі лежать записи. */
+  private readonly smpl: number
+
+  /** tables — таблиці (LIST pdta) цілком. */
+  private constructor(file: PartFile, info: Uint8Array, smpl: number, tables: Uint8Array) {
+    this.file = file
+    this.smpl = smpl
     this.info = info
     this.t = tables
     this.dv = new DataView(tables.buffer, tables.byteOffset, tables.byteLength)
@@ -207,12 +255,13 @@ export class PartBank {
   static async open(url: string): Promise<PartBank | ArrayBuffer> {
     const o = await openParts(url, HEAD)
     if ("whole" in o) return o.whole
-    const { file, head } = o
+    const { file } = o
+    let { head } = o
     // Копія: цілий банк синтезатор забирає собі, а прочитане ще зберігається в браузері.
     const all = async (): Promise<ArrayBuffer> => (await file.read([[0, file.size]], { soon: true }))[0].slice().buffer
     if (file.size < SMALL) return all()
     try {
-      const dv = new DataView(head.buffer, head.byteOffset, head.byteLength)
+      let dv = new DataView(head.buffer, head.byteOffset, head.byteLength)
       if (dec(head, 0) !== "RIFF" || dec(head, 8) !== "sfbk") return all()
       let info: Uint8Array | null = null
       for (let p = 12; p + 20 <= head.length; ) {
@@ -220,11 +269,15 @@ export class PartBank {
         if (dec(head, p) !== "LIST") break
         const kind = dec(head, p + 8)
         if (kind === "INFO") {
-          if (p + 8 + size > head.length) break
-          info = head.slice(p, p + 8 + size + (size & 1))
-          // розширені таблиці (понад 65 535 рядків) — рідкість, цілим
-          const iv = new DataView(info.buffer)
-          for (let q = 12; q + 8 <= info.length; q += 8 + iv.getUint32(q + 4, true) + (iv.getUint32(q + 4, true) & 1)) if (dec(info, q) === "LIST") return all()
+          const end = p + 8 + size + (size & 1)
+          if (end > INFO_MAX) break
+          // Опис довший за прочитаний початок — дочитати його разом із заголовком записів (20 байтів).
+          if (end + 20 > head.length) {
+            ;[head] = await file.read([[0, end + 20]], { soon: true })
+            dv = new DataView(head.buffer, head.byteOffset, head.byteLength)
+          }
+          info = plainInfo(head.slice(p, end))
+          if (!info) break
         } else if (kind === "sdta" && info) {
           if (dec(head, p + 12) !== "smpl") break
           const start = p + 20

@@ -1642,8 +1642,8 @@ export function soundPackOf(program: number): string {
  * вона стоїть поруч із назвою (власник 30.09: «у переліку інструментів бачу звичайний нейлон без v3 — і з
  * іншими виправленими інструментами теж»): видно, що звук новий. Попередні звуки — окремими варіантами.
  */
-export function soundVersion(program: number): string | null {
-  if (livePack(program)) return `v${LIVE_VERSION}`
+export function soundVersion(program: number, livePlay = true): string | null {
+  if (livePlay && livePack(program)) return `v${LIVE_VERSION}`
   if (isNotesVariant(program)) return null
   if (LEGACY_SOUNDS.some((v) => v.program === program)) return null
   const o = NOTA_OVERLAYS.find((x) => x.program === program)
@@ -1662,10 +1662,11 @@ export function isLivePlay(program: number): boolean {
 /** Позначка живих нот у списках (словом — щоб було видно, що звук новий; перекладається в lib/dicts). */
 export const LIVE_PLAY_WORD = "жива гра"
 
-export function instrumentOption(label: string, program: number, livePlay = LIVE_PLAY_WORD): string {
+/** livePlay: null — програвач живої гри не вміє (простий мінус): там звучать окремі ноти банку, його версія й стоїть. */
+export function instrumentOption(label: string, program: number, livePlay: string | null = LIVE_PLAY_WORD): string {
   if (!isLiveInstrument(program)) return label
-  const v = soundVersion(program)
-  if (isLivePlay(program)) return `${label} ♪ ${livePlay} ${v}`
+  const v = soundVersion(program, livePlay !== null)
+  if (livePlay !== null && isLivePlay(program)) return `${label} ♪ ${livePlay} ${v}`
   return v ? `${label} ♪ ${v}` : `${label} ♪`
 }
 

@@ -153,12 +153,15 @@ export type ReadOptions = { onBytes?: (n: number) => void; soon?: boolean }
 
 /** Файл, з якого читаються лише потрібні місця. */
 export class PartFile {
-  constructor(
-    readonly url: string,
-    readonly size: number,
-    /** Мітка версії файла на сервері: змінився файл — збережені шматки старого вже не беруться. */
-    private readonly tag: string,
-  ) {}
+  readonly url: string
+  readonly size: number
+  /** Мітка версії файла на сервері: змінився файл — збережені шматки старого вже не беруться. */
+  private readonly tag: string
+  constructor(url: string, size: number, tag: string) {
+    this.url = url
+    this.size = size
+    this.tag = tag
+  }
 
   private key([a, b]: Span): string {
     return `${this.url}|${this.tag}|${a}-${b}`

@@ -2,23 +2,29 @@
 // пресета; з докачаних записів складається менший банк, і синтезатор має знайти в ньому для тих самих нот ті самі
 // записи (байт у байт) з тими самими налаштуваннями й модуляторами. Докачується двома кроками — як у житті: пісня, потім
 // ще одна. Мережі немає: замість сервера — файли public/ із відповіддю 206 на запит Range.
-//   node tools/sound/live/run.mjs ../bank-part-check.ts [--notes 60] [--only <частина назви>]
-import { readFileSync, statSync } from "node:fs"
+// Потім — ноти пресетів, яких у банках немає («банк 121» із MIDI GM2, труба для банку пісенника): замість них має
+// прозвучати те саме, що й із цілими банками (standIn проти вибору самого синтезатора).
+//   node tools/sound/live/run.mjs ../bank-part-check.ts [--notes 60] [--only <частина назви>] [--also <файл .sf2/.sf3>]…
+//   (--also — банк поза public/, наприклад банки пісенника з /uploads/soundfonts сайту)
+import { existsSync, readFileSync, statSync } from "node:fs"
 import { join } from "node:path"
-import { BasicSoundBank, SoundBankLoader } from "spessasynth_core"
+import { BasicSoundBank, MIDIPatchTools, SoundBankLoader, type BasicPreset } from "spessasynth_core"
 import { NOTA_BANKS, NOTA_OVERLAYS } from "@/lib/nota/instruments"
-import { addNote, PartBank, presetKey, presetsOf, type SoundNotes } from "@/lib/nota/bank-part"
+import { addNote, PartBank, presetKey, presetsOf, standIn, type SoundNotes } from "@/lib/nota/bank-part"
+import { MAIN, SoundBanks } from "@/lib/nota/sound-banks"
 
 const args = process.argv.slice(2)
 const opt = (k: string, d: string) => (args.includes(k) ? args[args.indexOf(k) + 1] : d)
 const NOTES = Number(opt("--notes", "60"))
 const ONLY = opt("--only", "")
 const pub = join(process.cwd(), "public")
+const also = args.flatMap((a, i) => (args[i - 1] === "--also" ? [a] : []))
+const pathOf = (url: string) => (existsSync(join(pub, url)) ? join(pub, url) : url)
 
 let sent = 0
 let asked = 0
 globalThis.fetch = (async (url: string, init?: { headers?: Record<string, string> }) => {
-  const b = readFileSync(join(pub, url))
+  const b = readFileSync(pathOf(url))
   const m = /bytes=(\d+)-(\d+)/.exec(init?.headers?.Range ?? "")
   asked++
   if (!m) {
@@ -41,10 +47,10 @@ type Sample = { name: string; sampleRate: number; originalKey: number; pitchCorr
 await BasicSoundBank.isSF3DecoderReady
 let bad = 0
 let cases = 0
-const urls = [...new Set([NOTA_BANKS[0], ...NOTA_OVERLAYS.map((o) => o.url)])].filter((u) => u.includes(ONLY))
+const urls = [...new Set([NOTA_BANKS[0], ...NOTA_OVERLAYS.map((o) => o.url)])].filter((u) => u.includes(ONLY)).concat(also)
 for (const url of urls) {
-  const size = statSync(join(pub, url)).size
-  const buf = readFileSync(join(pub, url))
+  const size = statSync(pathOf(url)).size
+  const buf = readFileSync(pathOf(url))
   const full = SoundBankLoader.fromArrayBuffer(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer)
   sent = 0
   asked = 0
@@ -111,5 +117,56 @@ for (const url of urls) {
   if (wrong) bad++
   console.log(`${name} ${(size / 1e6).toFixed(1).padStart(5)} МБ, пресетів ${String(presets.length).padStart(3)}: докачано ${(sent / 1e6).toFixed(2).padStart(6)} МБ за ${String(asked).padStart(3)} запитів, банк ${(small / 1e6).toFixed(2)} МБ${wrong ? `  НЕ ЗБІГЛОСЬ ${wrong}` : ""}`)
 }
+// ── Пресети, яких немає ──
+
+type Voice = { sample: unknown; generators: ArrayLike<number>; modulators: unknown }
+const sameVoices = (a: Voice[], b: Voice[]) =>
+  a.length === b.length &&
+  a.every((x, i) => same(x.generators, b[i].generators) && JSON.stringify(x.modulators) === JSON.stringify(b[i].modulators) && same((x.sample as Sample).getRawData(true), (b[i].sample as Sample).getRawData(true)))
+/** Список пресетів синтезатора з кількох банків — SoundBankManager.generatePresetList: повтори бере перший банк. */
+function stack(banks: BasicSoundBank[]): BasicPreset[] {
+  const out = new Map<string, BasicPreset>()
+  for (const b of banks) for (const p of b.presets) if (!out.has(MIDIPatchTools.toMIDIString(p))) out.set(MIDIPatchTools.toMIDIString(p), p)
+  return [...out.values()].sort(MIDIPatchTools.compare.bind(MIDIPatchTools))
+}
+const patchOf = (k: string) => {
+  const [bank, program] = k.split(":").map(Number)
+  return bank === 128 ? { bankMSB: 0, bankLSB: 0, program, isGMGSDrum: true } : { bankMSB: bank, bankLSB: 0, program, isGMGSDrum: false }
+}
+const parse = (path: string) => {
+  const b = readFileSync(path)
+  return SoundBankLoader.fromArrayBuffer(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer)
+}
+const over = (program: number) => NOTA_OVERLAYS.find((o) => o.program === program)!
+let lostCases = 0
+if (!ONLY)
+  for (const main of [NOTA_BANKS[0], ...also]) {
+    // Банки інструментів — як у програвача: труба, гобой, флейта, стандартний набір ударних.
+    for (const files of [[], [over(56), over(68)], [over(73), over(128000)]]) {
+      const whole = stack([...files.map((f) => parse(pathOf(f.url))), parse(pathOf(main))])
+      const have = whole.map((p) => presetKey(p.bankMSB, p.program, p.isGMGSDrum))
+      const lost = ["121:56", "121:0", "71:73", "0:15", "0:68", "8:40", "128:5", "128:0", "1:99", "0:56"].filter((k) => !have.includes(k))
+      const notes: SoundNotes = new Map()
+      for (const k of [...lost, "0:0", "0:73"]) for (let n = 0; n < 12; n++) addNote(notes, k, 36 + rnd(50), 1 + rnd(127))
+      const put = new Map<string, BasicSoundBank>()
+      const banks = new SoundBanks(async (bytes, id) => void put.set(id, SoundBankLoader.fromArrayBuffer(bytes)))
+      sent = 0
+      await banks.load([main], files, () => notes)
+      const part = stack([...[...put].filter(([id]) => id !== MAIN).map(([, b]) => b), ...(put.has(MAIN) ? [put.get(MAIN)!] : [])])
+      let wrong = 0
+      for (const [k, own] of notes) {
+        const [a, b] = [whole, part].map((list) => MIDIPatchTools.selectPatch(list as never, patchOf(k), "gm") as unknown as BasicPreset)
+        const key = presetKey(a.bankMSB, a.program, a.isGMGSDrum)
+        if (!have.includes(k) && standIn(have, k) !== key) wrong++
+        for (const n of own) {
+          lostCases++
+          if (MIDIPatchTools.toMIDIString(a) !== MIDIPatchTools.toMIDIString(b) || !sameVoices(a.getVoiceParameters(n >> 7, n & 127) as never, b.getVoiceParameters(n >> 7, n & 127) as never)) wrong++
+        }
+      }
+      if (wrong || banks.mainWhole) bad++
+      console.log(`${main.slice(main.lastIndexOf("/") + 1).padEnd(24)} + ${files.length} банки: немає ${lost.join(" ")} — ${(sent / 1e6).toFixed(2)} МБ${banks.mainWhole ? "  УЗЯТО ЦІЛИЙ БАНК" : ""}${wrong ? `  НЕ ТЕ ${wrong}` : ""}`)
+    }
+  }
+if (lostCases) console.log(`Замість пресетів, яких немає: нот звірено ${lostCases}`)
 console.log(bad ? `Банків із помилками: ${bad}` : `Усе збіглося: банків ${urls.length}, нот звірено ${cases}`)
 process.exit(bad ? 1 : 0)
