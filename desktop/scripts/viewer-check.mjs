@@ -6,7 +6,8 @@
 //   node scripts/viewer-check.mjs --url <адреса сторінки сайту> <вихід> [--open "текст кнопки"] [--only …]
 //       — та сама перевірка на справжній сторінці; --open — натиснути, щоб з'явились ноти («З нотами»)
 // Google Chrome без вікна й без звуку, з порожнім профілем: даних людини не чіпає. --webkit — рушій Safari (iPhone, iPad,
-// Mac; один раз: npx playwright-core install webkit). Знімки — <вихід>-<місце>*.png.
+// Mac; один раз: npx playwright-core install webkit). --slow 4 — від показаних нот сторінка вчетверо повільніша (недорогий
+// телефон; лише Chrome). Знімки — <вихід>-<місце>*.png.
 import { chromium, webkit } from "playwright-core"
 import { readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
@@ -17,7 +18,7 @@ const REPO = dirname(DESK)
 const args = process.argv.slice(2)
 const opt = (k) => (args.includes(k) ? args[args.indexOf(k) + 1] : undefined)
 const url = opt("--url")
-const plain = args.filter((a, i) => !a.startsWith("--") && !["--url", "--open", "--only"].includes(args[i - 1]))
+const plain = args.filter((a, i) => !a.startsWith("--") && !["--url", "--open", "--only", "--slow"].includes(args[i - 1]))
 const [docPath, out] = url ? [null, plain[0]] : plain
 if (!out) {
   console.error("node scripts/viewer-check.mjs <файл.nota> <вихід> | --url <адреса> <вихід>")
@@ -33,6 +34,11 @@ const PLACES = {
   mini: { w: 360, h: 640, touch: true },
 }
 const only = opt("--only")?.split(",") ?? Object.keys(PLACES)
+/**
+ * Chrome без вікна вважає, що внизу екрана 88 px зайняв він сам: рух пальця, початий там, гортає сторінку, а не те, що під
+ * пальцем (так і на порожній сторінці, 28.12). На справжньому телефоні цього немає — просто не починаємо звідти.
+ */
+const LOST = 100
 
 let server
 let base = url
@@ -74,6 +80,9 @@ for (const place of only) {
     deviceScaleFactor: touch ? 2 : 1,
     colorScheme: args.includes("--dark") ? "dark" : "light",
     locale: args.includes("--ru") ? "ru" : "uk",
+    // Справжній сайт не пускає «HeadlessChrome» — кажемо те саме, що звичайний Chrome.
+    ...(url && !safari && !touch ? { userAgent: `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${browser.version().split(".")[0]}.0.0.0 Safari/537.36` } : {}),
+    ...(url && !safari && touch ? { userAgent: `Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${browser.version().split(".")[0]}.0.0.0 Mobile Safari/537.36` } : {}),
   })
   // Замість динаміків — німий вихід (Safari без вікна сам звук не глушить) і вимірювач: чути, чи справді грає.
   await context.addInitScript(() => {
@@ -109,10 +118,18 @@ for (const place of only) {
   try {
     const q = new URLSearchParams({ ...(width ? { width } : {}), ...(args.includes("--ru") ? { lang: "ru" } : {}), ...(args.includes("--dark") ? { dark: 1 } : {}) })
     await page.goto(url ?? `${base}?${q}`, { waitUntil: "domcontentloaded" })
-    if (opt("--open")) await page.getByRole("button", { name: opt("--open") }).first().click()
+    // Кнопка чи перемикач («Слова / З нотами»); сторінка могла ще не ожити — тоді тиснемо ще раз.
+    if (opt("--open")) {
+      const open = page.getByRole("button", { name: opt("--open"), exact: true }).or(page.getByRole("radio", { name: opt("--open"), exact: true })).first()
+      for (let k = 0; k < 10 && !(await page.locator(".nota-view").count()); k++) {
+        await open.click()
+        await page.waitForTimeout(1500)
+      }
+    }
     await page.waitForSelector(".nota-view .nota-score g.measure", { timeout: 60_000, state: "attached" })
     const drawn = () => page.waitForFunction(() => document.querySelector(".nota-view .nota-score g.measure") && !document.querySelector(".nota-view svg.animate-spin"), null, { timeout: 60_000 })
     await drawn()
+    if (opt("--slow") && !safari) await (await context.newCDPSession(page)).send("Emulation.setCPUThrottlingRate", { rate: Number(opt("--slow")) })
     // Як людина: гортає до нот — програвач упритул під шапкою.
     await page.evaluate(() => {
       const root = document.querySelector(".nota-view")
@@ -246,7 +263,7 @@ for (const place of only) {
         await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
         await page.waitForTimeout(350)
       }
-      for (let k = 0; k < 40 && (await look()).pane.top < a.pane.max - 2; k++) await swipe(a.sheet.b - 30, a.sheet.t + 60)
+      for (let k = 0; k < 40 && (await look()).pane.top < a.pane.max - 2; k++) await swipe(Math.min(a.sheet.b - 30, h - LOST), a.sheet.t + 60)
     } else {
       const c = a.col ?? a.sheet
       await page.mouse.move((c.l + c.r) / 2, c.b - 100)
@@ -381,7 +398,8 @@ for (const place of only) {
     else if (touch) {
       const cdp = await context.newCDPSession(page)
       const x = (g.box.l + g.box.r) / 2
-      const [from, to] = [g.box.b - 60, Math.max(g.box.t + 20, g.box.b - 460)]
+      const from = Math.min(g.box.b - 60, h - LOST)
+      const to = Math.max(g.box.t + 20, from - 400)
       await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y: from }] })
       for (let k = 1; k <= 12; k++) {
         await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: from + ((to - from) * k) / 12 }] })
@@ -390,6 +408,9 @@ for (const place of only) {
       await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
     } else {
       await page.mouse.move((g.box.l + g.box.r) / 2, (g.box.t + g.box.b) / 2)
+      // Перший поворот коліщатка забирає залишок у частку пікселя (висота нот дробова) — сторінку везе вже наступний.
+      await page.mouse.wheel(0, 100)
+      await page.waitForTimeout(500)
       await page.mouse.wheel(0, 500)
     }
     await page.waitForTimeout(700)

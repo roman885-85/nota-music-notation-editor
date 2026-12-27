@@ -681,6 +681,8 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
         // Місце в п'єсі — те саме, що було (пауза → «Грати» після проби інструмента).
         const ours = loadedRef.current !== "" && eng.song?.key === loadedRef.current
         const at = ours ? eng.seq.currentTime : stateRef.current.position
+        // Поки ноти вантажаться, риска стоїть тут.
+        stateRef.current = { ...stateRef.current, position: at }
         const buf = built.bytes.slice().buffer as ArrayBuffer
         // Пауза — ДО завантаження. Звуковий потік відповідає на паузу луною («pause»), і коли пауза
         // йшла вже після нот, а одразу за нею «Грати», луна приходила після «Грати»: програвач вважав,
@@ -828,13 +830,14 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
           try {
             const now = eng.seq.currentTime
             const pos = at !== undefined && now < at - 0.25 ? at : now
-            // Поки ноти перезавантажуються, риска стоїть тут.
             stateRef.current = { ...stateRef.current, position: pos }
             await ensureLoaded()
-            if (Math.abs(eng.seq.currentTime - pos) > 0.05) eng.seq.currentTime = pos
+            // Лише вперед, до місця, з якого відкотило. Музика грала, поки докачувалось і розпаковувалось, і пішла далі:
+            // повернути її сюди — почути пів секунди ще раз (27.12, на повільному пристрої).
+            if (eng.seq.currentTime < pos - 0.05) eng.seq.currentTime = pos
             // Живі рядки нової партитури — спершу їхній звук від цього місця.
             const live = liveRef.current
-            if (live?.active) await live.ready(pos, "continue")
+            if (live?.active) await live.ready(eng.seq.currentTime, "continue")
             if (stateRef.current.status === "playing") {
               if (eng.seq.paused) eng.seq.play()
               cancelAnimationFrame(rafRef.current)

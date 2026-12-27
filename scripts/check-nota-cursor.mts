@@ -184,10 +184,12 @@ check("повтор розгорнуто", timeline.measures.map((m) => m.index)
 
 // ── Шлях риски: ноти на екрані — рядки по три такти, такт — 200 px ──
 const PER_ROW = 3
-const systems = [0, 1].map((k) => ({ k, getBoundingClientRect: () => ({ left: 100, right: 740, top: 50 + k * 300, bottom: 250 + k * 300, width: 640, height: 200 }), querySelectorAll: () => [] }))
+/** На скільки прогорнуто ноти: у вікні все стоїть на стільки вище. */
+let scrolled = 0
+const systems = [0, 1].map((k) => ({ k, getBoundingClientRect: () => ({ left: 100, right: 740, top: 50 + k * 300 - scrolled, bottom: 250 + k * 300 - scrolled, width: 640, height: 200 }), querySelectorAll: () => [] }))
 type Fake = { getBoundingClientRect: () => DOMRect; querySelector: () => null; querySelectorAll: () => never[]; closest: (s: string) => unknown }
 const shape = (left: number, right: number, sys: (typeof systems)[number]): Fake => ({
-  getBoundingClientRect: () => ({ left, right, top: sys.k * 300 + 60, bottom: sys.k * 300 + 240, width: right - left, height: 180 }) as DOMRect,
+  getBoundingClientRect: () => ({ left, right, top: sys.k * 300 + 60 - scrolled, bottom: sys.k * 300 + 240 - scrolled, width: right - left, height: 180 }) as DOMRect,
   querySelector: () => null,
   querySelectorAll: () => [],
   closest: (s) => (s === "g.system" ? sys : null),
@@ -205,7 +207,7 @@ const find = (id: string): Fake[] => {
   const x = barLeft(mi) + 20 + from * 170
   return [shape(x - 5, x + 5, systems[Math.floor(mi / PER_ROW)])]
 }
-const frame = { getBoundingClientRect: () => ({ left: 100, top: 0 }) }
+const frame = { getBoundingClientRect: () => ({ left: 100, top: -scrolled }) }
 const geo = new CursorGeometry({ find } as unknown as ScoreIndex, frame as unknown as Element)
 const plans = timeline.measures.map((_, k) => planStrip(geo, timeline, k))
 check("шлях є від кожного такту", plans.every(Boolean))
@@ -250,6 +252,15 @@ check("шлях є від кожного такту", plans.every(Boolean))
   const crowd: Timeline = { ...timeline, events: Array.from({ length: 12 }, (_, i) => ({ id: `e0_0_0_${i % 2}`, start: (i % 2) * 0.5 + i * 0.003, end: 1, measure: 0, line: 0, keys: [60] })).sort((a, b) => a.start - b.start), measures: [timeline.measures[0]] }
   const pts = new CursorGeometry({ find } as unknown as ScoreIndex, frame as unknown as Element).track(crowd, 0)
   check("доля, яку беруть не мить у мить, — одна точка", pts.length === 3, pts.map((p) => `${p.t.toFixed(3)}:${p.x.toFixed(0)}`).join(" "))
+}
+{
+  // Грали з третього такту, ноти прогорнулись, а тепер — з першого того самого рядка (28.12: риска ставала на 1276 px нижче).
+  const g = new CursorGeometry({ find } as unknown as ScoreIndex, frame as unknown as Element)
+  const late = planStrip(g, timeline, 2)!
+  scrolled = 500
+  const early = planStrip(g, timeline, 0)!
+  scrolled = 0
+  check("ноти прогорнули — рядок там само, з якого такту не почати", late.top === 42 && early.top === 42 && early.height === 216, [late.top, early.top, early.height])
 }
 check("такту на рисунку ще немає (ноти щойно змінили) — найближчий перед ним", geo.measure(17)?.left === geo.measure(5)?.left)
 

@@ -210,13 +210,18 @@ try {
   if (has("--shot")) await win.screenshot({ path: `${outBase}-1.png` })
   let scrolled = 0
   if (has("--scroll")) {
-    // Коліщатко над нотами: людина дивиться нижні партії того самого рядка.
-    const at = await win.evaluate(() => {
+    // Коліщатко над нотами: людина дивиться нижні партії того самого рядка. Низький рядок — на стільки, щоб риску ще було
+    // видно (далі — інша поведінка, --away: ноти не вертаються, є кнопка «До місця гри»).
+    const [x, y, by] = await win.evaluate(() => {
       const b = document.querySelector(".nota-score").getBoundingClientRect()
-      return [b.left + b.width / 2, Math.max(b.top, 0) + 200]
+      const line = document.querySelector(".nota-cursor")
+      let box = null
+      for (let p = line.parentElement; p && !box; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowY)) box = p
+      const top = Math.max(box?.getBoundingClientRect().top ?? 0, 0)
+      return [b.left + b.width / 2, Math.max(b.top, top) + 200, Math.max(20, Math.min(260, line.getBoundingClientRect().bottom - top - 60))]
     })
-    await win.mouse.move(at[0], at[1])
-    await win.mouse.wheel(0, 260)
+    await win.mouse.move(x, y)
+    await win.mouse.wheel(0, by)
     scrolled = await win.evaluate(() => performance.now())
   }
   await win.waitForTimeout(half)
@@ -262,11 +267,15 @@ try {
     const id = await win.evaluate(() => {
       const band = document.querySelector(".nota-cursor").getBoundingClientRect()
       const box = [...document.querySelectorAll(".nota-score g.notehead")].map((el) => ({ el, r: el.getBoundingClientRect() })).filter(({ r }) => r.width && r.top > 330 && r.bottom < innerHeight - 40 && r.left > 60 && Math.abs(r.left - band.left) > 60)
-      const { r } = box[Math.floor(box.length / 2)] ?? {}
-      if (!r) return null
-      const [x, y] = [r.left + r.width / 2, r.top + r.height / 2]
-      const hit = document.elementFromPoint(x, y)?.closest?.("[data-id^='e'], [id^='e']")
-      return hit ? { id: (hit.getAttribute("data-id") ?? hit.id).replace(/n\d+$/, ""), x, y } : null
+      // Від середини видимих: та, на яку справді можна натиснути (не під лігою, словами чи іншою нотою).
+      const from = Math.floor(box.length / 2)
+      for (const { r } of [...box.slice(from), ...box.slice(0, from)]) {
+        const [x, y] = [r.left + r.width / 2, r.top + r.height / 2]
+        const hit = document.elementFromPoint(x, y)?.closest?.("[data-id^='e'], [id^='e']")
+        const id = hit && (hit.getAttribute("data-id") ?? hit.id).replace(/n\d+$/, "")
+        if (id && /^e\d+(_\d+){3}$/.test(id)) return { id, x, y }
+      }
+      return null
     })
     if (id) {
       await win.mouse.click(id.x, id.y)

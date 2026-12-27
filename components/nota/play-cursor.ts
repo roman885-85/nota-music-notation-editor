@@ -73,20 +73,24 @@ export class CursorGeometry {
       const right = Math.max(...edge.map((r) => r.right))
       const head = Math.max(left, ...rects(el.querySelectorAll(HEAD)).map((r) => r.right))
       const pad = Math.min(10, (right - left) * 0.06)
-      const row = this.row(system ?? el)
-      geo = { left: left - f.left, right: right - f.left, start: (head > right - pad ? left : head) + pad - f.left, top: row.top - f.top, bottom: row.bottom - f.top, system }
+      const row = this.row(system ?? el, f.top)
+      geo = { left: left - f.left, right: right - f.left, start: (head > right - pad ? left : head) + pad - f.left, top: row.top, bottom: row.bottom, system }
     }
     this.measures.set(index, geo)
     return geo
   }
 
-  /** Рядок нот по висоті: від верхнього нотоносця до нижнього, з усіма їхніми нотами. */
-  private row(system: Element): { top: number; bottom: number } {
+  /**
+   * Рядок нот по висоті: від верхнього нотоносця до нижнього, з усіма їхніми нотами. Пам'ятаємо теж від блоку нот (top), а
+   * не від вікна: ноти відтоді прогорнуть, і риска, пущена з іншого такту того самого рядка, стала б на стільки ж не на
+   * своє місце (28.12: виділили ноту раніше в рядку, «Грати» — риска на 1276 px нижче, за краєм вікна).
+   */
+  private row(system: Element, top: number): { top: number; bottom: number } {
     let row = this.rows.get(system)
     if (!row) {
       const staves = rects(system.querySelectorAll("g.staff"))
       const all = staves.length ? staves : [system.getBoundingClientRect()]
-      row = { top: Math.min(...all.map((r) => r.top)), bottom: Math.max(...all.map((r) => r.bottom)) }
+      row = { top: Math.min(...all.map((r) => r.top)) - top, bottom: Math.max(...all.map((r) => r.bottom)) - top }
       this.rows.set(system, row)
     }
     return row
