@@ -10,6 +10,7 @@ import { keyTitle } from "@/lib/nota/music"
 import { eventId, parseEventId } from "@/lib/nota/score"
 import type { NotaDoc } from "@/lib/nota/types"
 import { songMelodyPart } from "@/lib/nota/auto-instruments"
+import { appWindow } from "./app-window"
 import { ScoreView } from "./score-view"
 import { AudioButtons } from "./audio-buttons"
 import { PlayerToggle } from "./player-bar"
@@ -138,10 +139,12 @@ export function NotaScore({
           <Download className="h-4 w-4" aria-hidden="true" />
           Nota
         </button>
-        <button type="button" className={btn} onClick={() => dl("pdf")}>
-          <Printer className="h-4 w-4" aria-hidden="true" />
-          {t("Друк / PDF")}
-        </button>
+        {!appWindow() && (
+          <button type="button" className={btn} onClick={() => dl("pdf")}>
+            <Printer className="h-4 w-4" aria-hidden="true" />
+            {t("Друк / PDF")}
+          </button>
+        )}
         <AudioButtons player={player} doc={doc} className={btn} onMessage={setMessage} />
         <Link prefetch={false} href={`/notes/editor?score=${scoreId}`} className={btn}>
           <Pencil className="h-4 w-4" aria-hidden="true" />

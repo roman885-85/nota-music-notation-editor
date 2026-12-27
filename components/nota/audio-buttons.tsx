@@ -6,6 +6,7 @@ import { useT } from "@/components/i18n/lang-provider"
 import type { AudioFormat } from "@/lib/nota/audio-export"
 import type { NotaDoc } from "@/lib/nota/types"
 import { downloadAudio } from "./file-io"
+import { appWindow } from "./app-window"
 import type { NotaPlayer } from "./use-nota-player"
 
 /**
@@ -40,7 +41,8 @@ export function AudioButtons({
       setAudio(null)
     }
   }
-  return (["wav", "mp3"] as AudioFormat[]).map((format) => (
+  const formats: AudioFormat[] = appWindow() ? ["mp3"] : ["wav", "mp3"]
+  return formats.map((format) => (
     <button key={format} type="button" className={className} onClick={() => void record(format)} disabled={!!audio} title={t("Записати звук так, як він зараз звучить")}>
       {audio?.format === format ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Music4 className="h-4 w-4" aria-hidden="true" />}
       {audio?.format === format ? t("Звук… {a}%", { a: Math.round(audio.part * 100) }) : format.toUpperCase()}

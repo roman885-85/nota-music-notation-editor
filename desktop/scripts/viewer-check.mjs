@@ -5,6 +5,8 @@
 //       — на порожній сторінці desktop/test/viewer (сервер Vite піднімає сама)
 //   node scripts/viewer-check.mjs --url <адреса сторінки сайту> <вихід> [--open "текст кнопки"] [--only …]
 //       — та сама перевірка на справжній сторінці; --open — натиснути, щоб з'явились ноти («З нотами»)
+// --app — сторінка у вікні застосунку (WebView з каналом NotaApp, components/nota/app-window.ts): файли й «не гасити екран» —
+// через застосунок.
 // Google Chrome без вікна й без звуку, з порожнім профілем: даних людини не чіпає. --webkit — рушій Safari (iPhone, iPad,
 // Mac; один раз: npx playwright-core install webkit). --slow 4 — від показаних нот сторінка вчетверо повільніша (недорогий
 // телефон; лише Chrome). Знімки — <вихід>-<місце>*.png.
@@ -34,6 +36,7 @@ const PLACES = {
   mini: { w: 360, h: 640, touch: true },
 }
 const only = opt("--only")?.split(",") ?? Object.keys(PLACES)
+const inApp = args.includes("--app")
 /**
  * Chrome без вікна вважає, що внизу екрана 88 px зайняв він сам: рух пальця, початий там, гортає сторінку, а не те, що під
  * пальцем (так і на порожній сторінці, 28.12). На справжньому телефоні цього немає — просто не починаємо звідти.
@@ -85,7 +88,16 @@ for (const place of only) {
     ...(url && !safari && touch ? { userAgent: `Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${browser.version().split(".")[0]}.0.0.0 Mobile Safari/537.36` } : {}),
   })
   // Замість динаміків — німий вихід (Safari без вікна сам звук не глушить) і вимірювач: чути, чи справді грає.
-  await context.addInitScript(() => {
+  await context.addInitScript((inApp) => {
+    window.__files = []
+    if (inApp)
+      window.NotaApp = {
+        postMessage: (text) => {
+          const { screen, save } = JSON.parse(text)
+          if (screen !== undefined) window.__awake = screen ? 1 : 0
+          if (save) window.__files.push({ name: save.name, type: save.type, head: atob(save.data.slice(0, 40)), size: Math.round(save.data.length * 0.75) })
+        },
+      }
     // iPhone дозволяє звук лише просто в обробнику натискання: у цю мить window.event є, після першого ж завантаження — ні.
     // Браузери без вікна цього правила не мають, тож питаємо саме про мить (28.12: на iPhone програвач лишався на «Готуємо…»).
     const Real = window.AudioContext
@@ -132,7 +144,7 @@ for (const place of only) {
       }
       return connect.call(this, ctx.__mute.__in, ...rest)
     }
-  })
+  }, inApp)
   const page = await context.newPage()
   const errors = []
   page.on("pageerror", (e) => errors.push(e.message))
@@ -458,6 +470,16 @@ for (const place of only) {
     await page.waitForTimeout(700)
     const after = await look()
     check("за кінцем нот гортається сторінка", after.page > g.page + 50, `${g.page} → ${after.page}`)
+    if (inApp) {
+      const files = region.locator("xpath=.//span[text()='Забрати ноти:' or text()='Забрать ноты:']/..")
+      const names = (await files.locator("button").allInnerTexts()).map((x) => x.trim())
+      check("у застосунку: файли, які він уміє віддати", names.join() === "MusicXML,MIDI,Nota,MP3", names.join(", "))
+      for (const name of ["MusicXML", "MIDI", "Nota"]) await press(files.getByRole("button", { name, exact: true }))
+      await page.waitForFunction(() => window.__files.length >= 3, null, { timeout: 15_000 }).catch(() => {})
+      const got = await page.evaluate(() => window.__files)
+      const good = (ext, head) => got.some((f) => f.name.endsWith(ext) && f.head.startsWith(head) && f.size > 200)
+      check("…і віддає їх застосункові", got.length === 3 && good(".musicxml", "<?xml") && good(".mid", "MThd") && good(".nota", "{"), got.map((f) => `${f.name} (${f.type}, ${f.size} Б)`).join("; "))
+    }
     // Друк: лише ноти.
     await page.emulateMedia({ media: "print" })
     const print = await page.evaluate((R) => {

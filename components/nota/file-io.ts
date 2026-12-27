@@ -21,6 +21,7 @@ import { importNwc } from "@/lib/nota/nwc-import"
 import { parseNota, stringifyNota } from "@/lib/nota/nota-json"
 import type { AudioFormat } from "@/lib/nota/audio-export"
 import type { NotaDoc } from "@/lib/nota/types"
+import { download } from "./app-window"
 import { renderMei, toMeiVia } from "./verovio"
 import { hasLineBreaks, readViewPrefs } from "./view-prefs"
 import { SCAN_ACCEPT, SCAN_RE, recognizeScan } from "./recognize"
@@ -63,17 +64,6 @@ export async function openFile(file: File): Promise<NotaDoc> {
 
 export function fileBase(doc: NotaDoc): string {
   return (doc.meta.title || "ноти").replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 80) || "ноти"
-}
-
-export function download(data: BlobPart, name: string, type: string) {
-  const url = URL.createObjectURL(new Blob([data], { type }))
-  const a = document.createElement("a")
-  a.href = url
-  a.download = name
-  document.body.appendChild(a)
-  a.click()
-  a.remove()
-  setTimeout(() => URL.revokeObjectURL(url), 5000)
 }
 
 /**
