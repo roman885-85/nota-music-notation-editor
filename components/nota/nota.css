@@ -146,6 +146,29 @@
   }
 }
 
+/* «Інтерактивні ноти» (components/nota/score-player.tsx): гра, ноти, клавіатура й колонка — разом у вікні. --nota-free —
+   його висота без шапки сайту й нижньої панелі розділів на телефоні; svh, а не vh: рядок адреси браузера то є, то нема, і
+   ноти від цього не мають стрибати. --nota-notes — ноти: решту беруть кнопки гри над ними чи клавіатура під ними. */
+.nota-view {
+  --nota-free: calc(100svh - var(--nota-top, 5rem) - var(--mobile-nav-h, 0px));
+  --nota-notes: max(16rem, calc(var(--nota-free) - 9.5rem));
+  isolation: isolate;
+}
+@media screen {
+  .nota-view-score {
+    max-height: var(--nota-notes);
+  }
+}
+.nota-view-side {
+  min-height: min(36rem, var(--nota-free));
+}
+.nota-view-over {
+  min-height: min(30rem, var(--nota-notes));
+}
+.nota-view-sheet {
+  max-height: min(100%, var(--nota-notes));
+}
+
 /* ── Сенсорний екран (власник 29.11: «нужна поддержка сенсорных экранов»; touch-ui.ts) ── */
 
 /* Щипок двома пальцями по нотах — масштаб нот, а не сторінки (score-view.tsx); гортати пальцем — як завжди. */

@@ -2,8 +2,10 @@
 
 import type { BasicMIDI, MIDIMessage } from "spessasynth_core"
 import type { Sequencer, WorkletSynthesizer } from "spessasynth_lib"
-import { CHOIR_SECTIONS, CHOIR_SECTION_SOUNDS, NOTA_OVERLAYS, bankOfProgram, baseProgram, selectProgram } from "@/lib/nota/instruments"
+import { CHOIR_SECTIONS, CHOIR_SECTION_SOUNDS, DRUM_BANK, NOTA_OVERLAYS, bankOfProgram, baseProgram, selectProgram } from "@/lib/nota/instruments"
+import { presetKey, type SoundNotes } from "@/lib/nota/bank-part"
 import { LIVE_PROCESSOR } from "@/lib/nota/live/packs"
+import { MAIN, SoundBanks, type BankFile, type LoadOptions, type Progress } from "@/lib/nota/sound-banks"
 import { honestClock } from "@/lib/nota/seq-clock"
 
 /**
@@ -131,8 +133,10 @@ export type Engine = {
   ctx: AudioContext
   synth: WorkletSynthesizer
   seq: Sequencer
-  /** Який банк зараз завантажено (адреса). */
-  bank: string
+  /** Що зараз у синтезаторі: основний банк і банки справжніх інструментів (lib/nota/sound-banks.ts). */
+  sounds: SoundBanks
+  /** Який основний банк зараз у синтезаторі (адреса; "" — ще ніякого). На сайті в ньому буває не все — див. loadSounds. */
+  readonly bank: string
   /** Гучність «сухого» звуку й відлуння залу (див. makeHall). */
   dry?: GainNode
   wet?: GainNode
@@ -198,8 +202,6 @@ export async function markSong(eng: Engine, key: string, load: () => void): Prom
 }
 
 let engine: Promise<Engine> | null = null
-
-type Progress = (loaded: number, total: number) => void
 
 async function fetchWithProgress(url: string, onProgress?: Progress): Promise<ArrayBuffer> {
   const res = await fetch(url)
@@ -370,7 +372,14 @@ export function getEngine(): Promise<Engine> {
     const seq = new Sequencer(synth, { skipToFirstNoteOn: false })
     seq.loopCount = 0
     honestClock(ctx, synth, seq)
-    return { ctx, synth, seq, bank: "", dry, wet, presence, liveModule }
+    const sounds = new SoundBanks((bytes, id, bank) => putBank(eng, bytes, id, bank))
+    const eng: Engine = {
+      ctx, synth, seq, sounds, dry, wet, presence, liveModule,
+      get bank() {
+        return sounds.main
+      },
+    }
+    return eng
   })()
   engine.catch(() => {
     engine = null
@@ -410,44 +419,57 @@ export function fillFor(bank: string): { program: number; url: string }[] {
   return bank === SOUNDS[2].url ? [] : SONGBOOK_FILL
 }
 
-/** Які «живі» інструменти вже додано до двигуна (двигун один на сторінку). */
-const overlaysLoaded = new WeakMap<Engine, Map<string, Promise<void>>>()
+/** Додати банк: записи справжніх інструментів — першими, основний банк — для решти інструментів. */
+async function putBank(eng: Engine, bytes: ArrayBuffer, id: string, bank: number): Promise<void> {
+  // Качаємо разом, а в синтезатор додаємо по одному (addSoundBank).
+  await addSoundBank(eng, bytes, id, bank)
+  const manager = eng.synth.soundBankManager
+  const rest = manager.priorityOrder.filter((x) => x !== id)
+  manager.priorityOrder = id === MAIN ? [...rest, id] : [id, ...rest]
+  soundChanged(eng)
+  await eng.synth.isReady
+}
 
-/**
- * Додати банки справжніх інструментів для програм, що звучать (NOTA_OVERLAYS): програвач нот
- * і програвач MIDI пісенника. Раз додані — грають і далі (двигун один). `extra` — банки для
- * програм, яких бракує саме в цьому основному банку (fillFor).
- */
-export async function loadOverlays(
-  eng: Engine,
-  programs: Iterable<number>,
-  extra: readonly { program: number; url: string }[] = [],
-): Promise<void> {
-  const loaded = overlaysLoaded.get(eng) ?? new Map<string, Promise<void>>()
-  overlaysLoaded.set(eng, loaded)
+/** Файли записів справжніх інструментів для програм (NOTA_OVERLAYS). */
+function filesFor(programs: Iterable<number>, extra: readonly { program: number; url: string }[] = []): BankFile[] {
   const wanted = new Set(programs)
   // Запис справжнього інструмента (NOTA_OVERLAYS) має перевагу над «латкою» основного банку (extra): фісгармонія
   // з 04.10 — запис справжньої (nota-harmonium-v1), а не «Reed Organ» загального банку.
   const fills = extra.filter((e) => !NOTA_OVERLAYS.some((o) => o.program === e.program))
-  for (const o of [...NOTA_OVERLAYS, ...fills] as { program: number; url: string; bank?: number }[]) {
-    // Попередній запис інструмента (bank) — той самий файл старої версії, але зі зсувом банку: окремий банк.
-    const id = o.bank ? `${o.url}@${o.bank}` : o.url
-    if (!wanted.has(o.program) || loaded.has(id)) continue
-    const job = (async () => {
-      const res = await fetch(o.url)
-      if (!res.ok) throw new Error(String(res.status))
-      // Качаємо разом, а в синтезатор додаємо по одному (addSoundBank).
-      await addSoundBank(eng, await res.arrayBuffer(), id, o.bank)
-      // Живі записи — першими, основний банк — для решти інструментів.
-      const manager = eng.synth.soundBankManager
-      manager.priorityOrder = [id, ...manager.priorityOrder.filter((x) => x !== id)]
-      soundChanged(eng)
-      await eng.synth.isReady
-    })()
-    // Не вдалося (немає мережі) — грає інструмент основного банку; спробуємо наступного разу.
-    loaded.set(id, job.catch(() => void loaded.delete(id)))
-  }
-  await Promise.all(loaded.values())
+  return ([...NOTA_OVERLAYS, ...fills] as (BankFile & { program: number })[]).filter((o) => wanted.has(o.program))
+}
+
+/**
+ * Додати банки справжніх інструментів для програм, що звучать (NOTA_OVERLAYS): програвач MIDI пісенника. Раз додані —
+ * грають і далі (двигун один). `extra` — банки для програм, яких бракує саме в цьому основному банку (fillFor). Банки
+ * беруться цілими; лише потрібні записи — loadSounds.
+ */
+export async function loadOverlays(eng: Engine, programs: Iterable<number>, extra: readonly { program: number; url: string }[] = []): Promise<void> {
+  await eng.sounds.instruments(filesFor(programs, extra), null)
+}
+
+/**
+ * Усе звучання цих нот: записи справжніх інструментів (programs — номери NOTA_OVERLAYS) і основний банк — перший із
+ * mains, який є. На сайті качаються лише записи нот notes (lib/nota/bank-part.ts) — кілька мегабайтів замість сотні;
+ * програма на комп'ютері читає банки з диска цілими. extra — банки для програм, яких бракує в основному (fillFor).
+ */
+export async function loadSounds(
+  eng: Engine,
+  mains: readonly string[],
+  programs: Iterable<number>,
+  notes: () => SoundNotes,
+  { extra = [], ...how }: LoadOptions & { extra?: readonly { program: number; url: string }[] } = {},
+): Promise<void> {
+  await eng.sounds.load(mains, filesFor(programs, extra), notes, how)
+}
+
+/**
+ * Чи інструмент уже грає записами свого банку. false — банк ще в дорозі: каналові краще лишити попередній інструмент,
+ * ніж на мить дати схожий з основного банку.
+ */
+export function soundReady(eng: Engine, program: number, notes: () => SoundNotes): boolean {
+  const files = filesFor([program])
+  return files.length ? files.every((f) => eng.sounds.ready(f, notes)) : eng.sounds.mainReady(presetKey(bankOfProgram(program), baseProgram(program), bankOfProgram(program) === DRUM_BANK))
 }
 
 /**
@@ -459,7 +481,7 @@ const bankLoads = new WeakMap<Engine, Map<string, Promise<string>>>()
 
 export function loadBank(eng: Engine, url: string, onProgress?: Progress): Promise<string> {
   const wanted = url || DEFAULT_SOUNDFONT
-  if (eng.bank === wanted) return Promise.resolve(wanted)
+  if (eng.bank === wanted && eng.sounds.mainWhole) return Promise.resolve(wanted)
   // Той самий банк уже вантажиться (кілька нот набрано поспіль, «Грати» під час проби) —
   // чекаємо на нього, а не качаємо ще раз ті самі мегабайти.
   const loads = bankLoads.get(eng) ?? new Map<string, Promise<string>>()
@@ -476,11 +498,9 @@ async function loadBankNow(eng: Engine, wanted: string, onProgress?: Progress): 
   const order = lowMemory && wanted !== SOUNDS[2].url ? [SOUNDS[2].url, FALLBACK_SOUNDFONT] : [wanted, FALLBACK_SOUNDFONT]
   let lastError: unknown = null
   for (const candidate of [...new Set(order)]) {
-    if (eng.bank === candidate) return candidate
+    if (eng.bank === candidate && eng.sounds.mainWhole) return candidate
     try {
-      await addSoundBank(eng, await fetchWithProgress(candidate, onProgress), "main")
-      await eng.synth.isReady
-      eng.bank = candidate
+      await eng.sounds.wholeMain(candidate, await fetchWithProgress(candidate, onProgress))
       return candidate
     } catch (err) {
       lastError = err

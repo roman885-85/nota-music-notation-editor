@@ -43,6 +43,8 @@ export type ToWorker =
 
 export type FromWorker =
   | { type: "planned"; gen: number; lines: number[]; ms: number }
+  /** Пакетів записів не отримали (немає на сервері, немає мережі): ці рядки мають грати банки. */
+  | { type: "lost"; gen: number; urls: string[] }
   | { type: "progress"; id: number; part: number }
   | { type: "rendered"; id: number; left: Float32Array; right: Float32Array }
   | { type: "error"; gen?: number; id?: number; message: string }

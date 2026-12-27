@@ -91,11 +91,34 @@ export class LiveScore {
       }
       if (parts.length) this.lines.push({ spec, pack, parts, gain: 10 ** (spec.gain / 20) })
     }
-    // тиша кімнати — спільна для всіх партій пакета; розпаковується один раз
-    for (const pack of new Set(this.lines.map((l) => l.pack))) {
-      const line = this.lines.find((l) => l.pack === pack)!
-      pack.prepare(line.parts[0].roomSpans())
-    }
+    // тиша кімнати — спільна для всіх партій пакета; розпаковується один раз (з докачуваного пакета — перед першим звуком)
+    for (const l of this.lines) if (!this.silence.has(l.pack)) this.silence.set(l.pack, l.parts[0].roomSpans())
+    for (const pack of this.silence.keys()) if (!pack.remote) this.hush(pack)
+  }
+
+  /** Паузи кімнати кожного пакета: які відліки записів. */
+  private readonly silence = new Map<Pack, [number, number, number][]>()
+  private readonly hushed = new Set<Pack>()
+  private hush(pack: Pack): void {
+    if (this.hushed.has(pack)) return
+    this.hushed.add(pack)
+    pack.prepare(this.silence.get(pack)!)
+  }
+
+  /**
+   * Які місця записів потрібні рядкові, щоб порахувати відліки c0…c1 виходу (порожньо — там тиша). Пакет, що докачується
+   * (Pack.remote), має спершу їх отримати (Pack.load), тоді — render.
+   */
+  needs(line: number, c0: number, c1: number): [number, number, number][] {
+    if (!this.sounds(line, c0, c1)) return []
+    const l = this.lines[line]
+    return [
+      ...this.silence.get(l.pack)!,
+      ...l.parts.flatMap((part) => {
+        const [i0, i1] = part.needs(c0, c1)
+        return i0 > i1 ? [] : part.spans(i0, i1)
+      }),
+    ]
   }
 
   /** Чи може щось звучати в рядку між відліками c0 і c1 (без звуку — щоб не рахувати порожні місця). */
@@ -106,10 +129,18 @@ export class LiveScore {
     return l.parts.some((p) => p.near(a, b))
   }
 
+  /** Скільки байтів записів треба докачати на всю п'єсу. */
+  missing(): number {
+    const all = new Map<Pack, [number, number, number][]>()
+    this.lines.forEach((l, i) => (all.get(l.pack) ?? all.set(l.pack, []).get(l.pack)!).push(...this.needs(i, 0, this.length)))
+    return [...all].reduce((n, [pack, spans]) => n + pack.missing(spans), 0)
+  }
+
   /** Звук рядка: відліки c0…c1 виходу, моно. null — тиша. */
   render(line: number, c0: number, c1: number): Float32Array | null {
     if (!this.sounds(line, c0, c1)) return null
     const l = this.lines[line]
+    this.hush(l.pack)
     const out = new Float32Array(c1 - c0)
     for (const part of l.parts) {
       const [i0, i1] = part.needs(c0, c1)

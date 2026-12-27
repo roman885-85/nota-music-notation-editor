@@ -35,5 +35,5 @@
       "opus-decoder": ["./node_modules/opus-decoder"]
     }
   },
-  "include": ["src/**/*.ts", "src/**/*.tsx", "vite.config.ts", "../lib/nota/live/worker.ts"]
+  "include": ["src/**/*.ts", "src/**/*.tsx", "test/viewer/main.tsx", "vite.config.ts", "../lib/nota/live/worker.ts"]
 }

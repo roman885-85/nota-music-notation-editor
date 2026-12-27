@@ -5,6 +5,7 @@
  * Запис не переробляється: Opus 96 кбіт/с повертає той самий звук (рівні по смугах збігаються з вихідним записом до
  * 0,01 дБ — заміряно 26.12); розпаковується лише те, що зараз грає.
  */
+import { openParts, type PartFile, type ReadOptions, type Span } from "../parts"
 import { REC_SR, type Room, type Source, type Unit } from "./engine"
 
 export type PackHead = {
@@ -34,7 +35,7 @@ export interface Decoder {
 /** Розпаковані секунди записів: спільні для всіх пакетів, найдавніші викидаються. */
 export class Blocks {
   private readonly map = new Map<string, Float32Array>()
-  constructor(private readonly limit = 600) {}
+  constructor(public limit = 600) {}
   get(key: string): Float32Array | undefined {
     const v = this.map.get(key)
     if (v) {
@@ -54,6 +55,10 @@ export class Blocks {
 
 /** Пакетів Opus у блоці розпакованого звуку (1 с). */
 const BLOCK = 50
+/** Пакетів у шматку, яким пакет докачується (0,5 с): стільки ж іде на розгін розпаковувача. */
+const PIECE = 25
+/** Стільки пакета читається першим: у цьому — довжина його таблиць, а в менших — і самі таблиці. */
+const HEAD = 256 * 1024
 
 export class Pack implements Source {
   readonly head: PackHead
@@ -62,15 +67,20 @@ export class Pack implements Source {
   /** Де в файлі лежить кожен пакет Opus кожного запису. */
   private readonly offs: Uint32Array[]
   private readonly data: Uint8Array
+  /** Докачані шматки (запис × 65536 + шматок) і ті, що в дорозі, — коли пакет не весь (file). */
+  private readonly pieces = new Map<number, Uint8Array>()
+  private readonly coming = new Map<number, Promise<void>>()
 
   /**
-   * bytes — увесь файл пакета. id — щоб розпаковані блоки різних інструментів не плутались у спільному сховищі.
+   * bytes — увесь файл пакета або, коли є file, — його початок із таблицями: тоді записи докачуються, коли знадобляться
+   * (load). id — щоб розпаковані блоки різних інструментів не плутались у спільному сховищі.
    */
   constructor(
     bytes: Uint8Array,
     private readonly decoder: Decoder,
     private readonly blocks: Blocks,
     private readonly id: string,
+    private readonly file: PartFile | null = null,
   ) {
     const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
     if (String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3]) !== "NLP1") throw new Error("не пакет живих нот")
@@ -109,8 +119,104 @@ export class Pack implements Source {
     this.rooms = this.head.rooms.map(([rec, f0, f1, lev, base]) => ({ rec, f0, f1, lev, base }))
   }
 
+  /**
+   * Відкрити пакет: з сервера, що дає файли шматками (сайт), — лише таблиці, а записи — за потреби; інакше — весь
+   * файл (програма читає його з диска).
+   */
+  static async open(url: string, decoder: Decoder, blocks: Blocks): Promise<Pack> {
+    const o = await openParts(url, HEAD)
+    if ("whole" in o) return new Pack(new Uint8Array(o.whole), decoder, blocks, url)
+    const { file } = o
+    const dv = new DataView(o.head.buffer, o.head.byteOffset, o.head.byteLength)
+    const size = 12 + dv.getUint32(4, true) + dv.getUint32(8, true)
+    let head = o.head
+    if (size > head.byteLength) {
+      if (size > file.size) throw new Error("не пакет живих нот")
+      const [rest] = await file.read([[head.byteLength, size]], { soon: true })
+      head = new Uint8Array(size)
+      head.set(o.head)
+      head.set(rest, o.head.byteLength)
+    }
+    return new Pack(head, decoder, blocks, url, file)
+  }
+
+  /** Чи пакет докачується: перш ніж рахувати звук, потрібні місця записів треба отримати (load). */
+  get remote(): boolean {
+    return this.file !== null
+  }
+
   frames(rec: number): number {
     return this.head.recs[rec].len
+  }
+
+  /** Блоки розпакованого звуку, у яких лежать відліки a…b запису. */
+  private range(rec: number, a: number, b: number): [number, number] | null {
+    const { frame } = this.head
+    const r = this.head.recs[rec]
+    const a1 = Math.min(Math.max(0, a), r.len)
+    const b1 = Math.min(Math.max(a1, b), r.len)
+    return b1 <= a1 ? null : [Math.floor((a1 + r.pre) / frame / BLOCK), Math.floor((b1 - 1 + r.pre) / frame / BLOCK)]
+  }
+
+  /** Шматки, без яких ці відліки не розпакувати: самі блоки й розгін перед першим. */
+  private piecesFor(spans: readonly (readonly [number, number, number])[]): Set<number> {
+    const out = new Set<number>()
+    if (!this.file) return out
+    for (const [rec, a, b] of spans) {
+      const at = this.range(rec, a, b)
+      if (!at) continue
+      const last = Math.floor((this.head.recs[rec].n - 1) / PIECE)
+      const k = BLOCK / PIECE
+      for (let p = Math.max(0, at[0] * k - 1); p <= Math.min(last, (at[1] + 1) * k - 1); p++) if (!this.pieces.has(rec * 65536 + p)) out.add(rec * 65536 + p)
+    }
+    return out
+  }
+
+  private pieceSpan(key: number): Span {
+    const offs = this.offs[Math.floor(key / 65536)]
+    const p = (key % 65536) * PIECE
+    return [offs[p], offs[Math.min(offs.length - 1, p + PIECE)]]
+  }
+
+  /** Чи все для цих відліків уже тут — можна розпаковувати (prepare, cut). */
+  has(spans: readonly (readonly [number, number, number])[]): boolean {
+    return this.piecesFor(spans).size === 0
+  }
+
+  /** Скільки байтів треба докачати для цих відліків. */
+  missing(spans: readonly (readonly [number, number, number])[]): number {
+    let n = 0
+    for (const key of this.piecesFor(spans)) {
+      const [a, b] = this.pieceSpan(key)
+      n += b - a
+    }
+    return n
+  }
+
+  /** Докачати все для цих відліків. */
+  async load(spans: readonly (readonly [number, number, number])[], how?: ReadOptions): Promise<void> {
+    const need = [...this.piecesFor(spans)]
+    const fresh = need.filter((k) => !this.coming.has(k))
+    if (fresh.length) {
+      const job = this.file!.read(fresh.map((k) => this.pieceSpan(k)), how).then((got) => fresh.forEach((k, i) => void this.pieces.set(k, got[i])))
+      for (const k of fresh) this.coming.set(k, job)
+      const done = () => {
+        for (const k of fresh) this.coming.delete(k)
+      }
+      job.then(done, done)
+    }
+    await Promise.all(new Set(need.map((k) => this.coming.get(k))))
+  }
+
+  /** Байти пакета Opus номер i запису. */
+  private packet(rec: number, i: number): Uint8Array {
+    const offs = this.offs[rec]
+    if (!this.file) return this.data.subarray(offs[i], offs[i + 1])
+    const p = Math.floor(i / PIECE)
+    const piece = this.pieces.get(rec * 65536 + p)
+    if (!piece) throw new Error("пакет живих нот: цього місця запису ще немає")
+    const at = offs[p * PIECE]
+    return piece.subarray(offs[i] - at, offs[i + 1] - at)
   }
 
   private key(rec: number, block: number): string {
@@ -151,7 +257,7 @@ export class Pack implements Source {
           continue
         }
         if (!run.length) runAt = i
-        run.push(this.data.subarray(offs[i], offs[i + 1]))
+        run.push(this.packet(rec, i))
       }
       flush(to)
       for (let k = b; k <= last; k++) {
@@ -164,13 +270,9 @@ export class Pack implements Source {
 
   /** Розпакувати все потрібне для відліків [запис, від, до]. */
   prepare(spans: [number, number, number][]): void {
-    const { frame } = this.head
     for (const [rec, a, b] of spans) {
-      const r = this.head.recs[rec]
-      const a1 = Math.min(Math.max(0, a), r.len)
-      const b1 = Math.min(Math.max(a1, b), r.len)
-      if (b1 <= a1) continue
-      this.fill(rec, Math.floor((a1 + r.pre) / frame / BLOCK), Math.floor((b1 - 1 + r.pre) / frame / BLOCK))
+      const at = this.range(rec, a, b)
+      if (at) this.fill(rec, at[0], at[1])
     }
   }
 

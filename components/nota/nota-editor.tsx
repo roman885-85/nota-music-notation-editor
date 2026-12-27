@@ -38,6 +38,7 @@ import { NewScoreDialog } from "./new-score-dialog"
 import { InstrumentDemo } from "./instrument-demo"
 import { ScanProgress } from "./scan-progress"
 import { onScanStatus, openedNotice, type ScanStatus } from "./recognize"
+import { useSiteTop } from "./site-top"
 import { useTouchDetected, useTouchHints } from "./touch-ui"
 import { webHost, type EditorCommand, type EditorHost } from "./host"
 import { Menu, cx, primaryButton, secondaryButton } from "./ui"
@@ -236,21 +237,7 @@ export function NotaEditor({ initial, onSave, saveLabel, noDraft, host = webHost
   }, [history, t])
 
   // Прилиплі панелі — під шапкою сайту (її висота залежить від налаштувань), у програмі — від самого верху.
-  useEffect(() => {
-    const root = rootRef.current
-    if (!root) return
-    const measure = () => {
-      let bottom = 0
-      document.querySelectorAll("header").forEach((h) => {
-        const cs = getComputedStyle(h)
-        if ((cs.position === "sticky" || cs.position === "fixed") && cs.display !== "none" && h.getBoundingClientRect().top <= 1) bottom = Math.max(bottom, h.getBoundingClientRect().height)
-      })
-      root.style.setProperty("--nota-top", `${Math.round(bottom)}px`)
-    }
-    measure()
-    window.addEventListener("resize", measure)
-    return () => window.removeEventListener("resize", measure)
-  }, [])
+  useSiteTop(rootRef)
 
   // Панель «Властивості» на комп'ютері прилипає під панеллю набору. Раніше обидві прилипали на тій самій висоті, і верх
   // «Властивостей» (з гітарним рядом «Позначок») ховався за клавіатурою чи грифом; гриф займає пів вікна, тож туди не

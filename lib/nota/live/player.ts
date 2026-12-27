@@ -127,6 +127,8 @@ export class LivePlayer {
   status: Status | null = null
   /** Стан змінився (брак звуку, секвенсор не знайдено). */
   onStatus: ((s: Status) => void) | null = null
+  /** Записів цих інструментів (програми LIVE_PACKS) не отримали — хай грають банки. */
+  onLost: ((programs: number[]) => void) | null = null
 
   constructor(
     private readonly ctx: AudioContext,
@@ -165,7 +167,8 @@ export class LivePlayer {
   }
 
   private fromWorker(m: FromWorker) {
-    if (m.type === "planned" || m.type === "error") liveDebug(m.type, m)
+    if (m.type === "planned" || m.type === "error" || m.type === "lost") liveDebug(m.type, m)
+    if (m.type === "lost" && m.gen === this.gen) this.onLost?.(Object.entries(LIVE_PACKS).filter(([, p]) => m.urls.includes(p.url)).map(([program]) => Number(program)))
     if (m.type === "progress") this.renders.get(m.id)?.progress?.(m.part)
     else if (m.type === "rendered") {
       this.renders.get(m.id)?.resolve({ left: m.left, right: m.right })

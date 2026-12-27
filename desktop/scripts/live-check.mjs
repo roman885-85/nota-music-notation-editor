@@ -1,11 +1,13 @@
 // Самоперевірка живих нот у зібраній програмі (lib/nota/live): відкриває партитуру, грає її і записує окремо звук
 // синтезатора й звук живих рядків — тим самим потоком відліків, тож видно, чи йдуть вони разом. У колонки звук не
 // виходить (вихід заглушено). Дані людини не чіпає: своя тимчасова тека налаштувань, партитура — копія.
-//   npm run build && node scripts/live-check.mjs <файл.nota> <вихід без розширення> [--sec 14] [--no-live] [--seek 100] [--tempo]
+//   npm run build && node scripts/live-check.mjs <файл.nota> <вихід без розширення> [--sec 14] [--no-live] [--seek 100] [--tempo] [--site]
 // --seek S — посеред гри перемотати на S секунд і грати далі; --tempo — потім ще сповільнити гру до 80 %.
 // Миті цих дій (секунди запису) — у <вихід>-app.json, поле marks.
 // --no-live — та сама гра без живих нот (усе банками, як було): для порівняння навантаження й пам'яті.
-//   NOTA_APP=release/mac/Nota.app/Contents/MacOS/Nota node scripts/live-check.mjs …   (упакована)
+// --site — файли звуку приходять, як із сайту (site-net.mjs): шматками, із затримкою (--latency 60, мс) і обмеженою
+// швидкістю (--rate 4, МБ/с), — програвач качає лише потрібні записи. Показує, скільки чого скачано.
+// Лише незапакована збірка (dist/).
 // Виходи: <вихід>-app.f32 — 4 канали впереміш (синтезатор Л, П; живі рядки Л, П), частота — у <вихід>-app.json
 // разом із журналом живих нот (стани звукового потоку, готовність, помилки).
 import { spawnSync } from "node:child_process"
@@ -14,6 +16,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, w
 import { tmpdir } from "node:os"
 import { basename, dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
+import { siteNet, traffic } from "./site-net.mjs"
 
 const DESK = dirname(dirname(fileURLToPath(import.meta.url)))
 const args = process.argv.slice(2)
@@ -95,6 +98,7 @@ try {
     if (m.type() === "error" || m.type() === "warning") consoleLog.push(`${m.type()}: ${m.text()}`.slice(0, 300))
   })
   await win.waitForSelector(".nota-score svg", { timeout: 120_000 })
+  const net = args.includes("--site") ? await siteNet(app, win, join(DESK, "dist/renderer"), { latency: Number(opt("--latency", "60")), rate: Number(opt("--rate", "4")) * 1e6 }) : null
   // Запис: усе, що йшло б у колонки, йде в заглушений вихід; звук синтезатора й живих рядків — у 4 канали одного запису.
   await win.evaluate(() => {
     const tap = (window.__tap = { sr: 0, chunks: [], on: false, nodes: [] })
@@ -177,6 +181,7 @@ try {
     .then(() => true)
     .catch(() => false)
   check("гра пішла", played, `${((Date.now() - t0) / 1000).toFixed(1)} с від натискання`)
+  if (net) console.log(`до початку гри скачано ${(traffic(await net.log()).total / 1e6).toFixed(2)} МБ`)
   const marks = []
   /** Позначка: скільки секунд звуку вже записано на цю мить. */
   const mark = async (what) => marks.push({ what, at: await win.evaluate(() => window.__tap.chunks.reduce((n, x) => n + x.length, 0) / 4 / window.__tap.sr) })
@@ -210,6 +215,10 @@ try {
   await foot("після гри")
   await win.waitForTimeout(800)
   await win.evaluate(() => (window.__tap.on = false))
+  if (net) {
+    const t = traffic(await net.log())
+    console.log(`скачано ${(t.total / 1e6).toFixed(2)} МБ за ${t.requests} запитів:\n  ${t.lines.slice(0, 12).join("\n  ")}`)
+  }
   const info = await win.evaluate(() => ({ sr: window.__tap.sr, blocks: window.__tap.chunks.length, nodes: window.__tap.nodes, log: window.__notaLiveLog, frames: window.__frames }))
   const mem = await app.evaluate(({ app }) => app.getAppMetrics().map((m) => ({ type: m.type, mb: Math.round(m.memory.workingSetSize / 1024), cpu: Math.round(m.cpu.percentCPUUsage) })))
   console.log("пам'ять процесів, МБ:", mem.map((m) => `${m.type} ${m.mb}`).join(", "))

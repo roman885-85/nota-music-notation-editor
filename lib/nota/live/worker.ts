@@ -3,6 +3,9 @@
  *
  * Для гри — шматками по секунді наперед від місця гри, просто у звуковий потік (свій канал повідомлень): спершу те,
  * що зазвучить найближчим часом, у всіх чутних рядках, потім далі. Для звуку у файл і проби інструмента — цілком.
+ *
+ * На сайті пакети докачуються (Pack.remote): записи просяться в тому самому порядку — найближчі секунди першими, — і
+ * рахується те, що вже прийшло. Коротку п'єсу докачуємо всю одразу: далі вона грає й без мережі.
  */
 import { OpusDecoder } from "opus-decoder"
 import { Blocks, Pack, type Decoder } from "./pack"
@@ -15,9 +18,24 @@ const scope = self as unknown as { postMessage(m: FromWorker, t?: Transferable[]
 /** Скільки секунд звуку тримати наперед від місця гри й скільки — позаду. */
 const AHEAD = 12
 const BEHIND = 1
+/** Записи з сервера: найближчі секунди — окремо й першими; далі AHEAD; а у великій партитурі — ще до FAR. */
+const NOW = 3
+const FAR = 36
+/** Нову пачку далеких записів просимо, коли готового лишилось на стільки секунд: рідше, зате сусідні — одним запитом. */
+const LOW = 20
+/** П'єсу, якій треба не більше стількох байтів записів, докачуємо всю. */
+const LIGHT = 8 * 1024 * 1024
+/** Сервер не відповів — просимо знову за стільки мс. */
+const AGAIN = 3000
 
-/** Розпаковані секунди записів (спільні для всіх пакетів цього робітника): 400 × 190 КБ ≈ 77 МБ. */
+/**
+ * Розпаковані секунди записів, спільні для всіх пакетів цього робітника: по 190 КБ. Щонайбільше 400 (77 МБ); одній
+ * партії вистачає 120 (23 МБ) — пам'ять телефона.
+ */
 const blocks = new Blocks(400)
+const keepBlocks = (lines: number) => {
+  blocks.limit = Math.min(400, 80 + 40 * lines)
+}
 let decoder: Promise<Decoder> | null = null
 const packs = new Map<string, Promise<Pack>>()
 
@@ -34,29 +52,27 @@ function getDecoder(): Promise<Decoder> {
 function getPack(url: string): Promise<Pack> {
   let p = packs.get(url)
   if (!p) {
-    p = (async () => {
-      const [dec, res] = await Promise.all([getDecoder(), fetch(url)])
-      if (!res.ok) throw new Error(`${url}: ${res.status}`)
-      return new Pack(new Uint8Array(await res.arrayBuffer()), dec, blocks, url)
-    })()
+    p = getDecoder().then((dec) => Pack.open(url, dec, blocks))
     packs.set(url, p)
     p.catch(() => packs.delete(url))
   }
   return p
 }
 
-async function loadPacks(urls: Iterable<string>): Promise<Map<string, Pack>> {
+/** Пакети рядків; lost — ті, яких не отримали. */
+async function loadPacks(urls: Iterable<string>): Promise<{ packs: Map<string, Pack>; lost: string[] }> {
   const out = new Map<string, Pack>()
+  const lost: string[] = []
   await Promise.all(
     [...new Set(urls)].map(async (u) => {
       try {
         out.set(u, await getPack(u))
       } catch {
-        // пакета немає — його рядки мовчать (про це скаже "none")
+        lost.push(u)
       }
     }),
   )
-  return out
+  return { packs: out, lost }
 }
 
 /** Дати дорогу повідомленням (місце гри, нова партитура) між шматками рахунку. */
@@ -81,6 +97,12 @@ type Stream = {
   sent: Set<number>
   from: number
   to: number
+  /** Пакети докачуються: чиї записи вже просили і які вже тут (ті самі номери шматків). */
+  remote: boolean
+  asked: Set<number>
+  here: Set<number>
+  /** П'єса невелика — докачати всю. */
+  light: boolean
 }
 
 let port: MessagePort | null = null
@@ -90,6 +112,8 @@ let serial = 0
 let pos = 0
 let posGen = -1
 let pumping = false
+/** Рахунок чекає на записи з сервера: розбудити (прийшли, перемотали, нова партитура). */
+let wake: (() => void) | null = null
 /** Чутні рядки від сторінки (мікшер): можуть прийти, поки партії ще складаються, — тоді чекають тут. */
 let heard: { gen: number; audible: number[] } | null = null
 
@@ -101,31 +125,97 @@ async function setScore(m: ScoreMessage) {
   const turn = ++serial
   stream = null
   const t0 = performance.now()
-  const loaded = await loadPacks(m.lines.map((l) => l.url))
+  const { packs: loaded, lost } = await loadPacks(m.lines.map((l) => l.url))
   if (turn !== serial) return
+  // Пакета не отримали — сторінка віддасть ці рядки банкам (і надішле нову партитуру).
+  if (lost.length) scope.postMessage({ type: "lost", gen: m.gen, urls: lost })
+  keepBlocks(m.lines.length)
   const score = new LiveScore(loaded, m.lines, { SR: m.SR, rate: m.rate, end: m.end })
   const chunk = Math.round(m.SR)
   const ids = score.lines.map((l) => l.spec.id)
   // Рядки без звуку (пакета немає чи жодної ноти) — звуковий потік на них не чекає.
   for (const l of m.lines) if (!ids.includes(l.id)) toWorklet({ type: "none", gen: m.gen, line: l.id })
-  stream = { gen: m.gen, score, ids, chunk, chunks: Math.ceil(score.length / chunk), audible: new Set(heard?.gen === m.gen ? heard.audible : m.audible), sent: new Set(), from: 0, to: 0 }
+  const remote = [...loaded.values()].some((p) => p.remote)
+  stream = {
+    gen: m.gen, score, ids, chunk, chunks: Math.ceil(score.length / chunk), audible: new Set(heard?.gen === m.gen ? heard.audible : m.audible), sent: new Set(), from: 0, to: 0,
+    remote, asked: new Set(), here: new Set(), light: remote && score.missing() <= LIGHT,
+  }
   scope.postMessage({ type: "planned", gen: m.gen, lines: ids, ms: Math.round(performance.now() - t0) })
   void pump()
 }
 
-/** Наступний шматок, якого ще немає у звукового потоку: найближчий до місця гри, чутні рядки — першими. */
-function nextJob(s: Stream, first: number): [number, number] | null {
+/** Відліки виходу шматка c. */
+const span = (s: Stream, c: number): [number, number] => [c * s.chunk, Math.min(s.score.length, (c + 1) * s.chunk)]
+
+/** Чи записи для шматка вже тут. */
+function here(s: Stream, li: number, c: number): boolean {
+  const key = li * 65536 + c
+  if (!s.remote || s.here.has(key)) return true
+  if (!s.score.lines[li].pack.has(s.score.needs(li, ...span(s, c)))) return false
+  s.here.add(key)
+  return true
+}
+
+/** Попросити в сервера записи від місця гри: найближче — першим, чутні рядки — перед рештою. */
+function fetchAhead(s: Stream, first: number) {
+  if (!s.remote) return
+  const ask = (from: number, to: number, audible: boolean) => {
+    const want = new Map<Pack, { spans: [number, number, number][]; keys: number[] }>()
+    for (let c = from; c < Math.min(to, s.chunks); c++)
+      for (let li = 0; li < s.ids.length; li++) {
+        const key = li * 65536 + c
+        if (s.asked.has(key) || s.audible.has(s.ids[li]) !== audible) continue
+        s.asked.add(key)
+        const pack = s.score.lines[li].pack
+        const w = want.get(pack) ?? want.set(pack, { spans: [], keys: [] }).get(pack)!
+        w.spans.push(...s.score.needs(li, ...span(s, c)))
+        w.keys.push(key)
+      }
+    for (const [pack, { spans, keys }] of want) {
+      if (pack.has(spans)) continue
+      pack.load(spans).then(
+        () => wake?.(),
+        (err) => {
+          scope.postMessage({ type: "error", gen: s.gen, message: err instanceof Error ? err.message : String(err) })
+          setTimeout(() => {
+            for (const k of keys) s.asked.delete(k)
+            void pump()
+          }, AGAIN)
+        },
+      )
+    }
+  }
+  for (const audible of [true, false]) {
+    ask(first, first + NOW, audible)
+    ask(first + NOW, first + AHEAD, audible)
+    if (s.light) ask(first + AHEAD, s.chunks, audible)
+    else if (s.ids.some((id, li) => s.audible.has(id) === audible && !s.asked.has(li * 65536 + Math.min(first + LOW, s.chunks - 1)))) ask(first + AHEAD, first + FAR, audible)
+  }
+  // Коротка п'єса — вся: і те, що до місця гри (перемотають назад).
+  if (s.light) for (const audible of [true, false]) ask(0, first, audible)
+}
+
+/**
+ * Наступний шматок, якого ще немає у звукового потоку: найближчий до місця гри, чутні рядки — першими. "wait" — такі є,
+ * але їхні записи ще в дорозі.
+ */
+function nextJob(s: Stream, first: number): [number, number] | "wait" | null {
+  let waits = false
   for (const pass of [true, false])
     for (let c = first; c < s.to; c++)
       for (let li = 0; li < s.ids.length; li++) {
-        if (s.audible.has(s.ids[li]) !== pass) continue
-        if (!s.sent.has(li * 65536 + c)) return [li, c]
+        if (s.audible.has(s.ids[li]) !== pass || s.sent.has(li * 65536 + c)) continue
+        if (here(s, li, c)) return [li, c]
+        waits = true
       }
-  return null
+  return waits ? "wait" : null
 }
 
 async function pump() {
-  if (pumping) return
+  if (pumping) {
+    wake?.()
+    return
+  }
   pumping = true
   try {
     for (;;) {
@@ -143,12 +233,20 @@ async function pump() {
           if (c < from || c >= to) s.sent.delete(k)
         }
       }
+      fetchAhead(s, first)
       const job = nextJob(s, first)
       if (!job) break
+      if (job === "wait") {
+        await new Promise<void>((resolve) => {
+          wake = resolve
+        })
+        wake = null
+        continue
+      }
       const [li, c] = job
       let data: Float32Array | null = null
       try {
-        data = s.score.render(li, c * s.chunk, Math.min(s.score.length, (c + 1) * s.chunk))
+        data = s.score.render(li, ...span(s, c))
       } catch (err) {
         scope.postMessage({ type: "error", gen: s.gen, message: err instanceof Error ? err.message : String(err) })
       }
@@ -163,9 +261,11 @@ async function pump() {
 
 /** Звук цілком: усі рядки, зведені за гучністю й панорамою, — секунда за секундою. */
 async function renderAll(m: RenderMessage) {
-  const loaded = await loadPacks(m.lines.map((l) => l.url))
+  const { packs: loaded, lost } = await loadPacks(m.lines.map((l) => l.url))
+  if (lost.length) throw new Error(`немає записів: ${lost.join(", ")}`)
   const score = new LiveScore(loaded, m.lines, { SR: m.SR, rate: m.rate, end: m.end })
   const N = score.length
+  await Promise.all(score.lines.map((l, li) => l.pack.load(score.needs(li, 0, N), { soon: true })))
   const left = new Float32Array(N)
   const right = new Float32Array(N)
   const gains = score.lines.map((l) => {

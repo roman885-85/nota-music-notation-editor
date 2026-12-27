@@ -1,0 +1,417 @@
+// Самоперевірка «Інтерактивних нот» сайту (components/nota/{nota-score,score-player}.tsx): колонка з інструментами й
+// налаштуваннями поруч із нотами, а в вузькому місці й на телефоні — поверх нот. Власник 27.12: «при проигрывании
+// партитуры очень сложно спуститься вниз к инструментам и настройкам… применить все для плеера на сайте».
+//   node scripts/viewer-check.mjs <файл.nota> <вихід без розширення> [--only wide,small,phone] [--dark] [--ru] [--webkit]
+//       — на порожній сторінці desktop/test/viewer (сервер Vite піднімає сама)
+//   node scripts/viewer-check.mjs --url <адреса сторінки сайту> <вихід> [--open "текст кнопки"] [--only …]
+//       — та сама перевірка на справжній сторінці; --open — натиснути, щоб з'явились ноти («З нотами»)
+// Google Chrome без вікна й без звуку, з порожнім профілем: даних людини не чіпає. --webkit — рушій Safari (iPhone, iPad,
+// Mac; один раз: npx playwright-core install webkit). Знімки — <вихід>-<місце>*.png.
+import { chromium, webkit } from "playwright-core"
+import { readFileSync } from "node:fs"
+import { dirname, join } from "node:path"
+import { fileURLToPath } from "node:url"
+
+const DESK = dirname(dirname(fileURLToPath(import.meta.url)))
+const REPO = dirname(DESK)
+const args = process.argv.slice(2)
+const opt = (k) => (args.includes(k) ? args[args.indexOf(k) + 1] : undefined)
+const url = opt("--url")
+const plain = args.filter((a, i) => !a.startsWith("--") && !["--url", "--open", "--only"].includes(args[i - 1]))
+const [docPath, out] = url ? [null, plain[0]] : plain
+if (!out) {
+  console.error("node scripts/viewer-check.mjs <файл.nota> <вихід> | --url <адреса> <вихід>")
+  process.exit(2)
+}
+/** Місця, де стоять ноти: вікно, ширина місця для нот (лише для порожньої сторінки), палець. */
+const PLACES = {
+  wide: { w: 1920, h: 931, width: 1528 },
+  laptop: { w: 1280, h: 720, width: 896 },
+  small: { w: 1280, h: 720, width: 768 },
+  tablet: { w: 820, h: 1180, touch: true },
+  phone: { w: 390, h: 844, touch: true },
+  mini: { w: 360, h: 640, touch: true },
+}
+const only = opt("--only")?.split(",") ?? Object.keys(PLACES)
+
+let server
+let base = url
+if (!url) {
+  const { createServer } = await import("vite")
+  server = await createServer({ configFile: join(DESK, "vite.config.ts"), root: DESK, publicDir: join(REPO, "public"), logLevel: "error", server: { port: 5199, strictPort: false, hmr: false, watch: null, fs: { allow: [REPO] } } })
+  await server.listen()
+  base = `${server.resolvedUrls.local[0]}test/viewer/index.html`
+}
+const safari = args.includes("--webkit")
+const browser = await (safari ? webkit.launch() : chromium.launch({ channel: "chrome", args: ["--mute-audio", "--autoplay-policy=user-gesture-required"] }))
+let failed = 0
+const stop = async (code) => {
+  // Браузер із дотиками часом не закривається до кінця — довше трьох секунд не чекаємо.
+  setTimeout(() => process.exit(code), 3000)
+  await browser.close().catch(() => {})
+  await server?.close().catch(() => {})
+  process.exit(code)
+}
+const watchdog = setTimeout(() => {
+  console.log("✗ перевірка не вклалась у 8 хвилин")
+  void stop(3)
+}, 480_000)
+
+const REGION = '[role="region"][aria-label="Інтерактивні ноти"], [role="region"][aria-label="Интерактивные ноты"]'
+const TOGGLE = 'button[aria-label$="колонку з інструментами й налаштуваннями"], button[aria-label$="колонку с инструментами и настройками"]'
+const SEEK = 'input[aria-label="Перемотати"], input[aria-label="Перемотать"]'
+
+for (const place of only) {
+  const { w, h, width, touch } = PLACES[place]
+  const check = (name, ok, extra = "") => {
+    console.log(`${ok ? "✓" : "✗"} ${place}: ${name}${extra ? ` — ${extra}` : ""}`)
+    if (!ok) failed++
+  }
+  const context = await browser.newContext({
+    viewport: { width: w, height: h },
+    hasTouch: !!touch,
+    isMobile: !!touch,
+    deviceScaleFactor: touch ? 2 : 1,
+    colorScheme: args.includes("--dark") ? "dark" : "light",
+    locale: args.includes("--ru") ? "ru" : "uk",
+  })
+  // Замість динаміків — німий вихід (Safari без вікна сам звук не глушить) і вимірювач: чути, чи справді грає.
+  await context.addInitScript(() => {
+    const connect = AudioNode.prototype.connect
+    AudioNode.prototype.connect = function (dest, ...rest) {
+      if (!(dest instanceof AudioDestinationNode) || !(dest.context instanceof AudioContext)) return connect.call(this, dest, ...rest)
+      const ctx = dest.context
+      if (!ctx.__mute) {
+        ctx.__mute = ctx.createGain()
+        ctx.__mute.gain.value = 0
+        connect.call(ctx.__mute, dest)
+        const meter = ctx.createAnalyser()
+        meter.fftSize = 4096
+        connect.call(ctx.__mute.__in = ctx.createGain(), meter)
+        connect.call(ctx.__mute.__in, ctx.__mute)
+        const x = new Float32Array(4096)
+        window.__levels = []
+        setInterval(() => {
+          meter.getFloatTimeDomainData(x)
+          let s = 0
+          for (const v of x) s += v * v
+          window.__levels.push({ at: performance.now(), rms: Math.sqrt(s / x.length) })
+          if (window.__levels.length > 4000) window.__levels.splice(0, 2000)
+        }, 50)
+      }
+      return connect.call(this, ctx.__mute.__in, ...rest)
+    }
+  })
+  const page = await context.newPage()
+  const errors = []
+  page.on("pageerror", (e) => errors.push(e.message))
+  if (docPath) await page.route("**/doc.nota", (r) => r.fulfill({ body: readFileSync(docPath, "utf8"), contentType: "application/json" }))
+  try {
+    const q = new URLSearchParams({ ...(width ? { width } : {}), ...(args.includes("--ru") ? { lang: "ru" } : {}), ...(args.includes("--dark") ? { dark: 1 } : {}) })
+    await page.goto(url ?? `${base}?${q}`, { waitUntil: "domcontentloaded" })
+    if (opt("--open")) await page.getByRole("button", { name: opt("--open") }).first().click()
+    await page.waitForSelector(".nota-view .nota-score g.measure", { timeout: 60_000, state: "attached" })
+    const drawn = () => page.waitForFunction(() => document.querySelector(".nota-view .nota-score g.measure") && !document.querySelector(".nota-view svg.animate-spin"), null, { timeout: 60_000 })
+    await drawn()
+    // Як людина: гортає до нот — програвач упритул під шапкою.
+    await page.evaluate(() => {
+      const root = document.querySelector(".nota-view")
+      const top = parseFloat(getComputedStyle(root).getPropertyValue("--nota-top")) || 0
+      window.scrollTo(0, root.getBoundingClientRect().top + scrollY - top - 8)
+    })
+    await page.waitForTimeout(700)
+
+    const look = () =>
+      page.evaluate(
+        ({ REGION, TOGGLE, SEEK }) => {
+          const rect = (e) => {
+            const r = e?.getBoundingClientRect()
+            return r && { l: Math.round(r.left), t: Math.round(r.top), r: Math.round(r.right), b: Math.round(r.bottom), w: Math.round(r.width), h: Math.round(r.height) }
+          }
+          const region = document.querySelector(REGION)
+          const box = region.querySelector(".nota-view-score")
+          const col = region.querySelector(".nota-view-side")
+          const sheet = region.querySelector(".nota-view-sheet")
+          const pane = col?.querySelector(".overflow-y-auto") ?? sheet
+          const line = region.querySelector(".nota-cursor")
+          const s = line?.getBoundingClientRect()
+          const b = box.getBoundingClientRect()
+          const shown = s && Number(getComputedStyle(line).opacity) > 0.5 ? Math.min(s.bottom, b.bottom, innerHeight) - Math.max(s.top, b.top, 0) : 0
+          return {
+            top: parseFloat(region.querySelector(".nota-view").style.getPropertyValue("--nota-top")),
+            bottom: innerHeight - (parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--mobile-nav-h")) || 0),
+            col: rect(col),
+            sheet: rect(sheet),
+            pane: pane && { top: Math.round(pane.scrollTop), max: pane.scrollHeight - pane.clientHeight },
+            box: rect(box),
+            notes: { top: Math.round(box.scrollTop), max: box.scrollHeight - box.clientHeight },
+            piano: rect(region.querySelector(".nota-view-score ~ div")),
+            seek: rect(region.querySelector(SEEK)),
+            seeks: region.querySelectorAll(SEEK).length,
+            toggle: rect(region.querySelector(TOGGLE)),
+            open: region.querySelector(TOGGLE)?.getAttribute("aria-expanded"),
+            page: Math.round(scrollY),
+            wide: document.documentElement.scrollWidth - innerWidth,
+            win: [innerWidth, innerHeight],
+            at: Number(region.querySelector(SEEK)?.value ?? -1),
+            playing: [...region.querySelectorAll("button")].some((x) => /^Пауза$/.test(x.textContent.trim())),
+            strip: Math.round(shown),
+            x: s ? Math.round(s.left * 10) + Math.round(s.top) * 1e6 : 0,
+          }
+        },
+        { REGION, TOGGLE, SEEK },
+      )
+    const press = (loc) => (touch ? loc.tap() : loc.click())
+    /** Гучність за останні ms мілісекунд і найдовша тиша в них. */
+    const heard = (ms) =>
+      page.evaluate((ms) => {
+        const l = (window.__levels ?? []).filter((x) => x.at > performance.now() - ms)
+        let gap = 0
+        let since = null
+        for (const x of l) {
+          if (x.rms > 1e-4) since = null
+          else gap = Math.max(gap, x.at - (since ??= x.at))
+        }
+        return { rms: Math.sqrt(l.reduce((s, x) => s + x.rms * x.rms, 0) / Math.max(1, l.length)), gap: Math.round(gap) }
+      }, ms)
+    const alive = async (name, ms = 6000) => {
+      const a = await look()
+      const t0 = Date.now()
+      let b
+      do {
+        await page.waitForTimeout(100)
+        b = await look()
+      } while (!(b.strip > 20 && b.at !== a.at) && Date.now() - t0 < ms)
+      check(`${name}: гра йде, риску видно`, b.playing && b.at !== a.at && b.strip > 20, `${a.at.toFixed(1)} → ${b.at.toFixed(1)} с, риска ${b.strip} px`)
+      return b
+    }
+    const shot = (name) => page.screenshot({ path: `${out}-${place}${name}.png` })
+    const region = page.locator(REGION)
+
+    // ── Розкладка ──
+    let g = await look()
+    const column = !!g.col
+    check("сторінка не ширша за екран", g.wide <= 0, `зайвих ${g.wide} px`)
+    check("програвач один", g.seeks === 1 && !!g.toggle)
+    if (column) {
+      check("колонка ліворуч від нот", g.col.r < g.box.l && g.col.w >= 290 && g.box.w >= 520, `колонка ${g.col.l}…${g.col.r}, ноти ${g.box.l}…${g.box.r}`)
+      check("колонка, ноти й клавіатура — у вікні", g.col.t >= g.top && g.col.b <= g.bottom && g.box.b <= g.bottom && g.piano.b <= g.bottom && Math.abs(g.col.b - g.piano.b) <= 1, `від ${g.top} до ${g.bottom}: колонка ${g.col.t}…${g.col.b}, ноти до ${g.box.b}, клавіатура до ${g.piano.b}`)
+    } else {
+      check("над нотами — «Грати» й перемотка, ноти у вікні", g.seek.b <= g.box.t && g.box.b <= g.bottom, `перемотка до ${g.seek.b}, ноти ${g.box.t}…${g.box.b}, місця до ${g.bottom}`)
+      check("нотам лишається більша частина екрана", g.box.h >= (g.bottom - g.top) * 0.5, `${g.box.h} з ${g.bottom - g.top} px`)
+    }
+    await shot("")
+
+    // ── Гра ──
+    const asked = Date.now()
+    await press(region.locator('button[aria-label="Грати"], button[aria-label="Играть"]').first())
+    await page.waitForFunction((R) => [...document.querySelector(R).querySelectorAll("button")].some((x) => x.textContent.trim() === "Пауза"), REGION, { timeout: 90_000 })
+    const waited = (Date.now() - asked) / 1000
+    g = await alive("гра", 15_000)
+    console.log(`  ${place}: до звуку ${waited.toFixed(1)} с`)
+    await page.waitForTimeout(1500)
+    const loud = await heard(1500)
+    check("звук справді є", loud.rms > 1e-3, `${(20 * Math.log10(loud.rms + 1e-9)).toFixed(1)} дБ, найдовша тиша ${loud.gap} мс`)
+    const home = g.page
+    await page.evaluate(() => {
+      const f = (window.__gaps = [])
+      let last = performance.now()
+      const loop = () => {
+        const now = performance.now()
+        f.push(now - last)
+        last = now
+        requestAnimationFrame(loop)
+      }
+      requestAnimationFrame(loop)
+    })
+    if (!column) {
+      const was = g
+      await press(region.locator(TOGGLE))
+      await page.waitForTimeout(250)
+      g = await look()
+      check("кнопка відкриває колонку поверх нот", !!g.sheet && g.open === "true" && g.sheet.l >= g.box.l - 1 && g.sheet.r <= g.box.r + 1 && g.sheet.t >= g.box.t - 1 && g.sheet.b <= g.bottom, `колонка ${g.sheet?.l}…${g.sheet?.r} × ${g.sheet?.t}…${g.sheet?.b}`)
+      check("…і нічого не зсуває", g.box.t === was.box.t && g.box.h === was.box.h && g.page === was.page && g.seek.t === was.seek.t)
+      await shot("-open")
+    }
+    // Колонка гортається сама, до останньої партії; сторінка й ноти стоять.
+    const pane = region.locator(column ? ".nota-view-side .overflow-y-auto" : ".nota-view-sheet")
+    const a = await look()
+    if (safari) await pane.evaluate((el) => (el.scrollTop = el.scrollHeight)) // пальця й коліщатка Safari без вікна не має
+    else if (touch) {
+      const cdp = await context.newCDPSession(page)
+      const x = (a.sheet.l + a.sheet.r) / 2
+      const swipe = async (from, to) => {
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y: from }] })
+        for (let k = 1; k <= 10; k++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: from + ((to - from) * k) / 10 }] })
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+        await page.waitForTimeout(350)
+      }
+      for (let k = 0; k < 40 && (await look()).pane.top < a.pane.max - 2; k++) await swipe(a.sheet.b - 30, a.sheet.t + 60)
+    } else {
+      const c = a.col ?? a.sheet
+      await page.mouse.move((c.l + c.r) / 2, c.b - 100)
+      for (let k = 0; k < Math.ceil(a.pane.max / 200) + 2; k++) {
+        if ((await look()).pane.top >= a.pane.max - 2) break
+        await page.mouse.wheel(0, 200)
+        await page.waitForTimeout(60)
+      }
+    }
+    await page.waitForTimeout(300)
+    g = await look()
+    check("колонка гортається до останньої партії", g.pane.top >= g.pane.max - 2, `${a.pane.top} → ${g.pane.top} з ${g.pane.max}`)
+    check("…а сторінка, ноти й «Пауза» стоять", g.page === a.page && g.box.t === a.box.t && g.seek.t === a.seek.t, `сторінка ${a.page} → ${g.page}`)
+
+    // ── Партія внизу списку: вимкнути, лише вона, гучність, інший інструмент ──
+    const last = (sel) => pane.locator(sel).last()
+    const mute = last('button[aria-pressed][title="Вимкнути"], button[aria-pressed][title="Увімкнути"], button[aria-pressed][title="Выключить"], button[aria-pressed][title="Включить"]')
+    await press(mute)
+    const off = (await mute.getAttribute("aria-pressed")) === "false"
+    await press(mute)
+    check("вимкнути й увімкнути партію", off && (await mute.getAttribute("aria-pressed")) === "true")
+    const pick = last('button[aria-haspopup="dialog"]')
+    const had = (await pick.textContent()).trim()
+    await press(pick)
+    await page.waitForSelector('[role="dialog"]')
+    await page.waitForTimeout(250)
+    const dialog = await page.evaluate(() => {
+      const r = document.querySelector('[role="dialog"]').getBoundingClientRect()
+      const at = document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(r.height / 2, 200))
+      return { l: Math.round(r.left), t: Math.round(r.top), r: Math.round(r.right), b: Math.round(r.bottom), onTop: !!at?.closest('[role="dialog"]') }
+    })
+    check("вибір інструмента — на екрані й поверх усього", dialog.onTop && dialog.l >= 0 && dialog.r <= g.win[0] && dialog.t >= 0 && dialog.b <= g.win[1], `${dialog.l}…${dialog.r} × ${dialog.t}…${dialog.b}`)
+    await shot("-pick")
+    // Місце гри в кожному кадрі, поки міняється інструмент: повзунок не має стрибати на початок.
+    await page.evaluate((SEEK) => {
+      window.__at = []
+      const t0 = performance.now()
+      const loop = () => {
+        window.__at.push(Number(document.querySelector(SEEK)?.value ?? -1))
+        if (performance.now() - t0 < 4000) requestAnimationFrame(loop)
+      }
+      loop()
+    }, SEEK)
+    await press(page.locator('[role="dialog"] button[aria-pressed="false"]').filter({ hasNotText: /^$/ }).first())
+    await page.waitForSelector('[role="dialog"]', { state: "detached" })
+    await page.waitForTimeout(300)
+    check("інший інструмент — під час гри", (await pick.textContent()).trim() !== had, `«${had}» → «${(await pick.textContent()).trim()}»`)
+    await alive("з іншим інструментом", 20_000)
+    await page.waitForTimeout(3000)
+    const path = await page.evaluate(() => window.__at)
+    const back = path.reduce((m, v, i) => Math.max(m, i ? path[i - 1] - v : 0), 0)
+    check("місце гри при цьому не стрибає назад", back < 0.5 && path.at(-1) > path[0], `${path[0].toFixed(1)} → ${path.at(-1).toFixed(1)} с, найбільше назад ${back.toFixed(1)} с; тиша ${(await heard(4000)).gap} мс`)
+
+    // ── Темп, тональність ──
+    await pane.evaluate((el) => (el.scrollTop = 0))
+    await press(pane.locator('button[aria-label="Швидше"], button[aria-label="Быстрее"]'))
+    check("темп", (await pane.innerText()).includes("110%"))
+    const key = () => pane.locator('[role="group"][aria-label="Тональність"], [role="group"][aria-label="Тональность"]').innerText()
+    const key0 = await key()
+    await press(pane.locator('button[aria-label="На півтон вище"], button[aria-label="На полтона выше"]'))
+    await page.waitForTimeout(500)
+    await drawn()
+    check("тональність", (await key()) !== key0, `«${key0.replace(/\s+/g, " ")}» → «${(await key()).replace(/\s+/g, " ")}»`)
+    await alive("в іншій тональності", 20_000)
+    if (touch) {
+      const small = await page.evaluate((R) => {
+        const region = document.querySelector(R)
+        return [...region.querySelectorAll(".nota-view button, .nota-view input[type=range]")]
+          .filter((b) => b.offsetParent && !b.closest(".nota-score, [data-no-touch-hint]"))
+          .map((b) => ({ r: b.getBoundingClientRect(), name: (b.getAttribute("aria-label") || b.textContent).trim().slice(0, 40), range: b.tagName === "INPUT" }))
+          .filter(({ r, range }) => (range ? r.height < 24 : r.height < 44 || r.width < 44))
+          .map(({ r, name }) => `${name} ${Math.round(r.width)}×${Math.round(r.height)}`)
+      }, REGION)
+      check("кнопки — під палець (від 44 px)", small.length === 0, [...new Set(small)].slice(0, 8).join("; "))
+    }
+
+    // ── Закрити / сховати ──
+    if (column) {
+      const w0 = g.box.w
+      await press(region.locator(TOGGLE))
+      await page.waitForTimeout(400)
+      g = await look()
+      check("сховано: нотам більше місця, «Грати» — над ними", !g.col && g.box.w >= w0 + 300 && g.seeks === 1 && g.seek.b <= g.box.t, `${w0} → ${g.box.w} px`)
+      await drawn()
+      await alive("без колонки", 15_000)
+      await shot("-hidden")
+      check("вибір запам'ятано", await page.evaluate(() => JSON.parse(localStorage.getItem("nota:view:v1") ?? "{}").sound === false))
+      await press(region.locator(TOGGLE))
+      await page.waitForTimeout(400)
+      g = await look()
+      check("повернуто", !!g.col && g.box.w === w0)
+      await drawn()
+    } else {
+      if (touch) await press(pane.locator('button[aria-label="Закрити"], button[aria-label="Закрыть"]'))
+      else {
+        await pane.locator('button[aria-label="Швидше"], button[aria-label="Быстрее"]').focus()
+        await page.keyboard.press("Escape")
+      }
+      await page.waitForTimeout(250)
+      const focus = await page.evaluate((T) => document.activeElement?.matches(T), TOGGLE)
+      g = await look()
+      check(touch ? "✕ закриває колонку" : "Esc закриває колонку", !g.sheet && g.open === "false" && focus, `фокус на кнопці: ${focus}`)
+    }
+    // Ноти самі йдуть за грою, а сторінка стоїть.
+    g = await alive("далі", 15_000)
+    check("сторінка під час гри стоїть", g.page === home, `${home} → ${g.page}`)
+    const seek = await region.locator(SEEK).boundingBox()
+    const p = { x: seek.x + seek.width * 0.6, y: seek.y + seek.height / 2 }
+    if (touch) await page.touchscreen.tap(p.x, p.y)
+    else await page.mouse.click(p.x, p.y)
+    await page.waitForTimeout(400)
+    const before = g.at
+    g = await alive("перемотка", 15_000)
+    check("перемотано, ноти доїхали до місця гри", Math.abs(g.at - before) > 3 && g.page === home, `${before.toFixed(1)} → ${g.at.toFixed(1)} с, ноти ${g.notes.top} з ${g.notes.max}`)
+    const gaps = await page.evaluate(() => window.__gaps.slice())
+    const total = gaps.reduce((x, y) => x + y, 0)
+    console.log(`  ${place}: ${((gaps.length / total) * 1000).toFixed(0)} кадрів/с, найдовший кадр ${Math.max(...gaps).toFixed(0)} мс`)
+    await shot("-play")
+    // Ноти дочитано до кінця — далі гортається сторінка (з нот на весь екран має бути вихід).
+    await page.evaluate((R) => {
+      const b = document.querySelector(R).querySelector(".nota-view-score")
+      b.scrollTop = b.scrollHeight
+    }, REGION)
+    await press(region.locator('button[aria-label="Пауза"]').first())
+    await page.waitForTimeout(500)
+    await page.evaluate((R) => {
+      const b = document.querySelector(R).querySelector(".nota-view-score")
+      b.scrollTop = b.scrollHeight
+    }, REGION)
+    g = await look()
+    if (safari) await page.evaluate(() => window.scrollBy(0, 200))
+    else if (touch) {
+      const cdp = await context.newCDPSession(page)
+      const x = (g.box.l + g.box.r) / 2
+      const [from, to] = [g.box.b - 60, Math.max(g.box.t + 20, g.box.b - 460)]
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y: from }] })
+      for (let k = 1; k <= 12; k++) {
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: from + ((to - from) * k) / 12 }] })
+        await page.waitForTimeout(16)
+      }
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+    } else {
+      await page.mouse.move((g.box.l + g.box.r) / 2, (g.box.t + g.box.b) / 2)
+      await page.mouse.wheel(0, 500)
+    }
+    await page.waitForTimeout(700)
+    const after = await look()
+    check("за кінцем нот гортається сторінка", after.page > g.page + 50, `${g.page} → ${after.page}`)
+    // Друк: лише ноти.
+    await page.emulateMedia({ media: "print" })
+    const print = await page.evaluate((R) => {
+      const region = document.querySelector(R)
+      const seen = (e) => !!e && e.getClientRects().length > 0
+      const box = region.querySelector(".nota-view-score")
+      return { controls: [...region.querySelectorAll(".nota-view button, .nota-view input")].filter(seen).length, cut: box.scrollHeight - box.clientHeight, w: Math.round(box.getBoundingClientRect().width), page: document.documentElement.clientWidth }
+    }, REGION)
+    await page.emulateMedia({ media: null })
+    check("на друк — лише ноти, цілком", print.controls === 0 && print.cut <= 1, `кнопок ${print.controls}, обрізано ${print.cut} px, ширина ${print.w} з ${print.page}`)
+  } catch (err) {
+    check("перевірка дійшла до кінця", false, String(err?.message ?? err).split("\n").slice(0, 4).join(" "))
+    await page.screenshot({ path: `${out}-${place}-error.png` }).catch(() => {})
+  }
+  check("помилок сторінки немає", errors.length === 0, [...new Set(errors)].slice(0, 3).join(" | "))
+  await context.close()
+}
+clearTimeout(watchdog)
+console.log(failed ? `✗ не пройшло: ${failed}` : "✓ інтерактивні ноти працюють")
+await stop(failed ? 1 : 0)

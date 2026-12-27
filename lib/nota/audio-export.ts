@@ -20,7 +20,9 @@
  */
 
 import { CHURCH_IR, HALL_AMOUNT, HALL_LOW_CUT, hallImpulse, makePresence } from "@/lib/songbook-synth"
+import { notesInMidi } from "@/lib/nota/bank-part"
 import { NOTA_OVERLAYS, selectProgram, type LineChannel } from "@/lib/nota/instruments"
+import { MAIN, SoundBanks, type BankFile } from "@/lib/nota/sound-banks"
 import type { Target } from "@/lib/nota/live/engine"
 import { renderLive } from "@/lib/nota/live/player"
 import { lineSource, livePack } from "@/lib/nota/live/packs"
@@ -95,29 +97,17 @@ export async function renderScore(req: RenderRequest): Promise<Track> {
   // зверху (у програвачі так само, lib/songbook-synth.ts).
   synth.setSystemParameter("reverbGain", 0)
 
-  let bankOk = false
-  for (const url of req.bankUrls) {
-    try {
-      synth.soundBankManager.addSoundBank(SoundBankLoader.fromArrayBuffer(await fetchBinary(url)), "main")
-      bankOk = true
-      break
-    } catch {
-      // наступний
-    }
-  }
-  if (!bankOk) throw new Error("Звуковий банк не завантажився")
-
-  // Банки справжніх інструментів — лише ті, що справді звучать у цих нотах (попередні записи — зі зсувом банку).
-  for (const { url, bank } of overlayUrls(req.channels)) {
-    const id = bank ? `${url}@${bank}` : url
-    try {
-      synth.soundBankManager.addSoundBank(SoundBankLoader.fromArrayBuffer(await fetchBinary(url)), id, bank)
-      // Живі записи — першими, основний банк лишається для решти інструментів.
-      const manager = synth.soundBankManager
-      manager.priorityOrder = [id, ...manager.priorityOrder.filter((x) => x !== id)]
-    } catch {
-      // немає мережі — грає інструмент основного банку
-    }
+  // Ті самі банки в тому самому порядку, що й у грі: записи справжніх інструментів — першими, основний — для решти.
+  const sounds = new SoundBanks(async (bytes, id, bank) => {
+    const manager = synth.soundBankManager
+    manager.addSoundBank(SoundBankLoader.fromArrayBuffer(bytes), id, bank)
+    const rest = manager.priorityOrder.filter((x) => x !== id)
+    manager.priorityOrder = id === MAIN ? [...rest, id] : [id, ...rest]
+  })
+  try {
+    await sounds.load(req.bankUrls, overlayFiles(req.channels), () => notesInMidi(req.midi))
+  } catch {
+    throw new Error("Звуковий банк не завантажився")
   }
   report(0.08)
 
@@ -198,12 +188,10 @@ export async function renderScore(req: RenderRequest): Promise<Track> {
   return limit(hall)
 }
 
-/** Банки живих інструментів для тих програм, що звучать (мовчазні партії не качаємо); bank — зсув банку. */
-function overlayUrls(channels: ChannelMix[]): { url: string; bank?: number }[] {
+/** Банки справжніх інструментів для тих програм, що звучать (мовчазні партії не качаємо); bank — зсув банку. */
+function overlayFiles(channels: ChannelMix[]): BankFile[] {
   const wanted = new Set(channels.filter((c) => !c.muted).map((c) => c.file))
-  const out: { url: string; bank?: number }[] = []
-  for (const o of NOTA_OVERLAYS) if (wanted.has(o.program) && !out.some((x) => x.url === o.url && x.bank === o.bank)) out.push({ url: o.url, ...(o.bank ? { bank: o.bank } : {}) })
-  return out
+  return NOTA_OVERLAYS.filter((o) => wanted.has(o.program))
 }
 
 async function fetchBinary(url: string): Promise<ArrayBuffer> {

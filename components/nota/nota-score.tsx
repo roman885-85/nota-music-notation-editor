@@ -11,7 +11,9 @@ import { eventId, parseEventId } from "@/lib/nota/score"
 import type { NotaDoc } from "@/lib/nota/types"
 import { songMelodyPart } from "@/lib/nota/auto-instruments"
 import { ScoreView } from "./score-view"
-import { PlayerPanel, playCursor } from "./player-panel"
+import { PlayerToggle } from "./player-bar"
+import { playCursor } from "./player-panel"
+import { ScorePlayer } from "./score-player"
 import { useNotaPlayer } from "./use-nota-player"
 import { hasLineBreaks, useLinesPref } from "./view-prefs"
 import { downloadAudio, exportDoc, type ExportKind } from "./file-io"
@@ -19,7 +21,8 @@ import type { AudioFormat } from "@/lib/nota/audio-export"
 
 /**
  * Інтерактивні ноти для відвідувачів (сторінка твору «Нот», пісня
- * пісенника) — з тим самим програвачем, що в редакторі (PlayerPanel), і курсором місця гри
+ * пісенника) — з тим самим програвачем, що в редакторі (ScorePlayer: колонка з
+ * інструментами й налаштуваннями поруч із нотами), і курсором місця гри
  * (як у Songsterr): послухати всі партії чи кожну окремо, змінити темп і
  * тональність (ноти перемальовуються), натиснути на ноту — грати звідти,
  * забрати собі в MusicXML, MIDI, Nota, PDF чи звуком (WAV, MP3), відкрити
@@ -108,28 +111,33 @@ export function NotaScore({
           {t("Ноти переведено з оригіналу автоматично й ще не перевірено — можливі помилки. Звіряйтеся з оригіналом нижче.")}
         </p>
       )}
-      <div className="rounded-2xl border border-border bg-card p-3 sm:p-4">
-        <PlayerPanel player={panelPlayer} doc={doc} keySig={key} keyLabel={keyTitle(t, key, mode)} transposed={semis} onTranspose={(d) => setSemis((s) => Math.max(-12, Math.min(12, s + d)))} />
-      </div>
-      {breaks && (
-        <div className="flex justify-end">
-          <button
-            type="button"
-            onClick={() => setLines(!lines)}
-            aria-pressed={lines}
-            title={lines ? t("Рядки як у нотах: увімкнено — переноси рядків такі, як записано в нотах (як у книзі). Вимкнути — рядки під ширину екрана") : t("Рядки як у нотах: показати переноси рядків так, як записано в нотах (як у книзі)")}
-            className={`${btn} ${lines ? "border-primary text-primary" : ""}`}
-          >
-            <WrapText className="h-4 w-4" aria-hidden="true" />
-            {t("Рядки як у нотах")}
-          </button>
+      <ScorePlayer
+        player={panelPlayer}
+        keySig={key}
+        keyLabel={keyTitle(t, key, mode)}
+        transposed={semis}
+        onTranspose={(d) => setSemis((s) => Math.max(-12, Math.min(12, s + d)))}
+        settings={
+          breaks && (
+            <PlayerToggle
+              side
+              on={lines}
+              onClick={() => setLines(!lines)}
+              title={lines ? t("Рядки як у нотах: увімкнено — переноси рядків такі, як записано в нотах (як у книзі). Вимкнути — рядки під ширину екрана") : t("Рядки як у нотах: показати переноси рядків так, як записано в нотах (як у книзі)")}
+              icon={WrapText}
+            >
+              {t("Рядки як у нотах")}
+            </PlayerToggle>
+          )
+        }
+      >
+        {/* Своя область прокрутки: під час гри за нотою їде лише вона, а сторінка з темпом і тональністю стоїть
+            (зауваження власника: «фокус уїжджає за нотою»). Ноти дочитали до кінця — далі гортається сторінка: на
+            телефоні ноти на весь екран, і без цього з них було б не вийти. */}
+        <div className="nota-view-score overflow-y-auto rounded-2xl border border-border bg-white p-2 shadow-sm sm:p-4 print:overflow-visible">
+          <ScoreView doc={doc} cursor={playCursor(player)} onPick={onPick} lines={lines && breaks} />
         </div>
-      )}
-      {/* Своя область прокрутки: під час гри за нотою їде лише вона, а сторінка з
-          темпом і тональністю стоїть (зауваження власника: «фокус уїжджає за нотою»). */}
-      <div className="max-h-[75vh] overflow-y-auto overscroll-contain print:max-h-none print:overflow-visible rounded-2xl border border-border bg-white p-2 shadow-sm sm:p-4">
-        <ScoreView doc={doc} cursor={playCursor(player)} onPick={onPick} lines={lines && breaks} />
-      </div>
+      </ScorePlayer>
       <p className="text-xs text-muted-foreground">{t("Натисніть на ноту — музика заграє з неї. Тональність і темп змінюються лише для вас.")}</p>
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-sm text-muted-foreground">{t("Забрати ноти:")}</span>

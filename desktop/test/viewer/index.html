@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="uk">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Інтерактивні ноти — перевірка</title>
+    <style>
+      /* Те, що на сайті стоїть навколо нот: шапка, на телефоні — верхній рядок і нижня панель розділів. */
+      :root { --bar: 5rem; --mobile-nav-h: 0px }
+      .site-top { position: sticky; top: 0; z-index: 50; height: var(--bar); display: flex; align-items: center; padding: 0 1.5rem; background: var(--card); border-bottom: 1px solid var(--border) }
+      .site-nav { display: none }
+      .site-page { margin: 0 auto; padding: 1.5rem 1rem 6rem }
+      .site-text { max-width: 48rem; margin: 0 0 1.25rem; color: var(--muted-foreground) }
+      @media (max-width: 1023px) {
+        :root { --bar: 3.5rem; --mobile-nav-h: calc(4rem + 1px) }
+        .site-nav { display: flex; align-items: center; justify-content: space-around; position: fixed; inset: auto 0 0; z-index: 40; height: var(--mobile-nav-h); background: var(--card); border-top: 1px solid var(--border) }
+      }
+      @media print { .site-top, .site-nav { display: none } }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="./main.tsx"></script>
+  </body>
+</html>

@@ -459,8 +459,10 @@ export class PlayStrip {
   /**
    * Яка смуга нот справді видна людині: перетин області нот (чи вікна) з екраном мінус те, що лежить поверх — прилипла
    * панель редактора, шапка сайту, палітра внизу на телефоні. Міряємо точками по висоті: чи зверху в них лежать самі
-   * ноти. Найдовша така смуга — видна частина. На час виміру над нотами — прозоре «скло»: інакше браузер у кожній точці
-   * перебирав би весь рисунок (на 34 партіях — по 5 мс на точку).
+   * ноти. Найдовша така смуга — видна частина. Міряємо біля обох країв: колонка з інструментами, відкрита поверх нот,
+   * закриває лише ліву частину рядків — вони й далі перед очима, і ні ноти, ні сторінка не мають від неї від'їжджати
+   * (знайдено 27.12 на планшеті: сторінка стрибала вгору). На час виміру над нотами — прозоре «скло»: інакше браузер у
+   * кожній точці перебирав би весь рисунок (на 34 партіях — по 5 мс на точку).
    */
   private visibleBand(): { top: number; bottom: number } {
     const { frame, glass } = this.el
@@ -469,24 +471,20 @@ export class PlayStrip {
     const top = Math.max(area.top, 0)
     const bottom = Math.min(area.bottom, window.innerHeight)
     const f = frame.getBoundingClientRect()
-    const x = f.left + Math.min(60, f.width / 2)
+    const inset = Math.min(60, f.width / 2)
     let best = { top, bottom: top }
-    let run: { top: number; bottom: number } | null = null
     glass.style.pointerEvents = "auto"
-    for (let y = top + 2; y < bottom; y += 14) {
-      const hit = document.elementFromPoint(x, y)
-      // Поля області нот навколо самих нот — теж видно.
-      const ours = !!hit && (hit === glass || frame.contains(hit) || hit === box)
-      if (ours) {
-        run ??= { top: y, bottom: y }
-        run.bottom = y
-      } else if (run) {
-        if (run.bottom - run.top > best.bottom - best.top) best = run
-        run = null
+    for (const x of [f.left + inset, f.right - inset]) {
+      let from: number | null = null
+      for (let y = top + 2; y < bottom; y += 14) {
+        const hit = document.elementFromPoint(x, y)
+        // Поля області нот навколо самих нот — теж видно.
+        const ours = !!hit && (hit === glass || hit === box || frame.contains(hit))
+        from = ours ? (from ?? y) : null
+        if (from !== null && y - from > best.bottom - best.top) best = { top: from, bottom: y }
       }
     }
     glass.style.pointerEvents = ""
-    if (run && run.bottom - run.top > best.bottom - best.top) best = run
     return best
   }
 }

@@ -101,6 +101,9 @@ npm run dist:mac-arm64   # установники: dist:mac-arm64, dist:mac-x64,
 node scripts/editor-check.mjs                          # кнопки й клавіші редактора
 node scripts/column-check.mjs <ноти.nota> <вихід>      # колонка «Інструменти й налаштування» під час гри
 node scripts/cursor-check.mjs <ноти.nota> <вихід>      # риска місця гри: видно, йде зі звуком, сторінка встигає
+node scripts/site-check.mjs <ноти.nota>                # звук шматками, як на сайті: скільки скачано, без мережі, запасні шляхи
+node scripts/viewer-check.mjs <ноти.nota> <вихід>      # «Інтерактивні ноти» сайту: комп'ютер, планшет, телефон (--webkit — Safari)
+node scripts/viewer-check.mjs --url <адреса> <вихід>   # те саме на справжній сторінці сайту
 ```
 
 Перевірки редактора й звуку — з кореня репозиторію:

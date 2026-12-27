@@ -9,13 +9,14 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { getEngine, HALL_AMOUNT, loadBank, loadOverlays, markSong, setHall, setPresence, songReady, wantLive, type Engine } from "@/lib/songbook-synth"
+import { getEngine, HALL_AMOUNT, loadSounds, markSong, setHall, setPresence, songReady, soundReady, wantLive, type Engine } from "@/lib/songbook-synth"
+import { addNote, notesInMidi, presetKey, type SoundNotes } from "@/lib/nota/bank-part"
 import { ensembleMix } from "@/lib/nota/mix"
 import { toMidi, soundLines, chosenProgram, phraseHint, pedalChoice, versePlan, type SoundLine, type Timeline } from "@/lib/nota/midi"
 import { pedalInstrument } from "@/lib/nota/perform"
 import { renderFile, type AudioFormat } from "@/lib/nota/audio-export"
 import type { NotaDoc } from "@/lib/nota/types"
-import { NOTA_BANKS, demoVoices, instrumentPhrase, kitOverlayProgram, lineChannels, selectProgram } from "@/lib/nota/instruments"
+import { NOTA_BANKS, bankOfProgram, baseProgram, demoVoices, instrumentPhrase, kitOverlayProgram, lineChannels, selectProgram } from "@/lib/nota/instruments"
 import { PreviewPlayer, tryNotes, demoNotes, kitNotes, KIT_CHANNEL, TRY_CHANNEL, DEMO_CHANNELS } from "@/lib/nota/preview-notes"
 import { lineSource, livePack, notesProgram } from "@/lib/nota/live/packs"
 import { volumeGain } from "@/lib/nota/live/level"
@@ -208,6 +209,21 @@ let previewTurn = 0
 
 function lineKey(l: SoundLine): string {
   return l.label
+}
+
+const NO_NOTES: SoundNotes = new Map()
+/** Сила ноти при введенні. */
+const TYPED = 90
+/** Разом із введеною нотою — записи сусідніх: ноти набирають поруч, і наступна озветься одразу. */
+const NEAR = [0, -1, 1, -2, 2, -3, 3, -4, 4, -5, 5, -7, 7, -12, 12]
+/** Смужка завантаження — коли качати довше, ніж мить (байтів). */
+const PROGRESS_FROM = 400_000
+
+/** Ноти (клавіша, сила), які зіграє інструмент: за ними качаються записи (loadSounds). */
+function notesOf(program: number, keys: Iterable<readonly [key: number, velocity: number]>, kit = false, to: SoundNotes = new Map()): SoundNotes {
+  const preset = kit ? presetKey(0, program, true) : presetKey(bankOfProgram(program), baseProgram(program))
+  for (const [key, velocity] of keys) if (key >= 0 && key < 128) addNote(to, preset, key, velocity)
+  return to
 }
 
 let holdSeq = 0
@@ -423,6 +439,8 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
   }, [lines, state.metronome, state.countIn])
   const overlayProgramsRef = useRef(overlayPrograms)
   overlayProgramsRef.current = overlayPrograms
+  /** Які саме ноти якими інструментами прозвучать: на сайті качаються лише їхні записи (loadSounds). */
+  const notesRef = useRef(() => (builtRef.current ? notesInMidi(builtRef.current.bytes) : NO_NOTES))
 
   /**
    * Канали струн гітари → інструмент, що на них стоїть. Пресет такого каналу міняють самі ноти: приглушення долонею,
@@ -445,6 +463,9 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
           if (!ch) continue
           ch.setSystemParameter("isMuted", !m.on || (anySolo && !m.solo))
           ch.setSystemParameter("gain", m.volume)
+          // Записи нового інструмента ще в дорозі — канал поки грає попереднім: схожий з основного банку лише блимнув би
+          // перед справжнім. Прийдуть — applyMix покличуть знову.
+          if (!soundReady(eng, c.file, notesRef.current)) continue
           // Інструмент — одразу на канал, а не лише в наново зібраний MIDI:
           // інакше зміна під час гри не чутна до наступного запуску (ноти вже
           // звучать зі старою програмою, а події зміни лишилися на початку MIDI).
@@ -520,6 +541,8 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
           if (s.under) holdForLive(eng, live)
         }
       }
+      // Записи інструмента не прийшли (мережа) — його партії грають банки.
+      live.onLost = (programs) => setLivePrograms((p) => (p ? p.filter((x) => !programs.includes(x)) : p))
       live.setScore(b.live, stateRef.current.tempo / 100, b.timeline.duration)
       return live
     },
@@ -534,7 +557,7 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
     // але спершу розпакувавши записи нового звучання (continueReady → ensureLoaded).
     const at = eng.seq.currentTime
     busyRef.current++
-    void loadOverlays(eng, overlayProgramsRef.current())
+    void loadSounds(eng, NOTA_BANKS, overlayProgramsRef.current(), notesRef.current)
       .catch(() => {})
       .then(() => {
         busyRef.current--
@@ -559,6 +582,13 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
       liveDebug("tick-foreign", { song: eng.song.key, loaded: loadedRef.current })
       if (stateRef.current.status === "playing") stateRef.current = { ...stateRef.current, status: "paused" }
       setState((s) => (s.status === "playing" ? { ...s, status: "paused" } : s))
+      return
+    }
+    // Двигун стоїть, бо ми самі щось довантажуємо (інший інструмент, інші ноти, перемотка): його час зараз нічий — після
+    // завантаження нот він ще раз каже «нуль». Місце гри лишається, де було: без цього повзунок на мить показував 0:00
+    // (знайдено 27.12).
+    if (busyRef.current > 0 && (!eng.song || eng.seq.paused)) {
+      rafRef.current = requestAnimationFrame(tick)
       return
     }
     const t = eng.seq.currentTime
@@ -623,24 +653,25 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
     const mix = doc ? ensembleMix(doc, HALL_AMOUNT) : null
     setHall(eng, mix?.hall ?? HALL_AMOUNT)
     setPresence(eng, mix?.presence ?? 0)
-    // Банк: власний банк нот (повний General MIDI), якщо його ще нема на сервері — банк пісенника.
-    let bankOk = false
-    for (const url of NOTA_BANKS) {
-      try {
-        await loadBank(eng, url, (loaded, total) => setState((s) => ({ ...s, progress: total ? loaded / total : null })))
-        bankOk = true
-        break
-      } catch {
-        // наступний
-      }
-    }
-    setState((s) => ({ ...s, progress: null }))
-    if (!bankOk) throw new Error("Звуковий банк не завантажився")
+    // Живі партії складаються тим часом, поки вантажаться банки (гра ще не йде — спинити нічого).
+    if (stateRef.current.status !== "playing") syncLive(eng)
     busyRef.current++
     try {
-      // Спершу — усі банки інструментів, що звучатимуть, і лише тоді ноти: секвенсор, завантажуючи
-      // ноти, розбирає їх і розпаковує записи кожної пари «клавіша — сила» кожного інструмента.
-      await loadOverlays(eng, overlayProgramsRef.current())
+      // Спершу — усі банки інструментів, що звучатимуть (основний — власний банк нот, повний General MIDI; якщо його
+      // ще нема на сервері — банк пісенника), і лише тоді ноти: секвенсор, завантажуючи ноти, розбирає їх і
+      // розпаковує записи кожної пари «клавіша — сила» кожного інструмента.
+      try {
+        await loadSounds(eng, NOTA_BANKS, overlayProgramsRef.current(), () => notesInMidi(built.bytes), {
+          onProgress: (loaded, total) => {
+            const progress = total > PROGRESS_FROM ? Math.round((loaded / total) * 50) / 50 : null
+            setState((s) => (s.progress === progress ? s : { ...s, progress }))
+          },
+        })
+      } catch {
+        throw new Error("Звуковий банк не завантажився")
+      } finally {
+        setState((s) => (s.progress === null ? s : { ...s, progress: null }))
+      }
       const key = `nota:${built.bytes.length}:${built.timeline.duration}:${hashBytes(built.bytes)}`
       // Ноти ті самі, але звучання змінилось (банк, інструмент, проба іншого інструмента) чи двигуном
       // скористався інший програвач сторінки — завантажити наново: інакше записи розпаковувались би
@@ -675,8 +706,13 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
     eng.seq.playbackRate = stateRef.current.tempo / 100
     syncLive(eng)
     applyMix(eng)
+    readyRef.current = built
     return eng
   }, [built, applyMix, doc, lines, syncLive])
+  /** Які ноти вже в синтезаторі. */
+  const readyRef = useRef<typeof built>(null)
+  const ensureLoadedRef = useRef(ensureLoaded)
+  ensureLoadedRef.current = ensureLoaded
 
   // Ноти чи темп змінились — живі партії складаються наново (трохи згодом: повзунок темпу тягнуть, ноти набирають).
   useEffect(() => {
@@ -702,7 +738,7 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
       setState((s) => ({ ...s, status: "loading", error: null }))
       try {
         const eng = await ensureLoaded()
-        if (!eng) return
+        if (!eng || turn !== turnRef.current) return
         let at = place() ?? (fromStart ? 0 : null)
         /** Поки вантажилось, перемотали — грати звідти. */
         const moved = () => {
@@ -720,13 +756,19 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
         previewFor(eng).stop()
         stopAudition()
         // Живі рядки: спершу їхній звук від цього місця, тоді музика — усі вступають разом.
-        const live = liveRef.current
-        if (live?.active) {
-          do {
-            await live.ready(at ?? eng.seq.currentTime, "play")
-            // Поки чекали, натиснули «Пауза» чи «Стоп» — не грати.
-            if (turn !== turnRef.current) return
-          } while (moved())
+        for (;;) {
+          const live = liveRef.current
+          if (live?.active) {
+            do {
+              await live.ready(at ?? eng.seq.currentTime, "play")
+              // Поки чекали, натиснули «Пауза» чи «Стоп» — не грати.
+              if (turn !== turnRef.current) return
+            } while (moved())
+          }
+          // Поки вантажилось, ноти стали іншими: їх правили або записів інструмента не прийшло і його партія перейшла
+          // до банку — без цього її не грав би ніхто.
+          if (readyRef.current === builtRef.current) break
+          if (!(await ensureLoadedRef.current()) || turn !== turnRef.current) return
         }
         eng.seq.play()
         setState((s) => ({ ...s, status: "playing" }))
@@ -876,16 +918,6 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
       const eng = await getEngine()
       engRef.current = eng
       if (eng.ctx.state === "suspended") await eng.ctx.resume()
-      if (!eng.bank) {
-        for (const url of NOTA_BANKS) {
-          try {
-            await loadBank(eng, url)
-            break
-          } catch {
-            // наступний
-          }
-        }
-      }
       // Під час гри кнопка «послухати» мовчала — тепер гра стає на паузу, і звучить
       // проба інструмента (накладати її на музику в іншій тональності — какофонія).
       if (!eng.seq.paused) pauseRef.current()
@@ -894,13 +926,15 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
       // Нота при введенні — одним записом окремої ноти (озивається одразу): і в інструмента з живими нотами (40), і в
       // його варіанта «окремі ноти» (9040) це та сама програма банку.
       const sound = kit ? program : notesProgram(program)
-      await loadOverlays(eng, [kit ? kitOverlayProgram(program) : sound])
+      // Сусідні ноти — теж одразу: мелодія, яку набирають, далі йде поруч.
+      const near = kit ? [0] : NEAR
+      await loadSounds(eng, NOTA_BANKS, [kit ? kitOverlayProgram(program) : sound], () => notesOf(sound, midiNotes.flatMap((n) => near.map((d) => [n + d, TYPED] as const)), kit), { soon: true })
       // Канал проби може бути й каналом партії (велика партитура), а партії «замкнені» (applyMix).
       eng.synth.midiChannels[ch]?.setSystemParameter("presetLock", false)
       selectProgram(eng.synth, ch, sound)
       // Через PreviewPlayer: та сама клавіша двічі поспіль не лишається звучати.
       const pv = previewFor(eng)
-      for (const n of new Set(midiNotes)) pv.note(ch, n, 90, 450)
+      for (const n of new Set(midiNotes)) pv.note(ch, n, TYPED, 450)
     } catch {
       // без звуку — не біда
     }
@@ -930,16 +964,6 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
       const eng = await getEngine()
       engRef.current = eng
       if (eng.ctx.state === "suspended") await eng.ctx.resume()
-      if (!eng.bank) {
-        for (const url of NOTA_BANKS) {
-          try {
-            await loadBank(eng, url)
-            break
-          } catch {
-            // наступний
-          }
-        }
-      }
       // Під час гри кнопка «послухати» мовчала — тепер гра стає на паузу, і звучить
       // проба інструмента (накладати її на музику в іншій тональності — какофонія).
       if (!eng.seq.paused) pauseRef.current()
@@ -956,13 +980,14 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
           return
         }
       }
-      await loadOverlays(eng, [sound])
+      const notes = tryNotes(run, chord)
+      await loadSounds(eng, NOTA_BANKS, [sound], () => notesOf(sound, notes.map((n) => [n.key, n.vel])), { soon: true })
       if (turn !== previewTurn) return
       const pv = previewFor(eng)
       pv.stop()
       eng.synth.midiChannels[TRY_CHANNEL]?.setSystemParameter("presetLock", false)
       selectProgram(eng.synth, TRY_CHANNEL, sound)
-      pv.play(tryNotes(run, chord))
+      pv.play(notes)
     } catch {
       // без звуку — не біда
     }
@@ -975,24 +1000,15 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
       const eng = await getEngine()
       engRef.current = eng
       if (eng.ctx.state === "suspended") await eng.ctx.resume()
-      if (!eng.bank) {
-        for (const url of NOTA_BANKS) {
-          try {
-            await loadBank(eng, url)
-            break
-          } catch {
-            // наступний
-          }
-        }
-      }
       if (!eng.seq.paused) pauseRef.current()
-      await loadOverlays(eng, [kitOverlayProgram(kitProgram)])
+      const notes = kitNotes()
+      await loadSounds(eng, NOTA_BANKS, [kitOverlayProgram(kitProgram)], () => notesOf(kitProgram, notes.map((n) => [n.key, n.vel]), true), { soon: true })
       if (turn !== previewTurn) return
       const pv = previewFor(eng)
       pv.stop()
       eng.synth.midiChannels[KIT_CHANNEL]?.setSystemParameter("presetLock", false)
       selectProgram(eng.synth, KIT_CHANNEL, kitProgram)
-      pv.play(kitNotes())
+      pv.play(notes)
     } catch {
       // без звуку — не біда
     }
@@ -1015,23 +1031,14 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
       const eng = await getEngine()
       engRef.current = eng
       if (eng.ctx.state === "suspended") await eng.ctx.resume()
-      if (!eng.bank) {
-        for (const url of NOTA_BANKS) {
-          try {
-            await loadBank(eng, url)
-            break
-          } catch {
-            // наступний
-          }
-        }
-      }
       if (!eng.seq.paused) return
       // Голоси розкладаються за самими інструментами («окремі ноти» — та сама програма банку).
       const voices = demoVoices(list.map(notesProgram))
       // Котрі голоси грають живими нотами: інструмент має пакет, і вибрано не варіант «окремі ноти».
       const liveVoice = voices.map((v) => !!livePack(v.program) && !!livePrograms?.includes(v.program) && list.includes(v.program))
-      await loadOverlays(eng, voices.filter((_, i) => !liveVoice[i]).map((v) => v.program))
       const all = demoNotes(voices)
+      const banked = voices.flatMap((v, i) => (liveVoice[i] ? [] : [{ program: v.program, keys: all.filter((n) => n.ch === DEMO_CHANNELS[i]).map((n) => [n.key, n.vel] as const) }]))
+      await loadSounds(eng, NOTA_BANKS, banked.map((v) => v.program), () => banked.reduce((to, v) => notesOf(v.program, v.keys, false, to), new Map() as SoundNotes), { soon: true })
       const start = liveVoice.some(Boolean)
         ? await prepareAudition(
             eng,

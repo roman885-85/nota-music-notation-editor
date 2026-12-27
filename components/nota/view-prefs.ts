@@ -13,7 +13,8 @@ import type { NotaDoc } from "@/lib/nota/types"
 const KEY = "nota:view:v1"
 const EVENT = "nota:view"
 
-export type ViewPrefs = { lines?: boolean }
+/** sound — колонка «Інструменти й налаштування» в «Інтерактивних нотах» (score-player.tsx); немає — показано. */
+export type ViewPrefs = { lines?: boolean; sound?: boolean }
 
 export function readViewPrefs(): ViewPrefs {
   try {
@@ -36,11 +37,11 @@ export function writeViewPrefs(patch: ViewPrefs) {
 /** Чи записано в нотах переноси рядків — лише тоді кнопці «Рядки як у нотах» є що показати. */
 export const hasLineBreaks = (doc: NotaDoc) => doc.measures.some((m) => !!m.brk)
 
-/** «Рядки як у нотах»: стан і перемикач; ноти на сторінці й інші вкладки перемикаються разом. */
-export function useLinesPref(): [boolean, (on: boolean) => void] {
-  const [on, setOn] = useState(false)
+/** Одне з налаштувань вигляду: стан і перемикач; усі ноти на сторінці й інші вкладки перемикаються разом. */
+export function useViewPref(key: keyof ViewPrefs, unset = false): [boolean, (on: boolean) => void] {
+  const [on, setOn] = useState(unset)
   useEffect(() => {
-    const sync = () => setOn(readViewPrefs().lines === true)
+    const sync = () => setOn(readViewPrefs()[key] ?? unset)
     sync()
     window.addEventListener(EVENT, sync)
     window.addEventListener("storage", sync)
@@ -48,10 +49,16 @@ export function useLinesPref(): [boolean, (on: boolean) => void] {
       window.removeEventListener(EVENT, sync)
       window.removeEventListener("storage", sync)
     }
-  }, [])
-  const set = useCallback((v: boolean) => {
-    setOn(v)
-    writeViewPrefs({ lines: v })
-  }, [])
+  }, [key, unset])
+  const set = useCallback(
+    (v: boolean) => {
+      setOn(v)
+      writeViewPrefs({ [key]: v })
+    },
+    [key],
+  )
   return [on, set]
 }
+
+/** «Рядки як у нотах». */
+export const useLinesPref = () => useViewPref("lines")

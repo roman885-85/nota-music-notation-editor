@@ -1,7 +1,8 @@
 // Самоперевірка «послухати інструмент» і варіанта «окремі ноти» з живими нотами (components/nota/use-nota-player.ts:
 // tryInstrument, demo; lib/nota/live/packs.ts: NOTES_OFFSET) у зібраній програмі. У колонки нічого не грає (вихід
 // заглушено). Дані людини не чіпає: своя тимчасова тека налаштувань, партитура — копія.
-//   npm run build && node scripts/live-try-check.mjs <файл.nota> [--measures 16]
+//   npm run build && node scripts/live-try-check.mjs <файл.nota> [--measures 16] [--site]
+// --site — файли звуку приходять, як із сайту: мережею й шматками (site-net.mjs).
 // Перевіряє: 1) проба інструмента з живими нотами звучить готовим звуком живих нот (а не банком); 2) «Послухати
 // інструменти» (кілька разом) — теж; 3) вибір варіанта «окремі ноти» знімає рядок із живих (у грі живих рядків стає
 // на один менше), і його проба звучить уже банком.
@@ -10,6 +11,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os"
 import { basename, dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
+import { siteNet, traffic } from "./site-net.mjs"
 
 const DESK = dirname(dirname(fileURLToPath(import.meta.url)))
 const args = process.argv.slice(2)
@@ -55,6 +57,7 @@ try {
   const win = await app.firstWindow()
   win.on("pageerror", (e) => errors.push(e.message))
   await win.waitForSelector(".nota-score svg", { timeout: 120_000 })
+  const net = args.includes("--site") ? await siteNet(app, win, join(DESK, "dist/renderer")) : null
   await win.evaluate(() => {
     window.__notaLiveLog = []
     // Вихід у колонки — у заглушений вузол.
@@ -193,6 +196,10 @@ try {
     check("у грі цей рядок уже не живий", s.length > 0, s.length ? `рядків: ${s[s.length - 1]}` : "гра не пішла")
   }
   check("помилок сторінки немає", errors.length === 0, errors.slice(0, 3).join(" | "))
+  if (net) {
+    const t = traffic(await net.log())
+    console.log(`скачано ${(t.total / 1e6).toFixed(2)} МБ за ${t.requests} запитів:\n  ${t.lines.slice(0, 8).join("\n  ")}`)
+  }
 } finally {
   clearTimeout(watchdog)
   await Promise.race([app.close().catch(() => {}), new Promise((r) => setTimeout(r, 4000))])

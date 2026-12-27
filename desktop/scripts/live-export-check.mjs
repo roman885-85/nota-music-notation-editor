@@ -2,7 +2,8 @@
 // відкриває партитуру в зібраній програмі, натискає «Файл → Експорт → WAV» і чекає на файл. Вікно «Зберегти» людині
 // не показується (на час перевірки воно одразу відповідає тимчасовою адресою), у колонки нічого не грає — звук
 // рахується без відтворення. Дані людини не чіпає: своя тимчасова тека налаштувань, партитура — копія.
-//   npm run build && node scripts/live-export-check.mjs <файл.nota> <вихід.wav> [--measures 16] [--no-live]
+//   npm run build && node scripts/live-export-check.mjs <файл.nota> <вихід.wav> [--measures 16] [--no-live] [--site]
+// --site — файли звуку приходять, як із сайту: мережею й шматками (site-net.mjs); файл має вийти той самий.
 // --measures N — лише перші N тактів партитури (вся п'єса рахується хвилини); скорочена копія лишається поруч із
 // виходом (<вихід>.nota) — щоб звірити з розрахунком без програми (tools/sound/live/doctest.ts + exportsync.py).
 // --no-live — той самий запис без живих нот (усе банками, як було).
@@ -11,6 +12,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, s
 import { tmpdir } from "node:os"
 import { basename, dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
+import { siteNet, traffic } from "./site-net.mjs"
 
 const DESK = dirname(dirname(fileURLToPath(import.meta.url)))
 const args = process.argv.slice(2)
@@ -66,6 +68,7 @@ try {
   const win = await app.firstWindow()
   win.on("pageerror", (e) => errors.push(e.message))
   await win.waitForSelector(".nota-score svg", { timeout: 120_000 })
+  const net = args.includes("--site") ? await siteNet(app, win, join(DESK, "dist/renderer")) : null
   await win.evaluate(() => (window.__notaLiveLog = []))
   // Вікно «Зберегти» на час перевірки одразу відповідає нашою адресою.
   await app.evaluate(({ dialog }, p) => {
@@ -91,6 +94,10 @@ try {
   const log = await win.evaluate(() => (window.__notaLiveLog ?? []).filter((x) => x.what !== "status").map((x) => `${x.what} ${JSON.stringify(x.m ?? null).slice(0, 160)}`))
   if (log.length) console.log("журнал живих нот:\n  " + log.slice(0, 12).join("\n  "))
   check("помилок сторінки немає", errors.length === 0, errors.slice(0, 3).join(" | "))
+  if (net) {
+    const t = traffic(await net.log())
+    console.log(`скачано ${(t.total / 1e6).toFixed(2)} МБ за ${t.requests} запитів:\n  ${t.lines.slice(0, 8).join("\n  ")}`)
+  }
   if (size > 44) {
     const b = readFileSync(outPath)
     const ch = b.readUInt16LE(22)
