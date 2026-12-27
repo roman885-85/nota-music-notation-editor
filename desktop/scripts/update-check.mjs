@@ -39,7 +39,7 @@ const PACKS = [
   // Орган на сайті вже новіший, ніж у програмі (v2), а рояль — старіший (у програмі v3).
   { id: "organ", title: "Орган", purpose: "", files: [file("nota-organ-v9.sf3", 5e6), file("nota-piano-v2.sf3", 9e6)], overlays: [{ program: 19, file: "nota-organ-v9.sf3" }, { program: 0, file: "nota-piano-v2.sf3" }] },
 ]
-const NOTES = `Коротко: пробна **версія**.\n\n- перший пункт\n\n### Докладно\n\n${"- дуже довгий опис\n".repeat(400)}`
+const NOTES = `Коротко: пробна **версія**,\nперенесений рядок.\n\n- перший пункт\n\n### Докладно\n\n${"- дуже довгий опис\n".repeat(400)}`
 
 // Пробний сайт: нова версія без файлів (незібрана програма сама себе не ставить — питання «Завантажити / Пізніше / Пропустити»).
 let hits = 0
@@ -112,7 +112,7 @@ await win.waitForSelector(".nota-score svg", { timeout: 120_000 })
 for (let k = 0; k < 40 && (await asked()) === 0; k++) await wait(500)
 check("під час запуску програма спитала сайт і показала нову версію", (await asked()) === 1, `питань ${await asked()}, звернень ${hits}`)
 const detail = await app.evaluate(() => globalThis.__detail)
-check("у питанні — коротка частина опису, без розмітки", detail.includes("Коротко: пробна версія.") && detail.includes("- перший пункт") && !detail.includes("Докладно") && detail.length < 400, `${detail.length} знаків`)
+check("у питанні — коротка частина опису, без розмітки й рваних рядків", detail.includes("Коротко: пробна версія, перенесений рядок.\n\n- перший пункт") && !detail.includes("Докладно") && detail.length < 400, `${detail.length} знаків`)
 const s1 = settings()
 check("«Пізніше» запам'ятовано (версія й час)", s1.laterVersion === "9.9.9" && s1.laterAt > Date.now() - 60_000, JSON.stringify({ laterVersion: s1.laterVersion, laterAt: s1.laterAt }))
 const before = hits

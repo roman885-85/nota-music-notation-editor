@@ -58,6 +58,8 @@ export function briefNotes(notes: string, max = NOTES_MAX): string {
     .split(/^#{2,6}\s/m)[0]
     .replace(/\*\*|`/g, "")
     .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    // Рядки в файлі перенесено на 120 знаках — у вузькому вікні системи це рвані рядки: абзац і пункт — одним рядком.
+    .replace(/(?<!\n)\n(?!\s*\n|\s*[-•] )[ \t]*/g, " ")
     .trim()
   if (plain.length <= max) return plain
   let out = ""
