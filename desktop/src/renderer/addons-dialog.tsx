@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useState } from "react"
 import { AlertCircle, CheckCircle2, Loader2, Music, RefreshCw, ScanLine, Trash2, WifiOff } from "lucide-react"
 import { useLang, useT } from "@/components/i18n/lang-provider"
 import { Dialog, cx, primaryButton, secondaryButton } from "@/components/nota/ui"
+import { isPreviousSound } from "@/lib/nota/instruments"
 import type { AddonView, NotaBridge } from "../shared/ipc"
 
 function useMb() {
@@ -48,7 +49,12 @@ export function AddonsDialog({ bridge, onClose }: { bridge: NotaBridge; onClose:
     return bridge.addons.onProgress((p) => setProgress((prev) => ({ ...prev, [p.id]: p.share })))
   }, [bridge, reload])
 
-  const sounds = useMemo(() => addons?.filter((a) => a.kind === "sounds") ?? [], [addons])
+  // Набір із самих попередніх записів — окремо: живі інструменти вже в програмі, а це — лише на вибір.
+  const [sounds, previous] = useMemo(() => {
+    const all = addons?.filter((a) => a.kind === "sounds") ?? []
+    const old = (a: AddonView) => !!a.programs?.length && a.programs.every(isPreviousSound)
+    return [all.filter((a) => !old(a)), all.filter(old)]
+  }, [addons])
   const recognition = useMemo(() => addons?.filter((a) => a.kind === "recognition") ?? [], [addons])
   const picked = addons?.filter((a) => chosen.has(a.id)) ?? []
   const total = picked.reduce((n, a) => n + a.download, 0)
@@ -122,7 +128,7 @@ export function AddonsDialog({ bridge, onClose }: { bridge: NotaBridge; onClose:
                   ? t("Завантажити {a}; на диску — близько {b}", { a: mb(a.download), b: mb(a.disk) })
                   : t("Завантажити {a}; на диску — {b}", { a: mb(a.download), b: mb(a.disk) })}
             </p>
-            {a.note && (!a.installed || a.update) && <p className="mt-0.5 text-xs text-muted-foreground">{t(a.note)}</p>}
+            {a.note && (!a.installed || a.update) && <p className="mt-0.5 text-xs text-muted-foreground">{t(a.note, a.noteVars)}</p>}
             {share !== undefined && busy && (
               <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
                 <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${Math.round(share * 100)}%` }} />
@@ -182,7 +188,7 @@ export function AddonsDialog({ bridge, onClose }: { bridge: NotaBridge; onClose:
       }
     >
       <p className="mb-3 text-[15px] leading-relaxed text-foreground/90">
-        {t("Nota вже працює: ноти можна набирати, слухати простим набором звуків, друкувати й зберігати. Тут — що можна додати. Позначте потрібне: нічого не завантажиться без вашого вибору, а зайве можна будь-коли видалити.")}
+        {t("Nota вже працює: ноти можна набирати, слухати, друкувати й зберігати — записи справжніх інструментів у ній самій. Тут — що можна додати. Позначте потрібне: нічого не завантажиться без вашого вибору, а зайве можна будь-коли видалити.")}
       </p>
       {!online && (
         <p className="mb-3 flex items-center gap-2 rounded-lg border border-dashed border-border px-3 py-2 text-sm text-muted-foreground">
@@ -219,12 +225,24 @@ export function AddonsDialog({ bridge, onClose }: { bridge: NotaBridge; onClose:
                 {t("Живі інструменти")}
               </h3>
               <p className="mb-2 text-sm text-muted-foreground">
-                {t("Записи справжніх інструментів замість синтезатора: ноти звучать природніше. Без них ці інструменти теж грають — простим звуком.")}
+                {t("Записи справжніх інструментів. Те, що вже в самій програмі, завантажувати не треба — воно грає й без інтернету.")}
               </p>
               <ul className="space-y-2">{sounds.map(row)}</ul>
             </section>
           )}
-          {!recognition.length && !sounds.length && <p className="py-4 text-sm text-muted-foreground">{t("Поки що доповнень немає.")}</p>}
+          {previous.length > 0 && (
+            <section>
+              <h3 className="mb-1 flex items-center gap-2 text-[13px] font-semibold uppercase tracking-[0.08em] text-foreground/80">
+                <Music className="h-4 w-4 text-primary" aria-hidden="true" />
+                {t("Попередні записи")}
+              </h3>
+              <p className="mb-2 text-sm text-muted-foreground">
+                {t("Записи, які замінили новіші, — якщо хочете вибирати й їх у списку інструментів. Без них усе грає новими.")}
+              </p>
+              <ul className="space-y-2">{previous.map(row)}</ul>
+            </section>
+          )}
+          {!recognition.length && !sounds.length && !previous.length && <p className="py-4 text-sm text-muted-foreground">{t("Поки що доповнень немає.")}</p>}
         </div>
       )}
     </Dialog>

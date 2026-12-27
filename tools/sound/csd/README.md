@@ -34,7 +34,7 @@ SSO записав, але й вони звучали сиреною — тож 
 2,4 МБ у v2).
 
 У програмі: `lib/nota/instruments.ts` (`NOTA_OVERLAYS`, `PREVIOUS_FEMALE_CHOIR`, `PREVIOUS_MALE_CHOIR`, `LEGATO_TWIN`,
-`LEGACY_SOUNDS`, `CHOIR_SECTION_SOUNDS`), `desktop/src/main/main.ts` (`CHOIR_FILES`: у самій програмі й у вікні
+`LEGACY_SOUNDS`, `CHOIR_SECTION_SOUNDS`), `desktop/src/main/bundled.ts` (`CHOIR_FILES`: у самій програмі й у вікні
 «Доповнення»; набір доповнень «Хор» з v2 поступається новим файлам — `overlays.ts mergeOverlays`),
 `desktop/scripts/assets.mjs`, `lib/nota/onset-lead.ts` (`scripts/nota-onset-table.mts`). Перевірки —
 `scripts/check-nota-sound.mts` («хор v3»).

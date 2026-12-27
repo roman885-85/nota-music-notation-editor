@@ -201,7 +201,8 @@ $PY tools/sound/live/pack.py voicefemale $U/pool-voicefemale.json public/live/no
 
 ### Де лежать готові пакети
 
-`public/live/*.nlp` (19 файлів, 313 МБ) у git не входять. Назви, розміри й sha256 — `packs.json` тут, самі файли — у
+`public/live/*.nlp` (19 файлів, 313 МБ) і 27 банків програми, яких у git немає (`BANKS` у `desktop/scripts/live-packs.mjs`:
+орган, акордеон, саксофони, акустичні гітари…; 99 МБ), — у `packs.json` тут: назви, розміри й sha256. Самі файли — у
 випуску даних цього ж репозиторію на GitHub (тег `live-notes-v1`, не випуск програми). Збирання програми
 (`desktop/scripts/assets.mjs`) саме завантажує звідти те, чого бракує в `public/live`, і звіряє суми; окремо —
 `node desktop/scripts/live-packs.mjs` (`--check` — звірити всі, `--write` — записати новий перелік після збирання пакетів).

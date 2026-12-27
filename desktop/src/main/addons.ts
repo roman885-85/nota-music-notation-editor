@@ -1,9 +1,9 @@
 /**
- * Доповнення програми: Nota встановлюється легкою (лише простий набір звуків), а решту людина
- * вибирає сама у вікні «Доповнення» — з розміром і поясненням, навіщо це:
+ * Доповнення програми: живі інструменти їдуть у ній самій (bundled.ts), а решту людина вибирає
+ * сама у вікні «Доповнення» — з розміром і поясненням, навіщо це:
  *
- *  - набори живих інструментів (орган, струнні, духові, гітари, дзвони) — ті самі файли, що грає
- *    сайт (/soundfonts/…), список і контрольні суми — /api/nota/sounds;
+ *  - звуки, яких ця версія ще не має: попередні записи на вибір і нові інструменти, що з'явились після випуску, —
+ *    ті самі файли, що грає сайт (/soundfonts/…), список і контрольні суми — /api/nota/sounds;
  *  - «Розпізнавання без інтернету» — Audiveris і мови (omr.ts), архів із релізу програми на
  *    GitHub через сайт (/api/nota-desktop/latest → modules), і Java — окремим архівом звідти ж
  *    (→ java), лише якщо на комп'ютері немає своєї підходящої (java.ts).
@@ -43,6 +43,10 @@ export type Addon = {
   available: boolean
   /** Пояснення до розміру (наприклад, що Java вже є на комп'ютері). */
   note?: string
+  /** Числа для пояснення: {v} — версія Java чи macOS. */
+  noteVars?: { v: number }
+  /** Набір звуків: які інструменти в ньому (номери lib/nota/instruments.ts). */
+  programs?: number[]
 }
 
 type SoundsPack = { id: string; title: string; purpose: string; files: { name: string; size: number; sha256: string }[]; overlays: { program: number; file: string }[] }
@@ -80,7 +84,7 @@ function localJava(): Promise<string | null> {
 
 let state: State | null = null
 
-/** Записи, що їдуть у самій програмі (main.ts BUNDLED_OVERLAYS), і файли, що переїхали, — їх у наборах не пропонуємо. */
+/** Записи, що їдуть у самій програмі (bundled.ts BUNDLED_OVERLAYS), і файли, що переїхали, — їх у наборах не пропонуємо. */
 let bundled: { overlays: { program: number; url: string }[]; renamed: Record<string, string> } = { overlays: [], renamed: {} }
 
 /** Набір без записів, які ця програма вже має (null — нічого нового в ньому немає). */
@@ -182,6 +186,7 @@ export async function listAddons(site: string): Promise<{ addons: Addon[]; onlin
       installedDisk,
       update: !!mine && (changed.length > 0 || !sameOverlays(mine.overlays, p.overlays)),
       available: offer.soundsOnline,
+      programs: p.overlays.map((o) => o.program),
     })
   }
   // Набори, яких на сайті вже немає, але встановлені, — щоб їх можна було прибрати.
@@ -215,10 +220,11 @@ export async function listAddons(site: string): Promise<{ addons: Addon[]; onlin
       update: !!mod && (moduleOutdated || javaOutdated || (needJava && !ownVersion)),
       available: localOmrSupported() && !!rec && offer.recognitionOnline && (!needJava || !!offer.java),
       note: !localOmrSupported()
-        ? `Працює лише на macOS ${MAC_OMR_MIN} і новіших. На цьому Mac PDF і фото розпізнає сайт церкви — там працює все, ноти й слова (потрібен інтернет).`
+        ? "Працює лише на macOS {v} і новіших. На цьому Mac PDF і фото розпізнає сайт церкви — там працює все, ноти й слова (потрібен інтернет)."
         : sys
         ? "Java вже є на комп'ютері — завантажувати її не треба."
-        : `Разом із Java ${MIN_JAVA} — без неї розпізнавання не працює; на комп'ютері підходящої Java не знайшлося.`,
+        : "Разом із Java {v} — без неї розпізнавання не працює; на комп'ютері підходящої Java не знайшлося.",
+      noteVars: { v: localOmrSupported() ? MIN_JAVA : MAC_OMR_MIN },
     })
   }
   return { addons, online: offer.online }

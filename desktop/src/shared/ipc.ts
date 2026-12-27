@@ -38,7 +38,11 @@ export type AddonView = {
   update: boolean
   available: boolean
   note?: string
-  /** Їде в самій програмі (живий інструмент без набору на сайті): ні встановлювати, ні видаляти. */
+  /** Числа для пояснення: {v}. */
+  noteVars?: { v: number }
+  /** Набір звуків: які інструменти в ньому. */
+  programs?: number[]
+  /** Їде в самій програмі: ні встановлювати, ні видаляти. */
   builtin?: boolean
 }
 export type AddonsList = { addons: AddonView[]; online: boolean }

@@ -208,7 +208,7 @@ for (const [pdf, bars, syllables, verses] of [
 
 // Звук: партії флейти, кларнета, струнних і голосу — чотири «живі» банки поверх основного — мусять заграти
 // (банки додаються в синтезатор по одному; разом вони колись «вішали» програвач). Голос (соло) — з файлу в самій
-// програмі (nota-voice-v1.sf3, src/main/main.ts VOICE_FILE).
+// програмі (nota-voice-v1.sf3, src/main/bundled.ts VOICE_FILE).
 const sound = join(TMP, "звук.musicxml")
 const parts = [["Flute", 74, "C", 5], ["Clarinet", 72, "G", 4], ["Strings", 49, "C", 4], ["Solo Voice", 86, "E", 5]]
 writeFileSync(
@@ -243,6 +243,20 @@ check(
   voice.urls.every((u) => u.endsWith("/nota-voice-v1.sf3")) && voice.size > 100_000,
   `${voice.urls.join(", ")}; ${voice.size} байт`,
 )
+// Кожен живий інструмент зі списку справді відкривається (28.12: усі записи їдуть у самій програмі) — перші байти файла.
+const files = await sw.evaluate(async () => {
+  const urls = [...new Set((await (await fetch("/soundfonts/overlays.json")).json()).map((x) => x.url))]
+  const bad = []
+  for (const url of urls) {
+    const res = await fetch(url)
+    const reader = res.body?.getReader()
+    const first = (await reader?.read())?.value
+    await reader?.cancel()
+    if (!res.ok || String.fromCharCode(...(first?.subarray(0, 4) ?? [])) !== "RIFF") bad.push(`${url} (${res.status})`)
+  }
+  return { count: urls.length, bad }
+})
+check("звук: файли всіх живих інструментів програми відкриваються", files.count > 60 && !files.bad.length, files.bad.length ? files.bad.slice(0, 5).join(", ") : `${files.count} файлів`)
 await sw.click('button[aria-label="Стоп"]').catch(() => {})
 await sw.close()
 

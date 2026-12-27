@@ -15,7 +15,9 @@ import { toMidi, previewKeys, phraseHint, pedalChoice, soundLines, chosenProgram
 import { parseChord, voiceChord } from "../lib/nota/chord-play"
 import { navigationOf, directionsOf, wordTempo } from "../lib/nota/directions"
 import { repairNavigation } from "../lib/nota/nav-repair"
-import { NOTA_OVERLAYS, defaultSounds, soundVersion, GUITAR_STRINGS, LEGATO_TWIN, TECHNIQUES, techniqueProgram, techniqueChannelPrograms, guitarChannelPrograms, kitOverlayProgram, instrumentPhrase, demoVoices, instrumentRegister, INSTRUMENTS, isLiveInstrument, soundPackOf, choirSection, voiceSection, bankOfProgram, baseProgram, clefForProgram, FEMALE_CHOIR, MALE_CHOIR, MALE_VOICE, PREVIOUS_FEMALE_CHOIR, PREVIOUS_MALE_CHOIR } from "../lib/nota/instruments"
+import { BUNDLED_OVERLAYS, BUNDLED_SOUNDS, RENAMED_FILES } from "../desktop/src/main/bundled"
+import { filesBesideBundled } from "../desktop/src/main/overlays"
+import { NOTA_OVERLAYS, defaultSounds, soundVersion, GUITAR_STRINGS, LEGATO_TWIN, TECHNIQUES, techniqueProgram, techniqueChannelPrograms, guitarChannelPrograms, kitOverlayProgram, instrumentPhrase, demoVoices, instrumentRegister, INSTRUMENTS, isLiveInstrument, isPreviousSound, soundPackOf, choirSection, voiceSection, bankOfProgram, baseProgram, clefForProgram, FEMALE_CHOIR, MALE_CHOIR, MALE_VOICE, PREVIOUS_FEMALE_CHOIR, PREVIOUS_MALE_CHOIR } from "../lib/nota/instruments"
 import { clefForProgram, lineChannels } from "../lib/nota/instruments"
 import { LIVE_PACKS, notesProgram, notesVariant } from "../lib/nota/live/packs"
 import { pedalInstrument } from "../lib/nota/perform"
@@ -2861,6 +2863,20 @@ check("введення: ударні — клавіша ударного", prev
   const banks: number[] = []
   for (let i = 0; i + 2 < bytes.length; i++) if ((bytes[i] & 0xf0) === 0xb0 && bytes[i + 1] === 0 && bytes[i + 2] >= 41 && bytes[i + 2] < 127) banks.push(Math.floor((bytes[i + 2] - 1) / 10))
   check("у нотах гітари є перемикання: приглушення (6x), флажолет (8x)", [banks.includes(6), banks.includes(8)], [true, true])
+}
+
+// ── Програма на комп'ютері (28.12): живими записами в ній самій грає все, що й на сайті; доповненнями — лише попереднє ──
+{
+  const key = (o: { program: number; url: string }) => `${o.program} ${o.url}`
+  const site = new Set(NOTA_OVERLAYS.map(key))
+  check("вбудовані записи програми — ті самі інструменти й файли, що на сайті", BUNDLED_OVERLAYS.map(key).filter((k) => !site.has(k)), [])
+  const own = new Set(BUNDLED_OVERLAYS.map((o) => o.program))
+  check("усі живі інструменти, крім попередніх записів, — у самій програмі", NOTA_OVERLAYS.filter((o) => !own.has(o.program) && !isPreviousSound(o.program)).map(key), [])
+  const left = NOTA_OVERLAYS.map((o) => ({ program: o.program, file: o.url.split("/").pop()! }))
+  const files = filesBesideBundled(left, BUNDLED_OVERLAYS, RENAMED_FILES)
+  check("у «Доповненнях» лишаються самі попередні записи", left.filter((o) => files.has(o.file) && !isPreviousSound(o.program)).map((o) => `${o.program} ${o.file}`), [])
+  const named = new Set(BUNDLED_OVERLAYS.map((o) => o.url.split("/").pop()!))
+  check("кожен файл вбудованих інструментів є у вікні «Доповнення»", [...named].filter((f) => !BUNDLED_SOUNDS.some((b) => b.files.includes(f))), [])
 }
 
 if (failed) {

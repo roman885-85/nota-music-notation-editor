@@ -47,7 +47,7 @@ projects, without restrictions»). Подяка й опис змін — `public
 | 71 кларнет | `nota-clarinet-v6.sf3` (з 15.12 — без вібрато колесом) | v5 |
 | 73 флейта | `nota-flute-v7.sf3` (15.12: звичайний звук — знову v5, Айова — 6073; `rebank-winds.sh`) | v5 — 5073 |
 
-Файли їдуть у самій програмі (`desktop/scripts/assets.mjs`, `desktop/src/main/main.ts` `IOWA_FILES`): сайту немає, а
+Файли їдуть у самій програмі (`desktop/scripts/assets.mjs`, `desktop/src/main/bundled.ts` `IOWA_FILES`): сайту немає, а
 набори «Струнні» й «Духові», завантажені раніше, мають старіші версії тих самих файлів. Для однієї програми грає новіший
 запис (`desktop/src/main/overlays.ts` `mergeOverlays`: вбудований `nota-flute-v7` заміняє встановлений `nota-flute-v5`);
 доповнення з новішою версією, якщо колись вийде, знову візьме гору.

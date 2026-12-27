@@ -53,6 +53,7 @@ await recordLesson({
   doc: CHORALE,
   outDir: work,
   cacheDir: work,
+  scale: 2, // чіткі й на звичайному екрані (28.12: на новому комп'ютері виходили вдвічі дрібніші)
   run: async (t) => {
     await ready(t)
     await shot(t, "editor")
@@ -70,6 +71,7 @@ await recordLesson({
   doc: SONG,
   outDir: work,
   cacheDir: work,
+  scale: 2, // чіткі й на звичайному екрані (28.12: на новому комп'ютері виходили вдвічі дрібніші)
   run: async (t) => {
     await ready(t)
     await t.click('[data-id="e0_1_0_0"]')

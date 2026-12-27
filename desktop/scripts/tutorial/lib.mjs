@@ -218,10 +218,11 @@ function writeWav(file, rate, pcm) {
  * Урок: програма з нотами doc (null — нові з шаблону), вікно 1280×800, трансляція кадрів; setup(t) — підготовка до
  * заставки (масштаб, заглушки вікон системи), intro — заставка, run(t) — кроки уроку. sound — у відео й звук
  * програми, з живими інструментами: TUT_SOUNDS — тека з state.json і sounds/ доповнення «Живі інструменти»
- * (копія з <userData>/addons програми Nota; самої теки урок не міняє).
+ * (копія з <userData>/addons програми Nota; самої теки урок не міняє). scale — щільність пікселів вікна (2 — чіткі
+ * знімки й на звичайному екрані); без неї — як на цьому комп'ютері.
  * Повертає часову шкалу (кадри, кроки з озвучкою, звук програми) для збирання відео.
  */
-export async function recordLesson({ id, doc, run, setup, intro, outDir, cacheDir, sound = false }) {
+export async function recordLesson({ id, doc, run, setup, intro, outDir, cacheDir, sound = false, scale }) {
   const work = join(outDir, id)
   rmSync(work, { recursive: true, force: true })
   mkdirSync(join(work, "frames"), { recursive: true })
@@ -242,7 +243,7 @@ export async function recordLesson({ id, doc, run, setup, intro, outDir, cacheDi
   const app = await electron.launch({
     executablePath: join(DESK, "node_modules/electron/dist", process.platform === "win32" ? "electron.exe" : process.platform === "darwin" ? "Electron.app/Contents/MacOS/Electron" : "electron"),
     // Перекрите іншими вікнами вікно Chromium перестає малювати — і трансляція не шле кадрів (урок 4 перших 5 с).
-    args: ["--no-sandbox", "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling", `--user-data-dir=${userData}`, DESK],
+    args: ["--no-sandbox", "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling", ...(scale ? [`--force-device-scale-factor=${scale}`] : []), `--user-data-dir=${userData}`, DESK],
     cwd: DESK,
   })
   const win = await app.firstWindow()

@@ -30,7 +30,7 @@
 Nota: метричний наголос (±9 % сили) не перекидає ноту в інший шар.
 
 У програмі: `lib/nota/instruments.ts` (`NOTA_OVERLAYS`, `MALE_VOICE`, `LEGATO_TWIN`, `voiceSection` — партія «Голос
-(соло)» тенора чи баса, у басовому ключі чи з підписом «Тенор», «Бас» співає чоловічим голосом), `desktop/src/main/main.ts`
+(соло)» тенора чи баса, у басовому ключі чи з підписом «Тенор», «Бас» співає чоловічим голосом), `desktop/src/main/bundled.ts`
 (`VOICE_FILE`: файл їде в самій програмі й видно у вікні «Доповнення»), `desktop/scripts/assets.mjs`. Перевірки —
 `scripts/check-nota-sound.mts` («Сольний голос»).
 

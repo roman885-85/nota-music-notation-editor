@@ -141,7 +141,7 @@ export const NOTA_OVERLAYS: { program: number; url: string; bank?: number }[] = 
   // Флейта-пікколо — VSCO 2 Community Edition (Versilian Studios, CC0): п'ять тягнутих записів (соль другої — соль
   // четвертої октави звучання) і стакато записом (банк 20). Попередній звук загального банку — у тому самому файлі
   // (банк 1, 1072). Флейтист партії бере пікколо за словом «Piccolo» над нотами (DOUBLINGS, midi.ts). Програма на
-  // комп'ютері везе цей файл у собі (desktop/src/main/main.ts BUNDLED_OVERLAYS): у наборах доповнень його ще немає.
+  // комп'ютері везе цей файл у собі (desktop/src/main/bundled.ts BUNDLED_OVERLAYS): у наборах доповнень його ще немає.
   { program: 72, url: "/soundfonts/nota-piccolo-v1.sf3" },
   { program: 1072, url: "/soundfonts/nota-piccolo-v1.sf3" },
   // Фісгармонія — Euterpea Studio Harmonium (Єльський університет, запис Evan Yerburgh; CC0): кожна нота — свій
@@ -644,6 +644,9 @@ export const LEGACY_SOUNDS: { program: number; label: string; group: string; liv
   { program: 8011, label: "Вібрафон — смичком, попередній запис v1", group: "Інше", live: true },
   { program: 70047, label: "Литаври — попередній запис v1", group: "Інше", live: true },
 ]
+
+/** Запис чи звук, який замінили новішим і лишили на вибір (12-струнна гітара — в тому ж переліку, але вона не «попередня»). */
+export const isPreviousSound = (program: number): boolean => program !== STEEL_12_BANK * 1000 + 25 && LEGACY_SOUNDS.some((s) => s.program === program)
 
 /**
  * Варіанти звуку інструмента — номер у списках: банк × 1000 + програма GM (1052 — банк 1,

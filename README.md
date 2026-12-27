@@ -40,8 +40,8 @@
 - Метроном, відлік такту, повтори й вольти, усі куплети, темп і тональність під час гри.
 - Програвач, налаштування й усі партії — колонкою ліворуч від нот: гучність, «слухати лише її», інший інструмент — не
   спиняючи гри.
-- Основний звуковий банк і простір зали — у самій програмі; живі інструменти (орган, струнні, духові, хор, рояль,
-  гітари, ударні…) — у вікні «Доповнення», завантажуються лише за вашою згодою.
+- Живі інструменти — у самій програмі, без інтернету: струнні, духові, хор і голос складають партію з нот, які зіграли
+  й проспівали живі люди; орган, рояль, гітари, акордеон, ударні — записи справжніх інструментів, нота за нотою.
 
 ## Гітара
 
@@ -155,8 +155,9 @@ and Windows 10/11 (`.exe`). The app offers updates by itself as soon as a new re
 - **Markings:** dynamics and hairpins, articulations, fermatas, ornaments, tremolo, repeats and voltas, segno and coda,
   text directions and tempo, chord symbols.
 - **Sound:** every part has its own instrument in a hall; markings and directions are played like a live musician would;
-  metronome, count-in, tempo and key changes. More live instruments (organ, strings, winds, choir, piano, guitars,
-  drums…) download in the *Add-ons* window, only with your consent.
+  metronome, count-in, tempo and key changes. Real instruments are built in and work offline: strings, winds, choir and
+  solo voice are put together from notes that live musicians and singers performed; organ, piano, guitars, accordion and
+  drums are note-by-note recordings of real instruments.
 - **Guitar:** notation with tablature or tablature only, fretboard, chord fingerings, techniques (legato, slides, bends,
   vibrato, palm mute, harmonics, ghost and dead notes, up/down strums, rasgueado); Guitar Pro files open with all
   tracks, tuning and capo.

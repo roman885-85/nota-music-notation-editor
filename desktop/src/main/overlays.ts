@@ -1,5 +1,5 @@
 // Список живих інструментів для сторінки (app://nota/soundfonts/overlays.json): встановлені доповнення й вбудовані
-// в програму файли (main.ts BUNDLED_OVERLAYS). Окремо від main.ts — щоб перевірити без Electron.
+// в програму файли (bundled.ts BUNDLED_OVERLAYS). Окремо від main.ts — щоб перевірити без Electron.
 
 /** Файл «назва-vN.sf3» → назва й версія (новіший запис того самого інструмента — більша N). */
 export function fileVersion(url: string): { name: string; v: number } | null {
