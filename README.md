@@ -8,7 +8,8 @@
 ![Головне вікно Nota: хорал на чотири голоси зі словами, клавіатура, властивості ноти й програвач](docs/screenshots/editor.png)
 
 **Завантажити:** [останній випуск](../../releases/latest) — macOS 11 і новіші (Apple M1 і новіші та Intel; `.pkg` і
-`.dmg`) і Windows 10/11 (`.exe`). Програма сама пропонує оновлення, щойно тут з'являється новий випуск.
+`.dmg`) і Windows 10/11 (`.exe`), 0,8–0,9 ГБ: усі живі записи всередині, для гри інтернет не потрібен. Програма сама
+пропонує оновлення, щойно тут з'являється новий випуск.
 
 | Коротко | |
 | --- | --- |
@@ -88,7 +89,7 @@ SHA-256 і ставить, коли програму закривають. Од�
 ```sh
 cd desktop
 npm ci
-npm run build        # вікно й головний процес → dist/ (вперше ще й завантажить пакети живих нот, 313 МБ)
+npm run build        # вікно й головний процес → dist/ (вперше ще й завантажить живі ноти й записи, 413 МБ)
 npm start            # запустити зібране
 npm run typecheck
 npm run smoke        # самоперевірка: набір, збереження, вивантаження, збій, закриття (Linux — xvfb-run -a npm run smoke)
@@ -113,8 +114,8 @@ node tools/scan-ts/run.mjs ../../scripts/check-nota-edit.mts      # правки
 node tools/scan-ts/run.mjs ../nota-edit/edit-check.ts 40000 1     # 40 000 випадкових правок
 node tools/scan-ts/run.mjs ../../scripts/check-nota-guitar.mts    # гітара й табулатура
 node tools/sound/live/run.mjs ../../../scripts/check-nota-cursor.mts   # місце гри: годинник, такт, шлях риски
-node tools/scan-ts/run.mjs ../../scripts/fetch-sounds.mts         # звукові банки для перевірки звуку (~450 МБ)
-node tools/scan-ts/run.mjs ../../scripts/check-nota-sound.mts     # звук
+node tools/scan-ts/run.mjs ../../scripts/fetch-sounds.mts         # попередні записи (115 МБ) — для повної перевірки звуку
+node tools/scan-ts/run.mjs ../../scripts/check-nota-sound.mts     # звук; без них — усе, крім їхнього вмісту
 ```
 
 **Випуск:** підняти `version` у `desktop/package.json`, дописати зверху розділ у `desktop/CHANGES.md` і закомітити з
@@ -148,7 +149,8 @@ every part, guitar with tablature and a fretboard, reading PDFs and photos of sh
 The same editor also runs in the browser.
 
 **Download:** [latest release](../../releases/latest) — macOS 11 or later (Apple Silicon and Intel; `.pkg` and `.dmg`)
-and Windows 10/11 (`.exe`). The app offers updates by itself as soon as a new release appears here.
+and Windows 10/11 (`.exe`), 0.8–0.9 GB: all the live recordings are inside, playback needs no internet. The app offers
+updates by itself as soon as a new release appears here.
 
 - **Entry:** computer keyboard, on-screen piano, mouse; durations, rests, dots, tuplets, ties, grace notes, chords,
   several voices per staff; lyrics by syllables, several verses.
