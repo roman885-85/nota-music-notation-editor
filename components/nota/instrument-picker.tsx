@@ -59,7 +59,8 @@ export function InstrumentPicker({
         onClick={() => setOpen(true)}
         aria-haspopup="dialog"
         aria-label={`${title}: ${current}`}
-        title={title}
+        // Довга назва в кнопку не вміщається — цілою її видно в підказці.
+        title={`${title} — ${current}`}
         className={cx(
           "flex h-9 min-w-0 items-center gap-1.5 rounded-lg border border-border bg-background px-2.5 text-left text-sm hover:border-primary/40 disabled:opacity-50",
           className,

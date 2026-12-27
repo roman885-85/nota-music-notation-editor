@@ -6,7 +6,7 @@ import { AlertTriangle, Download, Loader2, Music4, Pencil, Printer, WrapText } f
 import Link from "@/components/i18n/link"
 import { useT } from "@/components/i18n/lang-provider"
 import { transposeBySemitones, docKey } from "@/lib/nota/transpose"
-import { keyName } from "@/lib/nota/music"
+import { keyTitle } from "@/lib/nota/music"
 import { eventId, parseEventId } from "@/lib/nota/score"
 import type { NotaDoc } from "@/lib/nota/types"
 import { songMelodyPart } from "@/lib/nota/auto-instruments"
@@ -109,7 +109,7 @@ export function NotaScore({
         </p>
       )}
       <div className="rounded-2xl border border-border bg-card p-3 sm:p-4">
-        <PlayerPanel player={panelPlayer} doc={doc} keySig={key} keyLabel={t(keyName(key, mode))} transposed={semis} onTranspose={(d) => setSemis((s) => Math.max(-12, Math.min(12, s + d)))} />
+        <PlayerPanel player={panelPlayer} doc={doc} keySig={key} keyLabel={keyTitle(t, key, mode)} transposed={semis} onTranspose={(d) => setSemis((s) => Math.max(-12, Math.min(12, s + d)))} />
       </div>
       {breaks && (
         <div className="flex justify-end">

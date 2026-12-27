@@ -5,7 +5,7 @@ import { ArrowDown, ArrowUp, BookOpen, Grid3x3, Info, Music2, Plus, Sparkles, Tr
 import { useT } from "@/components/i18n/lang-provider"
 import * as E from "@/lib/nota/edit"
 import { eventAt, eventId, staffOwner, type MeasureContext } from "@/lib/nota/score"
-import { keyName, parseDur, parsePitch, pitchLabel } from "@/lib/nota/music"
+import { keyTitle, parseDur, parsePitch, pitchTitle } from "@/lib/nota/music"
 import { TECHNIQUES as RECORDED_TECHNIQUES, lineSounds } from "@/lib/nota/instruments"
 import { notesProgram } from "@/lib/nota/live/packs"
 import { DRUM_GROUPS, drumAt, drumKey, drumName, drumsOfKit } from "@/lib/nota/drums"
@@ -117,6 +117,8 @@ export type InspectorProps = {
   onTryInstrument?: (program: number, staff?: number) => void
   /** Послухати ударну установку (програма набору). */
   onTryKit?: (kitProgram: number) => void
+  /** Гра йде: вибраний інструмент чути в самій музиці, проба лише спинила б її. */
+  playing?: boolean
 }
 
 /** Панель властивостей: усе про виділене — нота, слова, позначки, такт, партитура. */
@@ -184,7 +186,7 @@ function NoteSection({ doc, sel, apply, ctx }: InspectorProps) {
       : note!.n
           .map((x) => parsePitch(x))
           .filter(Boolean)
-          .map((q) => ({ name: t(pitchLabel(q!)), oct: t(OCTAVE_NAME[q!.octave] ?? `${q!.octave}`) }))
+          .map((q) => ({ name: pitchTitle(t, q!), oct: t(OCTAVE_NAME[q!.octave] ?? `${q!.octave}`) }))
     : []
   const playing = new Set(isNote && kit ? note!.n.map((x, k) => drumKey(x, note!.dk?.[k])) : [])
   return (
@@ -743,7 +745,7 @@ function MeasureSection({ doc, sel, ctx, apply }: InspectorProps) {
               {(["major", "minor"] as const).flatMap((mode) =>
                 keys.map((k) => (
                   <option key={`${k}:${mode}`} value={`${k}:${mode}`}>
-                    {t(keyName(k, mode))} ({k > 0 ? `${k}♯` : k < 0 ? `${-k}♭` : t("без знаків")})
+                    {keyTitle(t, k, mode)} ({k > 0 ? `${k}♯` : k < 0 ? `${-k}♭` : t("без знаків")})
                   </option>
                 )),
               )}
@@ -886,7 +888,7 @@ function MeasureSection({ doc, sel, ctx, apply }: InspectorProps) {
   )
 }
 
-function PartsSection({ doc, apply, onTryInstrument, onTryKit }: InspectorProps) {
+function PartsSection({ doc, apply, onTryInstrument, onTryKit, playing }: InspectorProps) {
   const t = useT()
   let staffBase = 0
   return (
@@ -934,12 +936,12 @@ function PartsSection({ doc, apply, onTryInstrument, onTryKit }: InspectorProps)
                     onPick={(program, kit) => {
                       if (kit) {
                         apply((d) => E.setPartKit(d, pi, program))
-                        onTryKit?.(program)
+                        if (!playing) onTryKit?.(program)
                         return
                       }
                       apply((d) => (part.kit ? E.setPartKit(d, pi, null, program) : E.setPart(d, pi, { program })))
                       // Одразу чути, який інструмент обрано (ударні — у програвачі).
-                      onTryInstrument?.(program, first)
+                      if (!playing) onTryInstrument?.(program, first)
                     }}
                     onTry={(program, kit) => (kit ? onTryKit?.(program) : onTryInstrument?.(program, first))}
                   />

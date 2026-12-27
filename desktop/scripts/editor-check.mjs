@@ -15,7 +15,7 @@ writeFileSync(join(userData, "settings.json"), JSON.stringify({ lang: "uk", rece
 const packaged = process.env.NOTA_APP
 const app = await electron.launch({
   executablePath: packaged || join(DESK, "node_modules/electron/dist", process.platform === "win32" ? "electron.exe" : process.platform === "darwin" ? "Electron.app/Contents/MacOS/Electron" : "electron"),
-  args: ["--no-sandbox", `--user-data-dir=${userData}`, ...(packaged ? [] : [DESK])],
+  args: ["--no-sandbox", "--mute-audio", `--user-data-dir=${userData}`, ...(packaged ? [] : [DESK])],
   cwd: DESK,
 })
 process.on("uncaughtException", async (e) => {

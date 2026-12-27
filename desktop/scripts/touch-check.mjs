@@ -32,7 +32,7 @@ writeFileSync(file, JSON.stringify(doc))
 
 const app = await electron.launch({
   executablePath: join(DESK, "node_modules/electron/dist", process.platform === "win32" ? "electron.exe" : process.platform === "darwin" ? "Electron.app/Contents/MacOS/Electron" : "electron"),
-  args: ["--no-sandbox", `--user-data-dir=${userData}`, DESK],
+  args: ["--no-sandbox", "--mute-audio", `--user-data-dir=${userData}`, DESK],
   cwd: DESK,
 })
 process.on("uncaughtException", async (e) => {

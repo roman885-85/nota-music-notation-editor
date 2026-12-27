@@ -1321,6 +1321,7 @@ function buildMenu() {
         { label: t("Звичайний розмір"), accelerator: "CmdOrCtrl+0", click: () => send("zoom-reset") },
         { type: "separator" },
         { label: t("Клавіатура фортепіано"), click: () => send("piano") },
+        { label: t("Інструменти й налаштування"), click: () => send("sound") },
         {
           // Власник 29.11: «нужна поддержка сенсорных экранов». Сам — коли екран сенсорний; тут — вимикач.
           label: t("Сенсорний екран"),

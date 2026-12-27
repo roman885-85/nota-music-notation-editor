@@ -1,11 +1,11 @@
 "use client"
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
-import { AlertTriangle, Download, FileMusic, FilePlus2, FolderOpen, Loader2, Menu as MenuIcon, MousePointerClick, Music, Pause, Play, Printer, Redo2, Save, Square, Trash2, Type, Undo2, ZoomIn, ZoomOut, Clapperboard, X } from "lucide-react"
+import { AlertTriangle, Download, FileMusic, FilePlus2, FolderOpen, Loader2, Menu as MenuIcon, MousePointerClick, Music, Pause, Play, Printer, Redo2, Save, SlidersHorizontal, Square, Trash2, Type, Undo2, ZoomIn, ZoomOut, Clapperboard, X } from "lucide-react"
 import { useT } from "@/components/i18n/lang-provider"
 import * as E from "@/lib/nota/edit"
 import { eventAt, eventId, measureContexts, noteId, parseEventId, staffOwner, type EventPath } from "@/lib/nota/score"
-import { keyName, midiOf, parsePitch, type Pitch } from "@/lib/nota/music"
+import { keyTitle, midiOf, parsePitch, type Pitch } from "@/lib/nota/music"
 import { previewKeys } from "@/lib/nota/midi"
 import { transposeBySemitones, docKey } from "@/lib/nota/transpose"
 import { stringifyNota, parseNota } from "@/lib/nota/nota-json"
@@ -71,9 +71,34 @@ export type EditorProps = {
 
 /**
  * fretboard: гриф у зоні набору (гітарні ноти); немає — показано. touch: режим «Сенсорний екран», вибраний людиною;
- * немає — сам, за екраном (touch-ui.ts).
+ * немає — сам, за екраном (touch-ui.ts). sound: колонка «Інструменти й налаштування» ліворуч; немає — показано.
  */
-type Prefs = { piano: boolean; zoom: number; fretboard?: boolean; touch?: boolean }
+type Prefs = { piano: boolean; zoom: number; fretboard?: boolean; touch?: boolean; sound?: boolean }
+
+/** Від якої ширини редактора, пікселі, колонка «Інструменти й налаштування» стоїть поряд із нотами (їм лишається щонайменше 550), а не поверх них. */
+const SOUND_COLUMN_FROM = 1200
+
+/**
+ * Коліщатко над колонкою гортає лише її. Коли в ній гортати нічого (партій мало), overscroll-behavior не діє, і браузер
+ * відводив би сторінку від нот — разом із рискою місця гри.
+ */
+function keepWheel(column: HTMLElement | null) {
+  if (!column) return
+  const stop = (e: WheelEvent) => {
+    if (!e.ctrlKey) e.preventDefault()
+  }
+  // Слухач — лише на короткій колонці: з ним гортання чекало б на роботу сторінки.
+  const ro = new ResizeObserver(() => {
+    if (column.scrollHeight > column.clientHeight) column.removeEventListener("wheel", stop)
+    else column.addEventListener("wheel", stop, { passive: false })
+  })
+  ro.observe(column)
+  for (const part of column.children) ro.observe(part)
+  return () => {
+    ro.disconnect()
+    column.removeEventListener("wheel", stop)
+  }
+}
 
 function readPrefs(): Prefs {
   // Клавіатура фортепіано типово — лише на широкому екрані (на телефоні — за кнопкою).
@@ -130,7 +155,8 @@ export function NotaEditor({ initial, onSave, saveLabel, noDraft, host = webHost
   const hintRef = useRef<string | null>(null)
   histRef.current = history
 
-  useEffect(() => setPrefs(readPrefs()), [])
+  // До показу (layout-ефект): клавіатура й колонка не блимають, коли їх сховано.
+  useLayoutEffect(() => setPrefs(readPrefs()), [])
   // Інше вікно програми (чи вкладка браузера) змінило вигляд — і тут так само (напр. «Сенсорний екран»).
   useEffect(() => {
     const onStorage = (e: StorageEvent) => e.key === PREFS_KEY && setPrefs(readPrefs())
@@ -167,6 +193,23 @@ export function NotaEditor({ initial, onSave, saveLabel, noDraft, host = webHost
     savePrefs({ ...prefs, touch: next })
     if (!next) setRangeMode(false)
   }
+
+  // ── Колонка «Інструменти й налаштування» ліворуч (власник 27.12: «при проигрывании партитуры очень сложно спуститься
+  // вниз к инструментам и настройкам, так как вместо этого листается партитура»). Де на неї є місце — стоїть поряд із
+  // нотами; у вужчому вікні кнопка вгорі відкриває її поверх нот, а без неї програвач, як і був, під нотами.
+  const [wide, setWide] = useState(false)
+  const [overScore, setOverScore] = useState(false)
+  useLayoutEffect(() => {
+    const root = rootRef.current
+    if (!root) return
+    const measure = () => setWide(root.clientWidth >= SOUND_COLUMN_FROM)
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(root)
+    return () => ro.disconnect()
+  }, [])
+  const soundOpen = wide ? prefs.sound !== false : overScore
+  const toggleSound = () => (wide ? savePrefs({ ...prefs, sound: !soundOpen }) : setOverScore(!soundOpen))
 
   const say = useCallback((text: string, bad = false, long = false) => setToast({ text, bad, long }), [])
   // Файл не відкрився: повідомлення лишається, доки його не закриють, — розпізнавання триває хвилинами, і людина
@@ -212,13 +255,20 @@ export function NotaEditor({ initial, onSave, saveLabel, noDraft, host = webHost
   // Панель «Властивості» на комп'ютері прилипає під панеллю набору. Раніше обидві прилипали на тій самій висоті, і верх
   // «Властивостей» (з гітарним рядом «Позначок») ховався за клавіатурою чи грифом; гриф займає пів вікна, тож туди не
   // діставала й прокрутка (знайдено 26.11, гітарні уроки). Висота панелі набору міняється (гриф, «ще кнопок»).
+  // Верхня смуга теж: у вузькому вікні й у режимі «Сенсорний екран» вона буває у два рядки. Що з цього — nota.css.
   const inputZoneRef = useRef<HTMLDivElement>(null)
+  const topBarRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const root = rootRef.current
     const zone = inputZoneRef.current
-    if (!root || !zone || typeof ResizeObserver === "undefined") return
-    const ro = new ResizeObserver(() => root.style.setProperty("--nota-input", `${Math.round(zone.getBoundingClientRect().height + 8)}px`))
+    const bar = topBarRef.current
+    if (!root || !zone || !bar || typeof ResizeObserver === "undefined") return
+    const ro = new ResizeObserver(() => {
+      root.style.setProperty("--nota-input", `${Math.round(zone.getBoundingClientRect().height + 8)}px`)
+      root.style.setProperty("--nota-bar", `${Math.round(bar.getBoundingClientRect().height)}px`)
+    })
     ro.observe(zone)
+    ro.observe(bar)
     return () => ro.disconnect()
   }, [])
 
@@ -799,6 +849,8 @@ export function NotaEditor({ initial, onSave, saveLabel, noDraft, host = webHost
           return toggleTouch()
         case "piano":
           return savePrefs({ ...prefs, piano: !prefs.piano })
+        case "sound":
+          return toggleSound()
         case "guide":
           return openGuide()
         case "lessons":
@@ -806,7 +858,7 @@ export function NotaEditor({ initial, onSave, saveLabel, noDraft, host = webHost
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [openFile, save, doExport, exportAudio, print, undo, redo, zoomBy, togglePlay, player, cut, copy, paste, selectAll, prefs, touchOn],
+    [openFile, save, doExport, exportAudio, print, undo, redo, zoomBy, togglePlay, player, cut, copy, paste, selectAll, prefs, touchOn, wide, overScore],
   )
   const commandRef = useRef(runCommand)
   commandRef.current = runCommand
@@ -1096,6 +1148,17 @@ export function NotaEditor({ initial, onSave, saveLabel, noDraft, host = webHost
     />
   )
 
+  const soundTitle = soundOpen ? t("Сховати колонку з інструментами й налаштуваннями") : t("Показати колонку з інструментами й налаштуваннями")
+  const playerBar = (
+    <PlayerBar
+      player={player}
+      keyLabel={keyTitle(t, key, mode)}
+      onTranspose={(delta) => apply((d) => transposeBySemitones(d, delta))}
+      onOpenInstruments={() => setDialog("instruments")}
+      onHide={soundOpen ? toggleSound : undefined}
+    />
+  )
+
   return (
     <div
       ref={rootRef}
@@ -1124,12 +1187,23 @@ export function NotaEditor({ initial, onSave, saveLabel, noDraft, host = webHost
         </div>
       )}
       {/* Верхня смуга: файл, назва, відміна, гра, масштаб, збереження. */}
-      <div className="sticky top-[var(--nota-top)] z-30 -mx-1 flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-card/95 px-2 py-2 shadow-sm backdrop-blur">
+      <div ref={topBarRef} className="sticky top-[var(--nota-top)] z-30 -mx-1 flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-card/95 px-2 py-2 shadow-sm backdrop-blur">
         {fileMenu}
+        <button
+          type="button"
+          className={cx(secondaryButton, "h-10 min-w-10 px-2.5", soundOpen && "border-primary/60 text-primary")}
+          onClick={toggleSound}
+          aria-pressed={soundOpen}
+          aria-label={soundTitle}
+          title={soundTitle}
+        >
+          <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
+          <span className="max-xl:hidden">{t("Інструменти")}</span>
+        </button>
         <input
           value={doc.meta.title}
           onChange={(e) => apply((d) => E.setMeta(d, { title: e.target.value || "Без назви" }))}
-          className="h-10 min-w-0 flex-1 basis-40 rounded-lg border border-transparent bg-transparent px-2 font-heading text-xl font-semibold text-foreground hover:border-border focus:border-primary/50 focus:bg-background focus:outline-none"
+          className="h-10 min-w-0 flex-1 basis-40 rounded-lg border border-transparent bg-transparent px-2 md:basis-28 font-heading text-xl font-semibold text-foreground hover:border-border focus:border-primary/50 focus:bg-background focus:outline-none"
           aria-label={t("Назва")}
         />
         {dirty && <span className="h-2 w-2 shrink-0 rounded-full bg-amber-500" title={t("Є незбережені зміни")} aria-label={t("Є незбережені зміни")} />}
@@ -1175,203 +1249,215 @@ export function NotaEditor({ initial, onSave, saveLabel, noDraft, host = webHost
         {saveLabel && <span className="w-full px-2 text-xs text-muted-foreground">{saveLabel}</span>}
       </div>
 
-      <div className="flex flex-col gap-3">
-        {/* Панель набору: на комп'ютері — прилипає під верхньою смугою, на телефоні — знизу над меню. */}
-        <div ref={inputZoneRef} className="sticky bottom-[calc(var(--mobile-nav-h,0px)+0.25rem)] z-20 order-2 max-h-[48vh] space-y-2 overflow-y-auto rounded-2xl border border-border bg-card/95 p-2.5 shadow-lg backdrop-blur lg:bottom-auto lg:top-[calc(var(--nota-top)+4.25rem)] lg:order-1 lg:max-h-none lg:overflow-visible lg:shadow-sm">
-          <NotePalette
-            dur={dur}
-            dotted={dotted}
-            inputMode={inputMode}
-            hasSelection={!!sel}
-            voice={sel?.path.v ?? 0}
-            voices={voices}
-            piano={prefs.piano}
-            lines={lines}
-            hasBreaks={breaksHere}
-            more={more}
-            touch={touchOn}
-            touchAuto={touchAuto}
-            range={rangeMode}
-            a={{
-              chooseDur,
-              toggleDot,
-              enterStep: (s) => enterStep(s),
-              enterRest,
-              insertRest,
-              shift,
-              toggleTie: () => apply((d, s) => (s ? E.toggleTie(d, s) : d)),
-              alter: (x) => apply((d, s) => (s ? E.setAlter(d, s, x) : d)),
-              semitone: (x) => {
-                apply((d, s) => (s ? E.semitone(d, s, x) : d))
-                playAfter()
-              },
-              octave: (x) => {
-                apply((d, s) => (s ? E.octave(d, s, x) : d))
-                playAfter()
-              },
-              voice: voiceTo,
-              removeVoice: () => apply((d, s) => (s && s.path.v > 0 ? E.removeVoice(d, s.range?.[0] ?? s.path.m, s.path.s, s.path.v, s.range?.[1] ?? s.path.m) : d)),
-              remove: () => apply((d, s) => (s ? E.remove(d, s) : d)),
-              addMeasure: () => apply((d, s) => ({ doc: E.insertMeasures(d, (s?.path.m ?? d.measures.length - 1) + 1, 1), sel: s })),
-              lyrics: () => setFocusVerse(0),
-              guide: () => openGuide(),
-              togglePiano: () => savePrefs({ ...prefs, piano: !prefs.piano }),
-              toggleTouch,
-              toggleRange: () => {
-                const next = !rangeMode
-                setRangeMode(next)
-                rangeFresh.current = next
-                if (next) say(t("Виділення тактів: торкніться першого такту, потім останнього."))
-              },
-              toggleLines: () => setLines(!lines),
-              toggleMore: () => setMore((x) => !x),
-            }}
-          />
-          {kitPart ? (
-            <DrumPad
-              kitProgram={kitPart.program ?? 0}
-              partName={kitPart.name}
-              disabled={!sel}
-              active={selEvent && "n" in selEvent ? selEvent.n.map((x, k) => drumKey(x, selEvent.dk?.[k])) : []}
-              onHit={(key, stack) => {
-                if (!sel) return
-                const typing = inputMode || !!sel.after
-                if (typing && !stack) {
-                  // Курсор набору — удар тривалістю, обраною вгорі, і курсор далі.
-                  apply((d, s) => E.enterDrum(d, s!, key, { dur: curDur }), true)
-                } else {
-                  // У ту саму долю: у виділену, а під час набору — у щойно введену (перед курсором); курсор на місці.
-                  apply((d, s) => {
-                    const cur = s ?? sel
-                    const target = typing ? (cur.after ? cur.path : E.prevPath(d, cur.path)) : cur.path
-                    if (!target) return E.enterDrum(d, cur, key, { dur: curDur })
-                    const r = E.toggleDrum(d, { path: target }, key, curDur)
-                    return typing ? { doc: r.doc, sel: cur } : r
-                  }, typing)
-                }
-                void player.preview([kitKey(key, kitPart.program ?? 0)], kitPart.program ?? 0, true)
-              }}
-            />
-          ) : guitarInput ? (
-            prefs.fretboard === false ? (
-              <button type="button" className={secondaryButton} onClick={() => savePrefs({ ...prefs, fretboard: true })}>
-                {t("Показати гриф")}
-              </button>
-            ) : (
-            <GuitarPanel
+      <div className={cx(wide && soundOpen && "flex items-start gap-3")}>
+        {soundOpen && (
+          // Поверх нот — у прилиплій рамці нульової висоти: колонка стоїть під верхньою смугою й нічого не зсуває.
+          <div className={wide ? "contents" : "sticky top-[var(--nota-under)] z-[25] h-0"}>
+            <aside
+              ref={keepWheel}
+              className={cx(
+                "nota-column w-[19rem] shrink-0 overflow-y-auto overscroll-contain rounded-2xl border border-border bg-card [scrollbar-width:thin] print:hidden",
+                wide ? "sticky top-[var(--nota-under)] shadow-sm 2xl:w-[23rem]" : "absolute left-0 top-0 shadow-2xl",
+              )}
+              aria-label={t("Інструменти й налаштування")}
+            >
+              {playerBar}
+            </aside>
+          </div>
+        )}
+        <div className="flex min-w-0 flex-1 flex-col gap-3">
+          {/* Панель набору: на комп'ютері — прилипає під верхньою смугою, на телефоні — знизу над меню. */}
+          <div ref={inputZoneRef} className="sticky bottom-[calc(var(--mobile-nav-h,0px)+0.25rem)] z-20 order-2 max-h-[48vh] space-y-2 overflow-y-auto rounded-2xl border border-border bg-card/95 p-2.5 shadow-lg backdrop-blur lg:bottom-auto lg:top-[var(--nota-under)] lg:order-1 lg:max-h-none lg:overflow-visible lg:shadow-sm">
+            <NotePalette
+              dur={dur}
+              dotted={dotted}
+              inputMode={inputMode}
+              hasSelection={!!sel}
+              voice={sel?.path.v ?? 0}
+              voices={voices}
+              piano={prefs.piano}
+              lines={lines}
+              hasBreaks={breaksHere}
+              more={more}
               touch={touchOn}
-              onHide={() => savePrefs({ ...prefs, fretboard: false })}
-              doc={doc}
-              sel={sel}
-              player={player}
-              onFret={(string, midi, staff, chord) => {
-                // Shift чи «у ту саму долю» — нота в акорд на цій струні (до щойно введеної чи виділеної).
-                if (chord && sel && sel.path.s === staff && addChordNote(E.pitchOfMidi(midi, ctx[sel.path.m]?.key ?? key), string)) return
-                // Вибрана нота гітари поза набором — стає звідти (струна й лад); інакше — набір, як клавішею фортепіано.
-                if (!inputMode && sel && sel.path.s === staff && selEvent && "n" in selEvent) {
-                  apply((d, s) => E.setFretPosition(d, s ?? sel, sel.note ?? 0, string, midi))
-                  playPitches([E.pitchOfMidi(midi, ctx[sel.path.m]?.key ?? key)])
-                } else if (sel) {
-                  // Набір: нота на курсор — на тій струні, по якій клацнули (інакше табулатура розклала б по-своєму).
-                  const pitch = E.pitchOfMidi(midi, ctx[sel.path.m]?.key ?? key)
-                  apply((d, s) => E.enter(d, s!, [pitch], { dur: curDur, strNo: string }), true)
-                  playPitches([pitch])
-                }
+              touchAuto={touchAuto}
+              range={rangeMode}
+              a={{
+                chooseDur,
+                toggleDot,
+                enterStep: (s) => enterStep(s),
+                enterRest,
+                insertRest,
+                shift,
+                toggleTie: () => apply((d, s) => (s ? E.toggleTie(d, s) : d)),
+                alter: (x) => apply((d, s) => (s ? E.setAlter(d, s, x) : d)),
+                semitone: (x) => {
+                  apply((d, s) => (s ? E.semitone(d, s, x) : d))
+                  playAfter()
+                },
+                octave: (x) => {
+                  apply((d, s) => (s ? E.octave(d, s, x) : d))
+                  playAfter()
+                },
+                voice: voiceTo,
+                removeVoice: () => apply((d, s) => (s && s.path.v > 0 ? E.removeVoice(d, s.range?.[0] ?? s.path.m, s.path.s, s.path.v, s.range?.[1] ?? s.path.m) : d)),
+                remove: () => apply((d, s) => (s ? E.remove(d, s) : d)),
+                addMeasure: () => apply((d, s) => ({ doc: E.insertMeasures(d, (s?.path.m ?? d.measures.length - 1) + 1, 1), sel: s })),
+                lyrics: () => setFocusVerse(0),
+                guide: () => openGuide(),
+                togglePiano: () => savePrefs({ ...prefs, piano: !prefs.piano }),
+                toggleTouch,
+                toggleRange: () => {
+                  const next = !rangeMode
+                  setRangeMode(next)
+                  rangeFresh.current = next
+                  if (next) say(t("Виділення тактів: торкніться першого такту, потім останнього."))
+                },
+                toggleLines: () => setLines(!lines),
+                toggleMore: () => setMore((x) => !x),
               }}
             />
-            )
-          ) : prefs.piano && (
-            <div data-nota-piano="">
-              {/* Акорд без Shift (власник 29.11, сенсорний екран): «у ту саму долю», як біля грифа; пальцем — і кілька
-                  клавіш разом. */}
-              <p className="mb-1 flex flex-wrap items-center gap-x-2 px-0.5 text-xs text-muted-foreground">
-                <span>{t("Клавіша — нота; кілька клавіш разом або Shift — акорд")}</span>
-                <button
-                  type="button"
-                  aria-pressed={pianoStack}
-                  onClick={() => setPianoStack((x) => !x)}
-                  title={t("Наступна клавіша — у ту саму долю, що й попередня нота (акорд), а не далі. Те саме — із Shift.")}
-                  className={cx("ml-auto rounded-md border px-2 py-0.5 text-xs", pianoStack ? "border-primary bg-primary text-primary-foreground" : "border-border text-foreground hover:bg-muted", touchOn && "min-h-9 px-3")}
-                >
-                  {t("у ту саму долю")}
-                </button>
-              </p>
-              <SoundingPiano
-                player={player}
-                touch={touchOn}
-                stack={pianoStack}
-                keySig={ctx[sel?.path.m ?? 0]?.key ?? key}
-                selected={selMidi}
+            {kitPart ? (
+              <DrumPad
+                kitProgram={kitPart.program ?? 0}
+                partName={kitPart.name}
                 disabled={!sel}
-                onKey={(p, _m, chord) => enterPitch(p, chord)}
+                active={selEvent && "n" in selEvent ? selEvent.n.map((x, k) => drumKey(x, selEvent.dk?.[k])) : []}
+                onHit={(key, stack) => {
+                  if (!sel) return
+                  const typing = inputMode || !!sel.after
+                  if (typing && !stack) {
+                    // Курсор набору — удар тривалістю, обраною вгорі, і курсор далі.
+                    apply((d, s) => E.enterDrum(d, s!, key, { dur: curDur }), true)
+                  } else {
+                    // У ту саму долю: у виділену, а під час набору — у щойно введену (перед курсором); курсор на місці.
+                    apply((d, s) => {
+                      const cur = s ?? sel
+                      const target = typing ? (cur.after ? cur.path : E.prevPath(d, cur.path)) : cur.path
+                      if (!target) return E.enterDrum(d, cur, key, { dur: curDur })
+                      const r = E.toggleDrum(d, { path: target }, key, curDur)
+                      return typing ? { doc: r.doc, sel: cur } : r
+                    }, typing)
+                  }
+                  void player.preview([kitKey(key, kitPart.program ?? 0)], kitPart.program ?? 0, true)
+                }}
               />
-            </div>
-          )}
-          <StatusLine doc={doc} sel={sel} ctx={ctx} inputMode={inputMode} problems={problems} onProblem={() => problems[0] && select({ path: { m: problems[0].m, s: problems[0].s, v: problems[0].v, i: 0 } })} />
-        </div>
-
-        <div className="order-1 grid grid-cols-1 gap-3 lg:order-2 lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_24rem]">
-          <div className="min-w-0 space-y-3">
-            {empty && (
-              <div className="rounded-2xl border border-primary/25 bg-primary/5 p-4 sm:p-5">
-                <h2 className="mb-2 font-heading text-xl font-semibold">{t("З чого почати")}</h2>
-                <ol className="grid gap-2 text-sm text-foreground/85 sm:grid-cols-3">
-                  <li className="flex gap-2">
-                    <MousePointerClick className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                    {t("Натисніть на першу паузу в нотах — там стане курсор.")}
-                  </li>
-                  <li className="flex gap-2">
-                    <Music className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                    {t("Виберіть тривалість і натискайте ноти: кнопки «до ре мі…», клавіші фортепіано або літери C D E F G A B.")}
-                  </li>
-                  <li className="flex gap-2">
-                    <Type className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                    {t("Слова — праворуч у «Слова» або цілими куплетами кнопкою «Слова куплетів».")}
-                  </li>
-                </ol>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  <button type="button" className={primaryButton} onClick={newDocument}>
-                    <FilePlus2 className="h-4 w-4" aria-hidden="true" />
-                    {t("Нові ноти з шаблону")}
+            ) : guitarInput ? (
+              prefs.fretboard === false ? (
+                <button type="button" className={secondaryButton} onClick={() => savePrefs({ ...prefs, fretboard: true })}>
+                  {t("Показати гриф")}
+                </button>
+              ) : (
+              <GuitarPanel
+                touch={touchOn}
+                onHide={() => savePrefs({ ...prefs, fretboard: false })}
+                doc={doc}
+                sel={sel}
+                player={player}
+                onFret={(string, midi, staff, chord) => {
+                  // Shift чи «у ту саму долю» — нота в акорд на цій струні (до щойно введеної чи виділеної).
+                  if (chord && sel && sel.path.s === staff && addChordNote(E.pitchOfMidi(midi, ctx[sel.path.m]?.key ?? key), string)) return
+                  // Вибрана нота гітари поза набором — стає звідти (струна й лад); інакше — набір, як клавішею фортепіано.
+                  if (!inputMode && sel && sel.path.s === staff && selEvent && "n" in selEvent) {
+                    apply((d, s) => E.setFretPosition(d, s ?? sel, sel.note ?? 0, string, midi))
+                    playPitches([E.pitchOfMidi(midi, ctx[sel.path.m]?.key ?? key)])
+                  } else if (sel) {
+                    // Набір: нота на курсор — на тій струні, по якій клацнули (інакше табулатура розклала б по-своєму).
+                    const pitch = E.pitchOfMidi(midi, ctx[sel.path.m]?.key ?? key)
+                    apply((d, s) => E.enter(d, s!, [pitch], { dur: curDur, strNo: string }), true)
+                    playPitches([pitch])
+                  }
+                }}
+              />
+              )
+            ) : prefs.piano && (
+              <div data-nota-piano="">
+                {/* Акорд без Shift (власник 29.11, сенсорний екран): «у ту саму долю», як біля грифа; пальцем — і кілька
+                    клавіш разом. */}
+                <p className="mb-1 flex flex-wrap items-center gap-x-2 px-0.5 text-xs text-muted-foreground">
+                  <span>{t("Клавіша — нота; кілька клавіш разом або Shift — акорд")}</span>
+                  <button
+                    type="button"
+                    aria-pressed={pianoStack}
+                    onClick={() => setPianoStack((x) => !x)}
+                    title={t("Наступна клавіша — у ту саму долю, що й попередня нота (акорд), а не далі. Те саме — із Shift.")}
+                    className={cx("ml-auto rounded-md border px-2 py-0.5 text-xs", pianoStack ? "border-primary bg-primary text-primary-foreground" : "border-border text-foreground hover:bg-muted", touchOn && "min-h-9 px-3")}
+                  >
+                    {t("у ту саму долю")}
                   </button>
-                  {/* Довгий підпис на телефоні — у кілька рядків (кнопка висотою за текстом), а не обрізаний (29.11). */}
-                  <button type="button" className={cx(secondaryButton, "h-auto min-h-10 py-2 text-left")} onClick={() => void openFile()}>
-                    <FolderOpen className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    {t("Відкрити файл (MusicXML, MuseScore, Guitar Pro, NoteWorthy, Encore, MIDI, ABC, MEI, Nota, PDF чи фото нот)")}
-                  </button>
-                </div>
+                </p>
+                <SoundingPiano
+                  player={player}
+                  touch={touchOn}
+                  stack={pianoStack}
+                  keySig={ctx[sel?.path.m ?? 0]?.key ?? key}
+                  selected={selMidi}
+                  disabled={!sel}
+                  onKey={(p, _m, chord) => enterPitch(p, chord)}
+                />
               </div>
             )}
-            {review && review.length > 0 && <ReviewPanel items={review} storeKey={reviewKey} current={sel ? { m: sel.path.m, staff: sel.path.s } : null} onJump={jumpToReview} />}
-            {/* Своя область прокрутки: під час гри за нотою їде лише вона, сторінка стоїть. */}
-            <div className="max-h-[75vh] overflow-y-auto overscroll-contain print:max-h-none print:overflow-visible rounded-2xl border border-border bg-white p-2 shadow-[0_2px_12px_rgba(60,40,20,0.06)] sm:p-5">
-              <ScoreView doc={doc} selected={selectedIds} cursor={playCursor(player)} onPick={onPick} zoom={prefs.zoom} lines={lines} onDrag={onNoteDrag} onContext={onScoreContext} onZoom={(z) => savePrefs({ ...prefs, zoom: z })} />
-              {menu && menuView && <ScoreMenu x={menu.x} y={menu.y} title={menuView.title} entries={menuView.entries} onClose={closeMenu} />}
-            </div>
-            <div className="rounded-2xl border border-border bg-card p-3 sm:p-4">
-              <PlayerBar
-                player={player}
-                keyLabel={t(keyName(key, mode))}
-                onTranspose={(delta) => apply((d) => transposeBySemitones(d, delta))}
-                onOpenInstruments={() => setDialog("instruments")}
-              />
-            </div>
+            <StatusLine doc={doc} sel={sel} ctx={ctx} inputMode={inputMode} problems={problems} onProblem={() => problems[0] && select({ path: { m: problems[0].m, s: problems[0].s, v: problems[0].v, i: 0 } })} />
           </div>
-          <aside className="min-w-0 lg:sticky lg:top-[calc(var(--nota-top)+4.25rem+var(--nota-input,0px))] lg:max-h-[calc(100vh-var(--nota-top)-5rem-var(--nota-input,0px))] lg:self-start lg:overflow-y-auto lg:pr-1 [scrollbar-width:thin]" aria-label={t("Властивості")}>
-            <Inspector
-              doc={doc}
-              sel={sel}
-              ctx={ctx}
-              apply={apply}
-              select={select}
-              focusVerse={focusVerse}
-              setFocusVerse={setFocusVerse}
-              onOpenVerses={openVerses}
-              onNewScore={newDocument}
-              onTryInstrument={tryInspector}
-              onTryKit={tryKit}
-            />
-          </aside>
+
+          <div className={cx("order-1 grid grid-cols-1 gap-3 lg:order-2", wide && soundOpen ? "lg:grid-cols-[minmax(0,1fr)_20rem] 2xl:grid-cols-[minmax(0,1fr)_24rem]" : "lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_24rem]")}>
+            <div className="min-w-0 space-y-3">
+              {empty && (
+                <div className="rounded-2xl border border-primary/25 bg-primary/5 p-4 sm:p-5">
+                  <h2 className="mb-2 font-heading text-xl font-semibold">{t("З чого почати")}</h2>
+                  <ol className="grid gap-2 text-sm text-foreground/85 sm:grid-cols-3">
+                    <li className="flex gap-2">
+                      <MousePointerClick className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                      {t("Натисніть на першу паузу в нотах — там стане курсор.")}
+                    </li>
+                    <li className="flex gap-2">
+                      <Music className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                      {t("Виберіть тривалість і натискайте ноти: кнопки «до ре мі…», клавіші фортепіано або літери C D E F G A B.")}
+                    </li>
+                    <li className="flex gap-2">
+                      <Type className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                      {t("Слова — праворуч у «Слова» або цілими куплетами кнопкою «Слова куплетів».")}
+                    </li>
+                  </ol>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <button type="button" className={primaryButton} onClick={newDocument}>
+                      <FilePlus2 className="h-4 w-4" aria-hidden="true" />
+                      {t("Нові ноти з шаблону")}
+                    </button>
+                    {/* Довгий підпис на телефоні — у кілька рядків (кнопка висотою за текстом), а не обрізаний (29.11). */}
+                    <button type="button" className={cx(secondaryButton, "h-auto min-h-10 py-2 text-left")} onClick={() => void openFile()}>
+                      <FolderOpen className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      {t("Відкрити файл (MusicXML, MuseScore, Guitar Pro, NoteWorthy, Encore, MIDI, ABC, MEI, Nota, PDF чи фото нот)")}
+                    </button>
+                  </div>
+                </div>
+              )}
+              {review && review.length > 0 && <ReviewPanel items={review} storeKey={reviewKey} current={sel ? { m: sel.path.m, staff: sel.path.s } : null} onJump={jumpToReview} />}
+              {/* Своя область прокрутки: під час гри за нотою їде лише вона, сторінка стоїть. На комп'ютері — рівно до низу
+                  вікна (nota.css .nota-room). */}
+              <div className="nota-room max-h-[75vh] overflow-y-auto overscroll-contain print:max-h-none print:overflow-visible rounded-2xl border border-border bg-white p-2 shadow-[0_2px_12px_rgba(60,40,20,0.06)] sm:p-5">
+                <ScoreView doc={doc} selected={selectedIds} cursor={playCursor(player)} onPick={onPick} zoom={prefs.zoom} lines={lines} onDrag={onNoteDrag} onContext={onScoreContext} onZoom={(z) => savePrefs({ ...prefs, zoom: z })} />
+                {menu && menuView && <ScoreMenu x={menu.x} y={menu.y} title={menuView.title} entries={menuView.entries} onClose={closeMenu} />}
+              </div>
+              {!wide && !soundOpen && <div className="rounded-2xl border border-border bg-card p-3 sm:p-4">{playerBar}</div>}
+            </div>
+            <aside className="nota-room min-w-0 lg:sticky lg:top-[calc(var(--nota-under)+var(--nota-input,0px))] lg:self-start lg:overflow-y-auto lg:overscroll-contain lg:pr-1 [scrollbar-width:thin]" aria-label={t("Властивості")}>
+              <Inspector
+                doc={doc}
+                sel={sel}
+                ctx={ctx}
+                apply={apply}
+                select={select}
+                focusVerse={focusVerse}
+                setFocusVerse={setFocusVerse}
+                onOpenVerses={openVerses}
+                onNewScore={newDocument}
+                onTryInstrument={tryInspector}
+                onTryKit={tryKit}
+                playing={player.status === "playing" || player.status === "loading"}
+              />
+            </aside>
+          </div>
         </div>
       </div>
 

@@ -14,7 +14,7 @@
 import * as E from "@/lib/nota/edit"
 import type { T } from "@/lib/i18n"
 import { eventAt, parseEventId, staffOwner, type EventPath, type MeasureContext } from "@/lib/nota/score"
-import { keyName, parsePitch, pitchLabel, type Pitch } from "@/lib/nota/music"
+import { keyTitle, parsePitch, pitchTitle, type Pitch } from "@/lib/nota/music"
 import { parseSign } from "@/lib/nota/score-signs"
 import { guideTopic } from "./notation-guide-data"
 import { JUMPS, type Barline, type FermataKind, type NoteEvent, type NoteHead, type NotaDoc, type RestEvent, type Tempo } from "@/lib/nota/types"
@@ -106,7 +106,7 @@ export function buildScoreMenu(a: MenuArgs): { title: string; entries: MenuEntry
   const run = (fn: (d: NotaDoc) => E.EditResult | NotaDoc, sound = false) => () => a.edit(fn, sound)
   const measureNo = (m: number) => ctx[m]?.number ?? m + 1
   const measureTitle = (m: number) => t("Такт {a}", { a: measureNo(m) })
-  const name = (p: Pitch) => `${t(pitchLabel(p))} (${t(OCTAVE_NAME[p.octave] ?? String(p.octave))})`
+  const name = (p: Pitch) => `${pitchTitle(t, p)} (${t(OCTAVE_NAME[p.octave] ?? String(p.octave))})`
   const durIcon = (
     <span className="inline-flex items-end">
       <NoteIcon base={Number(a.dur)} className="h-4 w-3" />
@@ -399,7 +399,7 @@ export function buildScoreMenu(a: MenuArgs): { title: string; entries: MenuEntry
   const keyPage = (m: number): MenuEntry[] => {
     const mc = ctx[m]
     const set = (k: number, mode = mc.mode) => run((d) => E.setKey(d, m, k, mode))
-    const btn = (k: number) => ({ label: `${Math.abs(k)}${k > 0 ? "♯" : "♭"}`, title: t(keyName(k, mc.mode)), active: mc.key === k, run: set(k) })
+    const btn = (k: number) => ({ label: `${Math.abs(k)}${k > 0 ? "♯" : "♭"}`, title: keyTitle(t, k, mc.mode), active: mc.key === k, run: set(k) })
     return [
       { label: t("Без знаків"), checked: mc.key === 0, run: set(0) },
       { kind: "row", label: "♯", buttons: [1, 2, 3, 4, 5, 6, 7].map(btn) },
@@ -412,7 +412,7 @@ export function buildScoreMenu(a: MenuArgs): { title: string; entries: MenuEntry
             ["major", "мажор"],
             ["minor", "мінор"],
           ] as const
-        ).map(([mode, l]) => ({ label: t(l), title: t(keyName(mc.key, mode)), active: mc.mode === mode, run: set(mc.key, mode) })),
+        ).map(([mode, l]) => ({ label: t(l), title: keyTitle(t, mc.key, mode), active: mc.mode === mode, run: set(mc.key, mode) })),
       },
     ]
   }
@@ -484,7 +484,7 @@ export function buildScoreMenu(a: MenuArgs): { title: string; entries: MenuEntry
       { label: t("Очистити такт"), run: run((d) => E.clearMeasures(d, m, m)) },
       { label: t("Видалити такт"), disabled: doc.measures.length < 2, run: run((d) => (d.measures.length > 1 ? E.deleteMeasures(d, m, m) : d)) },
       { kind: "sep" },
-      { kind: "sub", label: t("Тональність з цього такту"), value: mc ? t(keyName(mc.key, mc.mode)) : "", entries: keyPage(m) },
+      { kind: "sub", label: t("Тональність з цього такту"), value: mc ? keyTitle(t, mc.key, mc.mode) : "", entries: keyPage(m) },
       { kind: "sub", label: t("Розмір з цього такту"), value: mc?.timeText, entries: timePage(m) },
       { kind: "sub", label: t("Ключ з цього такту"), value: clef ? t(clef.label) : "", entries: clefPage(m, s) },
       { kind: "sub", label: t("Риска й повтори"), entries: barPage(m) },
@@ -813,7 +813,7 @@ export function buildScoreMenu(a: MenuArgs): { title: string; entries: MenuEntry
       { label: t("Вставити такт перед"), run: run((d) => E.insertMeasures(d, from, 1)) },
       { label: t("Вставити такт після"), run: run((d) => E.insertMeasures(d, to + 1, 1)) },
       { kind: "sep" },
-      { kind: "sub", label: t("Тональність з цього такту"), value: t(keyName(ctx[from].key, ctx[from].mode)), entries: keyPage(from) },
+      { kind: "sub", label: t("Тональність з цього такту"), value: keyTitle(t, ctx[from].key, ctx[from].mode), entries: keyPage(from) },
       { kind: "sub", label: t("Розмір з цього такту"), value: ctx[from].timeText, entries: timePage(from) },
       { kind: "sub", label: t("Вольта"), entries: endingPage(from, [from, to]) },
       ...tail,

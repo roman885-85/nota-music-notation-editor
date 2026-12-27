@@ -13,7 +13,8 @@
  *    властивості чи мікшер, а не ноти, — стеження лишається;
  *  - стеження вертається на зміні рядка, якщо гра стрибнула назад або видно рядок, який щойно лишили чи на який перейшли;
  *    а поки риски не видно, над нотами — кнопка «До місця гри»;
- *  - «Грати» після паузи й перемотування — одразу до риски.
+ *  - «Грати» після паузи й перемотування — одразу до риски;
+ *  - ноти стали ширші чи вужчі, більші чи менші (сховали колонку, масштаб, край вікна) — перед очима те саме місце.
  */
 import { CursorGeometry, LINGER, frameAt, occurrenceAt, planStrip, soundingAt, type PlayCursor, type StripFrame, type StripPlan } from "./play-cursor"
 import type { PlayClock } from "@/lib/nota/seq-clock"
@@ -54,12 +55,18 @@ export class PlayStrip {
   private kept = new Set<HTMLElement>()
   private keepTimer: ReturnType<typeof setTimeout> | undefined
   private resize: ResizeObserver
+  /** Розмір блоку нот, за якого стоїть прокрутка (rescale). */
+  private width = 0
+  private height = 0
+  /** Що лишити перед очима після перемальовування (keep): нотоносець такту на висоті y вікна; null — ноти стоять на початку. */
+  private hold: { measure: number; staff: number; y: number | null; strip: boolean } | null = null
 
   constructor(
     private el: Parts,
     private index: () => ScoreIndex,
   ) {
     this.resize = new ResizeObserver(() => {
+      this.rescale()
       this.geo = null
       this.plan = null
       this.box = undefined
@@ -82,9 +89,10 @@ export class PlayStrip {
     this.cur = cur
     if (!cur) return this.clear()
     const goes = (c: PlayCursor | null) => !!c && (c.playing || c.loading)
-    // «Грати» після паузи чи зупинки (Songsterr: «pause and press Play») і перемотування — одразу до риски.
+    // «Грати» після паузи чи зупинки (Songsterr: «pause and press Play») і перемотування (і ще до першого «Грати»: досі
+    // риска ставала там, а ноти лишались на початку) — одразу до риски.
     if (goes(cur) && !goes(was)) this.force = "play"
-    else if (was && was.seeks !== cur.seeks) this.force ??= "seek"
+    else if (was?.seeks !== cur.seeks) this.force ??= "seek"
     if (this.force) this.follow = true
     if (was?.timeline !== cur.timeline) this.plan = null
     this.until = performance.now() + 1500
@@ -102,6 +110,31 @@ export class PlayStrip {
     this.offerBack()
   }
 
+  /**
+   * Зараз ноти перемалюють іншими рядками чи більшими: запам'ятати, на що людина дивиться, — такт риски, якщо її видно,
+   * інакше такт посередині. Після малювання (drawn) він стоятиме там само.
+   */
+  keep(): void {
+    this.hold = null
+    const band = this.visibleBand()
+    const box = this.scroller()
+    if (!box || band.bottom - band.top < 48) return
+    const mid = (band.top + band.bottom) / 2
+    const strip = !!this.cur && !!this.sys && this.seen(this.sys)
+    const sys = strip ? this.sys : this.systemAt(mid)
+    if (!sys) return
+    const rows = staves(sys)
+    const staff = nearest(rows, mid)
+    if (staff < 0) return
+    let measure = Number(/^m(\d+)$/.exec(sys.querySelector("g.measure")?.getAttribute("data-id") ?? "")?.[1] ?? NaN)
+    if (strip) {
+      const { timeline, clock } = this.cur!
+      const { t, from } = clock()
+      measure = timeline.measures[occurrenceAt(timeline, Math.max(t, from))]?.index ?? measure
+    }
+    if (Number.isFinite(measure)) this.hold = { measure, staff, y: box.scrollTop < 8 ? null : (rows[staff].top + rows[staff].bottom) / 2, strip }
+  }
+
   /** Ноти перемальовано. */
   drawn(): void {
     this.unlight()
@@ -110,8 +143,44 @@ export class PlayStrip {
     this.sys = null
     this.kept.clear()
     this.box = undefined
+    const { hold } = this
+    this.hold = null
+    if (hold) {
+      const sys = this.index().systemOf(hold.measure)
+      const rows = sys ? staves(sys) : []
+      const row = rows[hold.staff] ?? rows[0]
+      const box = this.scroller()
+      if (row && box && hold.y !== null) this.scroll(box, box.scrollTop + (row.top + row.bottom) / 2 - hold.y, "instant")
+      // Риску було видно — хай буде видно весь її рядок.
+      if (hold.strip) this.force ??= "seek"
+    }
+    this.width = this.el.frame.offsetWidth
+    this.height = this.el.frame.offsetHeight
     this.still()
     if (this.cur) this.step()
+  }
+
+  /**
+   * Ширина нот змінилась (сховали колонку, тягнуть край вікна), а перемалюють їх трохи згодом: поки що ті самі рядки лише
+   * розтягнулись чи стиснулись. Перед очима — те саме місце: рядок риски, якщо його було видно, інакше середина.
+   */
+  private rescale(): void {
+    const { frame } = this.el
+    const was = this.height
+    const same = Math.abs(frame.offsetWidth - this.width) < 1
+    this.width = frame.offsetWidth
+    this.height = frame.offsetHeight
+    const box = this.scroller()
+    if (same || !was || !box) return
+    const top = this.tops.get(box) ?? box.scrollTop
+    const view = box.clientHeight
+    const pad = frame.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop
+    const row = this.cur && this.plan ? { top: this.plan.top, bottom: this.plan.top + this.plan.height } : null
+    const strip = !!row && Math.min(row.bottom + pad, top + view) - Math.max(row.top + pad, top) >= Math.min(row.bottom - row.top, view) / 2
+    let at = top + view / 2 - pad
+    if (strip) at = Math.max(row.top, Math.min(row.bottom, at))
+    if (top >= 8) this.scroll(box, top + at * (this.height / was - 1), "instant")
+    if (strip) this.force ??= "seek"
   }
 
   private clear(): void {
@@ -281,20 +350,20 @@ export class PlayStrip {
   private turnBy(sys: Element, r: DOMRect, band: { top: number; bottom: number }): number {
     const mid = (band.top + band.bottom) / 2
     if (r.top < mid && r.bottom > mid) return 0
-    const pages = [...this.el.notes.children]
-    const page = pages.find((p) => {
-      const b = p.getBoundingClientRect()
-      return b.top <= mid && b.bottom >= mid
-    })
-    const from = page && [...page.querySelectorAll("g.system")].sort((a, b) => far(a, mid) - far(b, mid))[0]
+    const from = this.systemAt(mid)
     const seen = from ? staves(from) : []
     const here = staves(sys)
     if (!seen.length || seen.length !== here.length) return r.top - (band.top + 8)
-    let i = 0
-    seen.forEach((s, k) => {
-      if (Math.abs((s.top + s.bottom) / 2 - mid) < Math.abs((seen[i].top + seen[i].bottom) / 2 - mid)) i = k
-    })
+    const i = nearest(seen, mid)
     return here[i].top - seen[i].top
+  }
+
+  /** Рядок нот на висоті y вікна: спершу сторінка рисунка (її розмір відомий і без розкладання), тоді рядок у ній. */
+  private systemAt(y: number): Element | undefined {
+    const pages = [...this.el.notes.children]
+    const page = pages[nearest(pages.map((p) => p.getBoundingClientRect()), y)]
+    const systems = [...(page?.querySelectorAll("g.system") ?? [])]
+    return systems[nearest(systems.map((s) => s.getBoundingClientRect()), y)]
   }
 
   /** Рядок видно: хоч половину його — чи пів видимої частини нот, якщо рядок вищий за неї. */
@@ -371,16 +440,16 @@ export class PlayStrip {
 
   /** Ноти прогорнули не ми (коліщатко, палець, смуга прокрутки, клавіші) — людина дивиться деінде. */
   private onScroll = (e: Event): void => {
-    if (!this.cur) return
     const el = e.target as Document | Element
     if (el !== (this.scroller() ?? document)) {
       // Гортали сторінку, а не ноти: кнопка лишається на видимій частині нот.
-      if (el === document) this.offerBack()
+      if (this.cur && el === document) this.offerBack()
       return
     }
     const top = el === document ? window.scrollY : (el as Element).scrollTop
     const was = this.tops.get(el) ?? top
     this.tops.set(el, top)
+    if (!this.cur) return
     const goal = this.goals.get(el)
     if (Math.abs(was - top) < 1 || (goal !== undefined && Math.abs(top - goal) <= Math.abs(was - goal))) return
     this.follow = false
@@ -434,10 +503,15 @@ function staves(sys: Element): DOMRect[] {
   return [...(sys.querySelector("g.measure")?.querySelectorAll(":scope > g.staff") ?? [])].map((s) => s.getBoundingClientRect())
 }
 
-/** Як далеко рядок від висоти y. */
-function far(sys: Element, y: number): number {
-  const r = sys.getBoundingClientRect()
-  return Math.max(r.top - y, y - r.bottom, 0)
+/** Котрий із прямокутників на висоті y чи найближчий до неї (за серединою, якщо таких кілька); −1 — жодного. */
+function nearest(list: DOMRect[], y: number): number {
+  let best = -1
+  let least: [number, number] = [Infinity, Infinity]
+  list.forEach((r, i) => {
+    const far: [number, number] = [Math.max(r.top - y, y - r.bottom, 0), Math.abs((r.top + r.bottom) / 2 - y)]
+    if (far[0] < least[0] || (far[0] === least[0] && far[1] < least[1])) [best, least] = [i, far]
+  })
+  return best
 }
 
 /** Найближча область прокрутки над нотами (якщо ноти в своєму вікні). */

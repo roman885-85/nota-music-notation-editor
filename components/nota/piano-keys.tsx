@@ -16,6 +16,17 @@ export function lineColor(line: number): string {
   return LINE_COLORS[line % LINE_COLORS.length]
 }
 
+/**
+ * Назва партії мовою програми. Складені назви («Ударні 2», «Фортепіано (1)», «Флейта — Гобой») робить midi.ts, у
+ * словнику є лише їхні частини — перекладаємо частинами.
+ */
+export function lineName(t: (text: string) => string, label: string): string {
+  const whole = t(label)
+  const m = whole === label ? /^(.+?)( \(\d+\)| \d+| — .+)$/.exec(label) : null
+  if (!m) return whole
+  return m[2].startsWith(" — ") ? `${lineName(t, m[1])} — ${lineName(t, m[2].slice(3))}` : `${t(m[1])}${m[2]}`
+}
+
 /** Клавіша, що звучить: сама висота або висота й колір партії (кілька партій — кілька кольорів). */
 export type SoundingKey = number | { key: number; color: string }
 const SOLFEGE = ["до", "ре", "мі", "фа", "соль", "ля", "сі"]

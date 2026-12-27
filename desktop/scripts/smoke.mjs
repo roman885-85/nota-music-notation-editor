@@ -31,7 +31,7 @@ const mainLog = []
 const launch = () =>
   electron.launch({
     executablePath: packaged || join(DESK, "node_modules/electron/dist", process.platform === "win32" ? "electron.exe" : process.platform === "darwin" ? "Electron.app/Contents/MacOS/Electron" : "electron"),
-    args: ["--no-sandbox", `--user-data-dir=${userData}`, ...(packaged ? [] : [DESK])],
+    args: ["--no-sandbox", "--mute-audio", `--user-data-dir=${userData}`, ...(packaged ? [] : [DESK])],
     cwd: DESK,
     env: { ...process.env, NOTA_DEBUG: "1" },
   }).then((a) => {

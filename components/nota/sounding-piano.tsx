@@ -2,7 +2,7 @@
 
 import type { ComponentProps } from "react"
 import { useT } from "@/components/i18n/lang-provider"
-import { PianoKeys, lineColor } from "./piano-keys"
+import { PianoKeys, lineColor, lineName } from "./piano-keys"
 import { useSounding } from "./sounding"
 import type { NotaPlayer } from "./use-nota-player"
 
@@ -31,7 +31,7 @@ export function SoundingPiano({ player, ...keys }: { player: NotaPlayer } & Omit
           {player.lines.map((l, li) => (
             <span key={l.label} className={`flex items-center gap-1.5 transition-opacity ${lines.has(li) || !lines.size ? "" : "opacity-45"}`}>
               <span className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: lineColor(li) }} aria-hidden="true" />
-              {t(l.label)}
+              {lineName(t, l.label)}
             </span>
           ))}
         </div>

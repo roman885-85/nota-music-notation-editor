@@ -76,6 +76,8 @@ export function ScoreView({
   const indexRef = useRef<ScoreIndex | null>(null)
   const index = useCallback(() => (indexRef.current ??= new ScoreIndex(boxRef.current!)), [])
   const [width, setWidth] = useState(0)
+  /** За якої ширини, масштабу й рядків намальовано ноти, що на екрані. */
+  const layoutRef = useRef("")
   const [pages, setPages] = useState<string[] | null>(null)
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
@@ -116,6 +118,10 @@ export function ScoreView({
       renderMei(mei, { width, scale, compact: phone, lines })
         .then((p) => {
           if (cancelled) return
+          // Ноти ті самі, а рядки інші (ширина, масштаб) — людина лишається на місці, на яке дивилась.
+          const layout = `${width} ${scale} ${lines}`
+          if (layoutRef.current && layoutRef.current !== layout) stripRef.current?.keep()
+          layoutRef.current = layout
           setPages(p.map((svg) => restoreTexts(svg, texts)))
           setError("")
         })

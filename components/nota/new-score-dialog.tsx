@@ -4,7 +4,7 @@ import { useState } from "react"
 import { Volume2 } from "lucide-react"
 import { useT } from "@/components/i18n/lang-provider"
 import * as E from "@/lib/nota/edit"
-import { keyName } from "@/lib/nota/music"
+import { keyTitle } from "@/lib/nota/music"
 import type { Mode, NotaDoc } from "@/lib/nota/types"
 import { Dialog, cx, inputBase, primaryButton, secondaryButton } from "./ui"
 import { InstrumentPicker } from "./instrument-picker"
@@ -159,7 +159,7 @@ export function NewScoreDialog({
               {(["major", "minor"] as const).flatMap((mode) =>
                 Array.from({ length: 15 }, (_, i) => i - 7).map((k) => (
                   <option key={`${k}:${mode}`} value={`${k}:${mode}`}>
-                    {t(keyName(k, mode))} ({k > 0 ? `${k}♯` : k < 0 ? `${-k}♭` : t("без знаків")})
+                    {keyTitle(t, k, mode)} ({k > 0 ? `${k}♯` : k < 0 ? `${-k}♭` : t("без знаків")})
                   </option>
                 )),
               )}

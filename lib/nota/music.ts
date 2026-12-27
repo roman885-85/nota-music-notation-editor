@@ -277,3 +277,13 @@ export function keyName(key: number, mode: "major" | "minor" = "major", style: "
   if (style === "letters") return `${name} ${mode === "minor" ? "minor" : "major"}`
   return `${name} ${mode === "minor" ? "мінор" : "мажор"}`
 }
+
+/** Назва висоти мовою програми: «ми♭», «E♭». У словнику — самі ступені, знак дописуємо тут. */
+export function pitchTitle(t: (text: string) => string, p: Pitch): string {
+  return t(SOLFEGE[p.step]) + pitchLabel(p).slice(SOLFEGE[p.step].length)
+}
+
+/** Тональність мовою програми: «ми♭ мажор», «E♭ major» (t(keyName(…)) знаходило в словнику лише одну з тридцяти). */
+export function keyTitle(t: (text: string) => string, key: number, mode: "major" | "minor" = "major"): string {
+  return `${pitchTitle(t, keyTonic(key, mode))} ${t(mode === "minor" ? "мінор" : "мажор")}`
+}

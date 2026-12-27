@@ -23,7 +23,7 @@ const check = (name, ok, extra = "") => {
 const packaged = process.env.NOTA_APP
 const app = await electron.launch({
   executablePath: packaged || join(DESK, "node_modules/electron/dist", process.platform === "win32" ? "electron.exe" : process.platform === "darwin" ? "Electron.app/Contents/MacOS/Electron" : "electron"),
-  args: ["--no-sandbox", `--user-data-dir=${userData}`, ...(packaged ? [] : [DESK])],
+  args: ["--no-sandbox", "--mute-audio", `--user-data-dir=${userData}`, ...(packaged ? [] : [DESK])],
   cwd: DESK,
 })
 const errors = []
@@ -104,7 +104,8 @@ if (unfoldTab >= 0) {
 const clar = names.findIndex((n) => /Дух/i.test(n))
 await tabs.nth(clar >= 0 ? clar : 1).click()
 const option = dialog.locator('button[aria-pressed="false"]:not([title])').filter({ hasText: /Гобой|Кларнет|Фагот|Саксофон/ }).first()
-const chosen = (await option.textContent())?.replace("♪", "").trim()
+// «Гобой♪ жива гра» у переліку — «Гобой ♪ жива гра v1» на кнопці: порівнюємо саму назву.
+const chosen = (await option.textContent())?.split("♪")[0].trim()
 await option.click()
 await win.waitForTimeout(400)
 const after = (await pickers.first().textContent())?.trim()

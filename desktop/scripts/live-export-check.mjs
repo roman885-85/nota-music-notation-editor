@@ -41,7 +41,7 @@ const restore = () => {
 }
 const app = await electron.launch({
   executablePath: join(DESK, "node_modules/electron/dist", process.platform === "darwin" ? "Electron.app/Contents/MacOS/Electron" : process.platform === "win32" ? "electron.exe" : "electron"),
-  args: ["--no-sandbox", `--user-data-dir=${userData}`, DESK, doc],
+  args: ["--no-sandbox", "--mute-audio", `--user-data-dir=${userData}`, DESK, doc],
   cwd: DESK,
   env: { ...process.env, NOTA_DEBUG: "1" },
 })
