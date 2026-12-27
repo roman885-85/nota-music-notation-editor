@@ -2,6 +2,11 @@ nota-accordion-v1.sf3, nota-bayan-v1.sf3, nota-tuba-v4.sf3, nota-tuba-sec-v2.sf3
 (nota-tuba-v5.sf3 holds the same tuba v4 recordings as a variant, bank 5; its default sound is VS Chamber Orchestra 2
 Community Edition, CC0)
 
+nota-violin-v8.sf3, nota-viola-v8.sf3, nota-cello-v8.sf3, nota-contrabass-v10.sf3 — bowed strings: the default
+single-note sound (bank 0) and its legato twin (bank 10) are the long "ordinario" notes of TinySOL — every key, three
+dynamics, the player's own vibrato. The other presets of these files are earlier Nota sounds of the same instrument
+(GeneralUser GS 2.0.3, VSCO 2 Community Edition, University of Iowa MIS — see their licences shipped with Nota).
+
 Source
 ------
 TinySOL — a dataset of isolated musical notes, recorded at Ircam (Studio On Line, 1996–1999)
@@ -19,6 +24,9 @@ Changes (made for the Nota score editor, https://baptist.com.ua/notes — not by
 - tuba section (nota-tuba-sec-v2.sf3): the same recordings with an equaliser (−4 dB at 400 Hz, +3 dB at 1.8 kHz,
   +4 dB above 4 kHz); each note is layered with two neighbouring recordings, slightly detuned, panned and delayed,
   to sound like several players on one part;
+- bowed strings (v8, v10): the recordings are not reshaped — one constant tuning correction and one constant gain per
+  recording, a sustain loop only at the very end of the held tone; bank 10 plays the same note from the middle of its
+  attack, for notes inside a slurred phrase (tools/sound/live/prep.py, bank.ts, build.sh);
 - each note was trimmed, a sustain loop was added, levels were evened between notes and dynamic layers,
   small tuning corrections were applied, overall gain was changed;
 - everything was converted to SoundFont 3 (Ogg Vorbis) banks.

@@ -7,6 +7,7 @@ import * as E from "@/lib/nota/edit"
 import { eventAt, eventId, staffOwner, type MeasureContext } from "@/lib/nota/score"
 import { keyName, parseDur, parsePitch, pitchLabel } from "@/lib/nota/music"
 import { TECHNIQUES as RECORDED_TECHNIQUES, lineSounds } from "@/lib/nota/instruments"
+import { notesProgram } from "@/lib/nota/live/packs"
 import { DRUM_GROUPS, drumAt, drumKey, drumName, drumsOfKit } from "@/lib/nota/drums"
 import { roleLabel } from "@/lib/nota/midi"
 import { JUMPS, type Articulation, type Clef, type FermataKind, type Jump, type NotaDoc, type NoteEvent, type NoteHead, type StaffDef } from "@/lib/nota/types"
@@ -320,7 +321,7 @@ function MarksSection({ doc, sel, apply }: InspectorProps) {
   const staffDef = owner && part ? part.staves[owner.local] : undefined
   const guitar = !!e && "n" in e && !!part && (!!frettedKind(part.program) || !!staffDef?.tab)
   // Прийоми гри, записані для інструмента цієї партії (стакато, тремоло, піцикато, сурдина).
-  const techniques = part && !part.kit ? RECORDED_TECHNIQUES[part.program ?? 0] : undefined
+  const techniques = part && !part.kit ? RECORDED_TECHNIQUES[notesProgram(part.program ?? 0)] : undefined
   const staffNo = sel?.path.s ?? -1
   const positions = useMemo(() => (guitar && staffNo >= 0 ? tabPositions(doc, staffNo) : null), [doc, guitar, staffNo])
   if (!e) return null

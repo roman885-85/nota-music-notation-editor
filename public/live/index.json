@@ -1,0 +1,23 @@
+{
+ "packs": [
+  "nota-live-bassclarinet-v1.nlp",
+  "nota-live-bassoon-v1.nlp",
+  "nota-live-cello-v1.nlp",
+  "nota-live-choir-v1.nlp",
+  "nota-live-clarinet-v1.nlp",
+  "nota-live-doublebass-v1.nlp",
+  "nota-live-englishhorn-v1.nlp",
+  "nota-live-flute-v1.nlp",
+  "nota-live-horn-v1.nlp",
+  "nota-live-oboe-v1.nlp",
+  "nota-live-saxalto-v1.nlp",
+  "nota-live-saxbaritone-v1.nlp",
+  "nota-live-trombone-v1.nlp",
+  "nota-live-trumpet-v1.nlp",
+  "nota-live-tuba-v1.nlp",
+  "nota-live-viola-v1.nlp",
+  "nota-live-violin-v1.nlp",
+  "nota-live-voicefemale-v1.nlp",
+  "nota-live-voicemale-v1.nlp"
+ ]
+}

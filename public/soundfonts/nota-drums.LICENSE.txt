@@ -1,0 +1,57 @@
+nota-drums-pearl-v2.sf3, nota-drums-zeppelin-v2.sf3, nota-drums-bop-v2.sf3, nota-drums-rods-v2.sf3,
+nota-drums-hand-v2.sf3, nota-drums-muldjord-v2.sf3, nota-drums-orchestra-v2.sf3 — drum kits,
+nota-timpani-v4.sf3 — timpani, nota-woodblock-v1.sf3 — wood block
+— percussion for the Nota score player. Every sound in these files is a recording of a real instrument, except the
+keys listed under "GeneralUser GS" below, for which no freely licensed recording was found.
+
+Sources
+-------
+1. AVL Drumkits — Black Pearl, Red Zeppelin, Blonde Bop, Blonde Bop HotRods, Buskman's Holiday.
+   Recorded and prepared by Glen MacArthur (AVLinux); SoundFont versions from the avldrums.lv2 project.
+   http://www.bandshed.net/avldrumkits/ — https://github.com/x42/avldrums.lv2
+   License: Creative Commons Attribution-ShareAlike 3.0 Unported (CC BY-SA 3.0)
+   https://creativecommons.org/licenses/by-sa/3.0/
+   Used in: pearl, zeppelin, bop, rods, hand (the whole kit); and, in every kit, the count-in sticks (key 31, from
+   Blonde Bop) and the splash cymbal (key 55, from Red Zeppelin) when the kit has no recording of its own.
+
+2. MuldjordKit 3 — recorded by Lars Muldjord (www.muldjord.com, www.drumgizmo.org); stereo SoundFont version
+   assembled by roberto@zenvoid.org for the FreePats project (2020-10-18).
+   License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+   https://creativecommons.org/licenses/by/4.0/
+   Used in: muldjord.
+
+3. Versilian Community Sample Library (VCSL) — Versilian Studios (Sam Gossner and contributors).
+   https://github.com/sgossner/VCSL
+   License: Creative Commons Zero 1.0 (CC0 1.0, public domain dedication)
+   https://creativecommons.org/publicdomain/zero/1.0/
+   Used in: orchestra (concert bass drum, snare drum, clash and suspended cymbals, gong, tambourine, triangle,
+   wood blocks, sleigh bells, mark tree, and their recorded rolls); timpani (the five drums of "Timpani 1"; the
+   roll preset is the same instrument as published in VS Chamber Orchestra 2 Community Edition, CC0 1.0);
+   wood block; and, in every kit, the keys that the recorded kit does not have: hand claps (39), tambourine (54),
+   cowbell (56), vibraslap (58), bongos (60, 61), congas (62–64), agogo bells (67, 68), cabasa (69), maracas /
+   small shaker (70), whistle (71, 72), guiro (73, 74), claves (75), wood blocks (76, 77), triangle (80, 81),
+   shaker (82), sleigh bells (83), mark tree (84).
+
+4. GeneralUser GS 2.0.3 — S. Christian Collins (see GeneralUser-GS-LICENSE.txt shipped with Nota).
+   Used only for the General MIDI keys that have no freely licensed recording: 27–30 and 32–34 (electronic clicks and
+   scratches), 65–66 (timbales), 78–79 (cuica), 85 (castanets), 86–87 (surdo).
+
+Changes (made for the Nota score editor, https://baptist.com.ua/notes — not by the authors of the sources):
+- AVL kits and MuldjordKit: the recorded drums are mapped to General MIDI keys and to Nota's keys for playing
+  techniques (88–95); fewer velocity layers are kept in MuldjordKit and cymbal tails are shortened with a fade;
+  missing toms are given by the neighbouring drum retuned by up to 2 semitones; the velocity layers of the count-in
+  sticks are raised to the level of the loudest layer;
+- VCSL recordings: silence before the hit is removed, long tails are shortened with a fade; the takes of one key
+  are brought to one hit level and loudness then follows the note velocity; repeated takes of the same hit alternate
+  with the velocity (round robin); a constant attenuation per key keeps the level each key had before;
+- timpani: every recording's principal tone was measured and the recording is tuned to its key by a constant
+  amount (up to half a semitone); neighbouring keys play the same drum transposed; the five drums are evened in level;
+- wood block: the medium block plays at its recorded pitch on B4 (key 71) and the small one on C7 (key 96);
+  neighbouring keys shift the pitch by a quarter tone;
+- nothing is synthesised: no generated vibrato, noise or resynthesis;
+- everything was converted to SoundFont 3 (Ogg Vorbis) banks.
+Build scripts in the Nota sources: tools/sound/drums/drum_kit.mjs, perc_bank.mjs, drum_kit_check.mjs, kitlevel.ts.
+
+The kit files that contain AVL Drumkits recordings (all seven kits) are distributed under CC BY-SA 3.0, the same
+license as their source. nota-timpani-v4.sf3 and nota-woodblock-v1.sf3 contain only CC0 material.
+No endorsement by the authors of the sources is implied.

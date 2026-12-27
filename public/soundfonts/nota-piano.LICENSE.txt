@@ -1,0 +1,56 @@
+nota-piano-v3.sf3 — grand piano and bright piano for the Nota score player
+(bank 0, programs 0 and 1; the previous v2 sounds are kept in the same file as bank 7, programs 0 and 1)
+
+Source
+------
+Salamander Grand Piano V3 (Yamaha C5) by Alexander Holm.
+Lossless edition v3+20200602 (FLAC) assembled by roberto@zenvoid.org for the FreePats project:
+http://freepats.zenvoid.org/Piano/acoustic-grand-piano.html
+
+Recorded at 48 kHz / 24 bit: 16 velocity layers, sampled in minor thirds from the lowest A, two AKG C414 microphones
+in AB position about 12 cm above the strings.
+
+License: Creative Commons Attribution 3.0 Unported (CC BY 3.0)
+https://creativecommons.org/licenses/by/3.0/
+
+Changes (made for the Nota score editor — not by the author of the recordings):
+- 9 of the 16 recorded velocity layers play the grand piano (program 0); the bright piano (program 1) plays the
+  same notes struck one shade harder (6 of those layers: where the grand plays the p recording the bright piano
+  plays the mp one, and so on) at the same loudness, so its brightness comes from the hammer and not from an
+  equaliser - at f and ff the two are close, because no harder recordings exist; the separate hammer-noise and
+  string-resonance release recordings are not used;
+- every note sounds for as long as the string sounded: the silence before the hammer strike is cut (4 ms are left),
+  the tail ends where the note has fallen 45 dB below its loudest moment (18 seconds at most) with a fade-out;
+  there are no loops, no equaliser and no other changes inside a note;
+- loudness: one gain value per recording — the registers are balanced as in the previous version of this bank, the
+  velocity layers are brought to one loudness and the dynamics come from the velocity curve of the player;
+- tuning: the stretched tuning of the real instrument is kept; the whole piano is shifted by one value so that its
+  middle register stands at A = 440 Hz, and a note more than 8 cents away from its neighbours is tuned to them;
+- after a key is released the note dies away in a time that follows the register, as the dampers of a grand do
+  (1 second in the bass, 0.5 second in the middle, 3-4 seconds at the top where a piano has no dampers);
+- converted to a SoundFont 3 bank (Ogg Vorbis).
+Build scripts in the Nota sources: tools/sound/real/build-keys.sh, piano.py, bank.ts.
+
+The previous v2 sounds in the same file (bank 7): the same recordings — 5 velocity layers, every note shortened to
+6 seconds; program 1 — with an equaliser (+5 dB above 1.2 kHz).
+
+This derived work is distributed under the same license (CC BY 3.0). No endorsement by the author is implied.
+
+
+nota-piano-upright-v3.sf3, nota-piano-kawai-v3.sf3, nota-harp-v3.sf3
+--------------------------------------------------------------------
+Upright piano (Knight), grand piano (Kawai) and concert harp from the Versilian Community Sample Library (VCSL) by
+Versilian Studios — CC0 1.0 Universal (public domain dedication), https://github.com/sgossner/VCSL
+
+Used as recorded, in the same way: every note sounds for as long as the string sounded, no loops, no equaliser; one
+gain value per recording (register balance), one tuning value per note, a fade-out at the end of the tail, release
+times by register, SoundFont 3 (Ogg Vorbis).
+- upright piano: 45 recorded notes (every second semitone), two strike strengths; bank 2, program 0. The previous v2
+  upright (Yamaha, VCSL: 14 recorded notes) is kept as bank 5;
+- Kawai grand: 38 recorded notes, three strike strengths (the fourth, softest one is lost in the recording noise),
+  each playing at the dynamics it was recorded at: the soft one up to p, the strong one from mp to f, the strongest
+  at ff; nothing was recorded in between, so the tone changes in a step between p and mp. Bank 3, program 0. The
+  previous v2 (the soft recording played from mp to f, notes shortened to 6 seconds) is kept as bank 6;
+- concert harp: 23 recorded notes, two plucking strengths; where a soft take was damped or noisy the loud take of
+  the same note plays; program 46. The previous v2 (one plucking strength, 9 seconds) is kept as bank 7.
+Build scripts: tools/sound/real/build-keys.sh, piano.py, plucked.py, bank.ts.

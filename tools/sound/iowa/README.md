@@ -1,5 +1,11 @@
 # Оркестр із записів University of Iowa MIS
 
+> З 26.12.2026 звичайний звук оркестру — **ноти живих виконань** (`tools/sound/live/README.md`). Банки, описані тут, — варіант
+> «окремі ноти (попередній звук)» (9056, 9057, 9068, 9071…): ними звучать ноти поза діапазоном живих записів, прийоми
+> гри й проба ноти при введенні. Записи Айови грають цілком, без петель, ще в піцикато, контрабасі щипком, вібрафоні й
+> дзвіночках — `tools/sound/real/README.md`. **Бас-кларнет** (`nota-bass-clarinet-v1.sf3`, 2071; 26.12) — теж Айова:
+> `sh tools/sound/iowa/build.sh bassclarinet`.
+
 Гобой, кларнет, труба й тромбон Nota з 15.12.2026 — записи [University of
 Iowa Electronic Music Studios, Musical Instrument Samples](https://theremin.music.uiowa.edu/MIS.html) (Lawrence Fritts і студія; «may be downloaded and used for any
 projects, without restrictions»). Подяка й опис змін — `public/soundfonts/nota-iowa.LICENSE.txt` (їде в програмі).

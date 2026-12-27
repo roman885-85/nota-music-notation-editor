@@ -1,4 +1,5 @@
 import type { NotaDoc, NotaPart, StaffDef } from "./types"
+import { BASS_CLARINET, LIVE_VERSION, NOTES_OFFSET, isNotesVariant, livePack, notesProgram, notesVariant } from "./live/packs"
 
 /**
  * Інструменти для прослуховування нот: назви програм General MIDI для
@@ -74,17 +75,25 @@ export const NOTA_OVERLAYS: { program: number; url: string; bank?: number }[] = 
   // 0 — Black Pearl, 8 — Red Zeppelin, 32 — Blonde Bop (палички), 40 — Blonde Bop HR (м'які палички-пучки),
   // 60 — Buskman's Holiday (ручна перкусія): AVL Drumkits, Glen MacArthur, CC BY-SA 3.0; 16 — MuldjordKit
   // (DrumGizmo, зведення FreePats, CC BY 4.0). Раніше ударні грав загальний банк: великий барабан — 0,14 с запису.
-  { program: 128000, url: "/soundfonts/nota-drums-pearl-v1.sf3" },
-  { program: 128008, url: "/soundfonts/nota-drums-zeppelin-v1.sf3" },
-  { program: 128016, url: "/soundfonts/nota-drums-muldjord-v1.sf3" },
-  { program: 128032, url: "/soundfonts/nota-drums-bop-v1.sf3" },
-  { program: 128040, url: "/soundfonts/nota-drums-rods-v1.sf3" },
-  { program: 128060, url: "/soundfonts/nota-drums-hand-v1.sf3" },
+  // v2 (26.12, власник: «используй высококачественные семплы настоящих инструментов… никаких исскуственных
+  // ситнтезирований», «ударные… (все инструменты)»): клавіші, яких записана установка не має (оплески, бубон, коровий
+  // дзвоник, трикутник, шейкер, маракаси, бонги, конги, агого, кабаса, гуїро, клавес, коробочка — нею клацає й
+  // метроном, — вібраслеп, бубонці, свисток, палички, сплеш), у v1 грав загальний банк — тепер це справжні записи
+  // (VCSL, CC0; палички й сплеш — AVL), із повторами удару, що чергуються. Із загального банку лишились тільки
+  // клавіші, яким вільного запису немає: 27–30, 32–34, 65–66, 78–79, 85–87 (tools/sound/drums/README.md).
+  { program: 128000, url: "/soundfonts/nota-drums-pearl-v2.sf3" },
+  { program: 128008, url: "/soundfonts/nota-drums-zeppelin-v2.sf3" },
+  { program: 128016, url: "/soundfonts/nota-drums-muldjord-v2.sf3" },
+  { program: 128032, url: "/soundfonts/nota-drums-bop-v2.sf3" },
+  { program: 128040, url: "/soundfonts/nota-drums-rods-v2.sf3" },
+  { program: 128060, url: "/soundfonts/nota-drums-hand-v2.sf3" },
   // Попередній звук установки («Standard» загального банку) — вибором у переліку наборів (drums.ts LEGACY_KIT).
   { program: 128064, url: "/soundfonts/nota-drums-legacy-v1.sf3" },
   // Оркестрові ударні — окремі записи VCSL (CC0): великий і малий барабани, тарілки парні й підвісна, гонг,
   // бубон, трикутник, коробочка — і записаний дріб (тремоло в нотах). Попередній набір загального банку — 65.
-  { program: 128048, url: "/soundfonts/nota-drums-orchestra-v1.sf3" },
+  // v2 (26.12): литаври набору (клавіші 41–48 і 50) — той самий записаний інструмент, що програма 47 (у v1 — загальний
+  // банк), і та сама додана перкусія, що в установках.
+  { program: 128048, url: "/soundfonts/nota-drums-orchestra-v2.sf3" },
   { program: 128065, url: "/soundfonts/nota-drums-legacy-orch-v1.sf3" },
   // Саксофони — MTG Solo Saxophones (записи Music Technology Group, UPF, з Freesound; обрізав і зациклив kinwie;
   // CC BY 4.0): кожна нота — свій запис, сили p і f (у баритона ще m); tools/soundfont/build_sax.sh. Власник 03.10:
@@ -109,16 +118,26 @@ export const NOTA_OVERLAYS: { program: number; url: string; bank?: number }[] = 
   { program: 6, url: "/soundfonts/nota-harpsichord-v1.sf3" },
   { program: 2006, url: "/soundfonts/nota-harpsichord-v1.sf3" },
   { program: 3006, url: "/soundfonts/nota-harpsichord-v1.sf3" },
-  { program: 11, url: "/soundfonts/nota-vibraphone-v1.sf3" },
-  { program: 2011, url: "/soundfonts/nota-vibraphone-v1.sf3" },
-  { program: 3011, url: "/soundfonts/nota-vibraphone-v1.sf3" },
+  // Вібрафон v2 (27.12): записи University of Iowa MIS — кожна з 42 пластин своїм записом (було 11 на весь діапазон),
+  // дві сили удару, нота тане сама до 10 с (була обрізана на 4–6 с), низ — з повним основним тоном; смичком — теж
+  // кожна пластина. М'які палички (2011) — VCSL, як були; попередні v1 — 7011 (тверді палички) і 8011 (смичком).
+  // tools/sound/real/mallets.py, build-keys.sh.
+  { program: 11, url: "/soundfonts/nota-vibraphone-v2.sf3" },
+  { program: 2011, url: "/soundfonts/nota-vibraphone-v2.sf3" },
+  { program: 3011, url: "/soundfonts/nota-vibraphone-v2.sf3" },
+  { program: 7011, url: "/soundfonts/nota-vibraphone-v2.sf3" },
+  { program: 8011, url: "/soundfonts/nota-vibraphone-v2.sf3" },
   { program: 74, url: "/soundfonts/nota-recorder-v2.sf3" },
   { program: 1006, url: "/soundfonts/nota-legacy-more-v1.sf3" },
   { program: 1011, url: "/soundfonts/nota-legacy-more-v1.sf3" },
   { program: 1074, url: "/soundfonts/nota-legacy-more-v1.sf3" },
   // Англійський ріжок — Sonatina Symphonic Orchestra (Mattias Westlund, CC Sampling Plus 1.0): 9 записів із
   // власним вібрато виконавця (3,7 Гц, ±14 ц). Попередній звук загального банку — 1069.
-  { program: 69, url: "/soundfonts/nota-english-horn-v1.sf3" },
+  // v2 (26.12): ті самі записи на 4 дБ гучніше — банк звучав тихіше за гобой на тих самих нотах (−34,9 проти −30,5 дБ,
+  // tools/sound/live/banklevel.ts). Звичайні ноти ріжка тепер грає рушій живих нот (хорали ChoraleBricks), банк — ноти
+  // поза записаним у виконаннях (нижче фа малої, вище ре-бемоль другої) і прийоми гри. 27.12: сусідні записані ноти
+  // відрізнялись на 5 дБ — різницю зменшено втричі одним числом на запис (tools/sound/real/even.ts).
+  { program: 69, url: "/soundfonts/nota-english-horn-v2.sf3" },
   // Флейта-пікколо — VSCO 2 Community Edition (Versilian Studios, CC0): п'ять тягнутих записів (соль другої — соль
   // четвертої октави звучання) і стакато записом (банк 20). Попередній звук загального банку — у тому самому файлі
   // (банк 1, 1072). Флейтист партії бере пікколо за словом «Piccolo» над нотами (DOUBLINGS, midi.ts). Програма на
@@ -132,13 +151,28 @@ export const NOTA_OVERLAYS: { program: number; url: string; bank?: number }[] = 
   // Мідна група — з тих самих записів груп, що «Труба — група», «Тромбон — група», «Туба — група» (банк 2):
   // туби внизу (до соль великої октави), тромбони посередині, труби від до-дієз першої октави. Попередня — 1061.
   { program: 61, url: "/soundfonts/nota-brass-section-v1.sf3" },
-  // Світле фортепіано — той самий рояль Salamander (Yamaha C5) з піднятими верхами (+5 дБ від 1,2 кГц): заміри
-  // 04.10 — другий записаний рояль (Kawai) виявився темнішим за наш, а не світлішим. Раніше грав загальний банк (1001).
-  // Рояль Kawai (3000) — VCSL (CC0): м'якший, темніший; 42 записані ноти, три шари сили удару.
-  // Піаніно (2000) — Yamaha (VCSL, CC0): 14 записаних нот на три шари.
-  { program: 1, url: "/soundfonts/nota-piano-bright-v2.sf3" },
-  { program: 3000, url: "/soundfonts/nota-piano-kawai-v2.sf3" },
-  { program: 2000, url: "/soundfonts/nota-piano-upright-v2.sf3" },
+  // Роялі й піаніно v3 (26.12, власник: «используй высококачественные семплы настоящих инструментов… фортепиано, рояль,
+  // пианино»): записи цілком — нота звучить, скільки звучала струна (у v2 кожну вкорочено до 6 с), без петель і
+  // еквалайзера; попередні записи v2 — варіантами в тих самих файлах, байт у байт. tools/sound/real/build-keys.sh.
+  // Світле фортепіано (1) — той самий рояль Salamander (Yamaha C5): ті самі ноти, вдарені на відтінок сильніше (pp —
+  // записом p, mp — записом f), з тією ж гучністю: верхів більше на 3–8 дБ, яскравість — від молоточка. У v2 були
+  // підняті верхи (+5 дБ від 1,2 кГц; заміри 04.10 — другий записаний рояль, Kawai, виявився темнішим за наш, а не
+  // світлішим) — він лишився варіантом 7001. Раніше грав загальний банк (1001). У файлі рояля.
+  // Рояль Kawai (3000) — VCSL (CC0): 38 записаних нот, три записані сили удару, і кожна грає на своїй силі: тиха —
+  // до p (0–57), сильна — від mp до f (58–99), найсильніша — ff. Проміжних записів у наборі немає: між p і mp тембр
+  // міняється стрибком (верхів — на 25 дБ), і це властивість записів, а не програвача. У v2 звичайні сили (mp–f) грала
+  // тиха запис, піднята на 7–14 дБ (звідси «м'якший»: верхів на 8–20 дБ менше, ніж у живого рояля; а p грала четверта,
+  // найтихіша запис, що тоне в шумі) — він лишився варіантом 6000. За живими записами (tools/sound/audit): яскравість
+  // −1,7 дБ від живої (у v2 −9,5), спектр ±6,2 дБ (у v2 ±8,2), відстань «вуха» 0,085 (0,088); зміна тембру з силою
+  // удару — різкіша за живу (нахил 1,24; у v2 0,55, у живих 0,52) — той самий стрибок між p і mp.
+  // Піаніно (2000) — Knight (VCSL, CC0): 45 записаних нот — кожен другий півтон, дві сили удару. Попереднє — Yamaha
+  // (VCSL, CC0): 14 записаних нот на всю клавіатуру, — варіантом 5000.
+  { program: 1, url: "/soundfonts/nota-piano-v3.sf3" },
+  { program: 7001, url: "/soundfonts/nota-piano-v3.sf3" },
+  { program: 3000, url: "/soundfonts/nota-piano-kawai-v3.sf3" },
+  { program: 6000, url: "/soundfonts/nota-piano-kawai-v3.sf3" },
+  { program: 2000, url: "/soundfonts/nota-piano-upright-v3.sf3" },
+  { program: 5000, url: "/soundfonts/nota-piano-upright-v3.sf3" },
   // Мандоліна / домра — запис мандоліни (G-Town Church Sampling Project, Tobias Marberger, CC Sampling Plus 1.0;
   // SFZ — S. Christian Collins). Раніше «Домра / балалайка» грала записом кото загального банку (1107).
   { program: 107, url: "/soundfonts/nota-mandolin-v1.sf3" },
@@ -166,7 +200,15 @@ export const NOTA_OVERLAYS: { program: number; url: string; bank?: number }[] = 
   // v2 (12.12, усі чотири рояли й піаніно): затухання після відпускання клавіші — за регістром, як у живого роялю
   // (tools/soundfont/piano_release.mjs): бас 1,0→0,5 с, середина 0,5 с, від фа-дієз третьої октави демпферів немає —
   // 3–4 с. У v1 — 0,5 с на всіх клавішах: верхні ноти обривались, басові глохли різко.
-  { program: 0, url: "/soundfonts/nota-piano-v2.sf3" },
+  // v3 (26.12): 9 шарів сили удару (на pp, p, mp, f, ff — ті самі записи, що у v2, між mp і f — ще два проміжні: у v2
+  // «звичайна» сила й mf грали записом mp, а до f тембр стрибав) і нота цілком: до 18 с у басі замість 6 с — довгий
+  // акорд більше не обривається при −20 дБ. Тиша перед ударом обрізана (атака 29 мс до 90 % гучності, як у живих
+  // записів; у v2 — 35). За живими записами рояля (9 записів, tools/sound/audit): відстань «вуха» — як у v2 (0,066
+  // проти 0,065), зміна тембру з силою удару — ближча до живої (нахил 0,77 проти 0,91; у живих 0,52). Пам'яті на
+  // партію — більше (партитура з роялем і арфою: 445 МБ проти 155, розпакування 2,1 с проти 0,8). Попередній v2 —
+  // варіантом 7000 (банк 7 того самого файла).
+  { program: 0, url: "/soundfonts/nota-piano-v3.sf3" },
+  { program: 7000, url: "/soundfonts/nota-piano-v3.sf3" },
   // Хор із співаків VocalSet (nota-choir-aah-v1, nota-choir-ooh-v1; tools/soundfont/vocalset_choir.mjs)
   // ВИМКНЕНО 29.09: власник — «новий хор не має нічого спільного зі звучанням хору, старий хоч
   // якось схожий — критична регресія». 3–4 окремі голоси з гам — не хор.
@@ -174,6 +216,9 @@ export const NOTA_OVERLAYS: { program: number; url: string; bank?: number }[] = 
   // два шари — сусідні записи хору (різні «співаки»), розстроєні й розведені, без опущених записів
   // у тенорах і басах, еквалайзер за записами живих хорів (tools/soundfont/choir_ensemble.mjs,
   // docs/nota/ХОР.md). І «а-а» (52), і «у-у» (53): голоси з MuseScore й Sibelius — це 53.
+  // 26.12: звичайний звук хорів (52, 53, жіночий, чоловічий) — живі ноти: партії живого хору, нота за нотою
+  // (lib/nota/live/packs.ts). Ці банки лишились варіантом «окремі ноти» (9052, 9053, 92052, 93052) і грають ноти з
+  // прийомом гри та поза записаним діапазоном.
   { program: 52, url: "/soundfonts/nota-choir-ens-v2.sf3" },
   { program: 53, url: "/soundfonts/nota-choir-ens-v2.sf3" },
   // Трубний орган — VCSL (CC0); решта — VSCO 2 CE (CC0). Розміри — 0,2–2 МБ.
@@ -198,7 +243,8 @@ export const NOTA_OVERLAYS: { program: number; url: string; bank?: number }[] = 
   // улучшить»): низ альтів (до фа-дієз першої октави) і верх тенорів (від фа першої) — партії живого хору Choral
   // Singing Dataset (CC BY 4.0; tools/sound/csd/README.md). Там v2 добудовував ноти зсувом із сусідніх записів, і «вухо»
   // PANNs чуло в них сирену, гудок і терменвокс. Попередній v2 — у тих самих файлах (PREVIOUS_FEMALE_CHOIR,
-  // PREVIOUS_MALE_CHOIR).
+  // PREVIOUS_MALE_CHOIR). З 26.12 звичайний звук хору — ноти живого хору (lib/nota/live/packs.ts); ці банки — варіант
+  // «окремі ноти» (92052, 93052).
   { program: 2052, url: "/soundfonts/nota-choir-female-v3.sf3" },
   { program: 3052, url: "/soundfonts/nota-choir-male-v3.sf3" },
   { program: 5052, url: "/soundfonts/nota-choir-female-v3.sf3" },
@@ -207,7 +253,8 @@ export const NOTA_OVERLAYS: { program: number; url: string; bank?: number }[] = 
   // VocalSet (CC BY 4.0; tools/sound/vocalset/README.md) — жіночий (сопрано) на 85, чоловічий (баритон) — 3085
   // (MALE_VOICE); усі ноти — того самого співака, спів на «а» з природним вібрато, два шари сили, легато-двійники
   // (банк + 10). «Вухо» (PANNs, у залі) чує спів і а капела (0,01–0,02 «штучності»), а попередній синтезатор
-  // загального банку — орган і терменвокс (0,26); він лишився варіантом 5085 у тому самому файлі.
+  // загального банку — орган і терменвокс (0,26); він лишився варіантом 5085 у тому самому файлі. З 26.12 звичайний звук
+  // голосу — ноти живого співу (lib/nota/live/packs.ts); цей банк — варіант «окремі ноти» (9085, 93085).
   { program: 85, url: "/soundfonts/nota-voice-v1.sf3" },
   { program: 3085, url: "/soundfonts/nota-voice-v1.sf3" },
   { program: 5085, url: "/soundfonts/nota-voice-v1.sf3" },
@@ -230,14 +277,22 @@ export const NOTA_OVERLAYS: { program: number; url: string; bank?: number }[] = 
   // Айови (рівний звук, без вібрато) — найдальші від живих у кожному творі; найближчі — смичкові загального банку
   // (GeneralUser GS: вібрато записане, окремий запис удару смичка). Тепер вони — звичайний звук (банк 0 і двійник 10
   // файлу), Айова — варіантом 6000 + програма (банки 6 і 16), VSCO — як був, 5000 + програма (tools/sound/iowa/rebank-strings.sh).
-  { program: 40, url: "/soundfonts/nota-violin-v7.sf3" },
-  { program: 41, url: "/soundfonts/nota-viola-v7.sf3" },
-  { program: 42, url: "/soundfonts/nota-cello-v7.sf3" },
-  { program: 5040, url: "/soundfonts/nota-violin-v7.sf3" },
-  { program: 5041, url: "/soundfonts/nota-viola-v7.sf3" },
-  { program: 5042, url: "/soundfonts/nota-cello-v7.sf3" },
-  { program: 6040, url: "/soundfonts/nota-violin-v7.sf3" },
-  { program: 6042, url: "/soundfonts/nota-cello-v7.sf3" },
+  // Смичкові v8 (контрабас v10; 26.12, власник: «используй высококачественные семплы настоящих инструментов и они должны
+  // играть, никаких искусственных синтезирований»): звичайний звук — довгі записи окремих нот TinySOL (IRCAM, CC BY 4.0):
+  // кожна клавіша, три сили, 5–6 с до петлі, живе вібрато музиканта; записи не оброблено (tools/sound/live/README.md).
+  // У v7 на всю скрипку було 19 записів по 1,3 с із петлею 0,5 с — її й чули як синтезатор. Він лишився варіантом
+  // 7000 + програма (банк 7).
+  { program: 40, url: "/soundfonts/nota-violin-v8.sf3" },
+  { program: 41, url: "/soundfonts/nota-viola-v8.sf3" },
+  { program: 42, url: "/soundfonts/nota-cello-v8.sf3" },
+  { program: 5040, url: "/soundfonts/nota-violin-v8.sf3" },
+  { program: 5041, url: "/soundfonts/nota-viola-v8.sf3" },
+  { program: 5042, url: "/soundfonts/nota-cello-v8.sf3" },
+  { program: 6040, url: "/soundfonts/nota-violin-v8.sf3" },
+  { program: 6042, url: "/soundfonts/nota-cello-v8.sf3" },
+  { program: 7040, url: "/soundfonts/nota-violin-v8.sf3" },
+  { program: 7041, url: "/soundfonts/nota-viola-v8.sf3" },
+  { program: 7042, url: "/soundfonts/nota-cello-v8.sf3" },
   // v2: артикуляція без вібрато (звучала «не тим інструментом») і два шари сили удару.
   // v3: у v2 усі записи були підписані на октаву нижче (найнижча струна E1 = 28 стояла як 16) —
   // контрабас грав октавою вище й звучав як альт. Виправлено корінь нот (tools/soundfont/harmonic_check.mjs).
@@ -248,14 +303,27 @@ export const NOTA_OVERLAYS: { program: number; url: string; bank?: number }[] = 
   // межа шарів сили удару була на mp (64|65, стрибок +9…+13 дБ) — тепер 56|57 і шари зведено.
   // v8 (15.12): записи Айови 2012 (п'ятиструнний, до C1) — як решта смичкових вище; v7 — варіантом 5043.
   // v9 (15.12): звичайний звук — загальний банк (GeneralUser GS), як решта смичкових вище; Айова — варіантом 6043.
-  { program: 43, url: "/soundfonts/nota-contrabass-v9.sf3" },
-  { program: 5043, url: "/soundfonts/nota-contrabass-v9.sf3" },
-  { program: 6043, url: "/soundfonts/nota-contrabass-v9.sf3" },
+  { program: 43, url: "/soundfonts/nota-contrabass-v10.sf3" },
+  { program: 5043, url: "/soundfonts/nota-contrabass-v10.sf3" },
+  { program: 6043, url: "/soundfonts/nota-contrabass-v10.sf3" },
+  { program: 7043, url: "/soundfonts/nota-contrabass-v10.sf3" },
   { program: 45, url: "/soundfonts/nota-pizzicato-v2.sf3" },
   // Арфа v2 (04.10): ті самі записи, але нота ДОЗВУЧУЄ — у v1 запис обрізано на 4,5 с, і довга нота нижньої половини
   // арфи обривалась ще гучною (−22 дБ; tools/soundfont/tail_check.mjs). Тепер 9 с і плавне згасання.
-  { program: 46, url: "/soundfonts/nota-harp-v2.sf3" },
-  { program: 47, url: "/soundfonts/nota-timpani-v3.sf3" },
+  // Арфа v3 (26.12): ті самі записи концертної арфи (VCSL, CC0), але обидві записані сили щипка (у v2 — одна) і нота
+  // цілком, до 12 с; строй кожної ноти виміряно й підстроєно. Попередня v2 — варіантом 7046 (банк 7 того самого файла).
+  // tools/sound/real/build-keys.sh, plucked.py.
+  { program: 46, url: "/soundfonts/nota-harp-v3.sf3" },
+  { program: 7046, url: "/soundfonts/nota-harp-v3.sf3" },
+  // Литаври v4 (26.12): ті самі п'ять литавр (VCSL «Timpani 1» — вони ж були у VSCO 2 CE), але всі три сили удару
+  // (було дві), обидва записи кожного удару — чергуються, тож два удари поспіль не звучать однаково, — і запис 7 с
+  // замість 3,5 (литавра дозвучує сама); висоту кожного запису виміряно й підстроєно до ноти (±2 ц; у v3 до +7).
+  // Дріб (тремоло, банк 21) — як був. tools/sound/drums/perc_bank.mjs.
+  { program: 47, url: "/soundfonts/nota-timpani-v4.sf3" },
+  // Дерев'яна коробочка (26.12) — записи VCSL (CC0): чотири сили удару, повтори чергуються. Досі її грав загальний
+  // банк записом у 0,04 с — він лишився вибором (1115). tools/sound/drums/perc_bank.mjs.
+  { program: 115, url: "/soundfonts/nota-woodblock-v1.sf3" },
+  { program: 1115, url: "/soundfonts/nota-legacy-perc-v1.sf3" },
   // Труба й тромбон v4 (15.12) — записи Айови, як смичкові вище; v3 — варіантами 5056, 5057. Валторна Айови (без
   // кімнати, раструбом до мікрофонів) «вуху» — тромбон 0,53 / валторна 0,48 (v3 — валторна 0,73): лишилась v3.
   { program: 56, url: "/soundfonts/nota-trumpet-v4.sf3" },
@@ -304,11 +372,20 @@ export const NOTA_OVERLAYS: { program: number; url: string; bank?: number }[] = 
   { program: 71, url: "/soundfonts/nota-clarinet-v6.sf3" },
   { program: 1071, url: "/soundfonts/nota-clarinet-v6.sf3" },
   { program: 5071, url: "/soundfonts/nota-clarinet-v6.sf3" },
+  // Бас-кларнет (26.12) — окремий інструмент: банк 2 програми кларнета у власному файлі. Записи Айови: кожна клавіша
+  // від ре-бемоль великої октави до сі-бемоль другої, три сили (tools/sound/iowa/build.sh). Звичайні ноти грає рушій
+  // живих нот (хорали ChoraleBricks), цим банком — прийоми гри, ноти поза записаним у виконаннях і проба ноти.
+  { program: BASS_CLARINET, url: "/soundfonts/nota-bass-clarinet-v1.sf3" },
   { program: 73, url: "/soundfonts/nota-flute-v7.sf3" },
   { program: 5073, url: "/soundfonts/nota-flute-v7.sf3" },
   { program: 6073, url: "/soundfonts/nota-flute-v7.sf3" },
-  { program: 14, url: "/soundfonts/nota-bells-v1.sf3" },
-  { program: 9, url: "/soundfonts/nota-glockenspiel-v1.sf3" },
+  // Дзвони v2 (27.12): 11 труб із 18 своїм записом (VCSL Tubular Bells 2, CC0; було 4), дві сили удару, нота тане сама
+  // (була обрізана на 6 с). Дзвіночки v2: кожна з 41 пластини (University of Iowa MIS; було 6), дві сили (була одна).
+  // Попередні v1 — 7014 і 7009 (банк 7 тих самих файлів). tools/sound/real/mallets.py, build-keys.sh.
+  { program: 14, url: "/soundfonts/nota-bells-v2.sf3" },
+  { program: 7014, url: "/soundfonts/nota-bells-v2.sf3" },
+  { program: 9, url: "/soundfonts/nota-glockenspiel-v2.sf3" },
+  { program: 7009, url: "/soundfonts/nota-glockenspiel-v2.sf3" },
   // Гітари й баси — записи не з VSCO/VCSL (там гітари немає), а з FreePats і Discord SFZ GM
   // Bank; усе теж CC0 1.0. Приглушеної електрогітари (28) серед вільних записів не знайшлося —
   // вона й далі звучить із загального банку. Акустичний бас (32) — контрабас щипком із VSCO.
@@ -346,9 +423,13 @@ export const NOTA_OVERLAYS: { program: number; url: string; bank?: number }[] = 
   // (Gibson SG, підсилювач EVH 5150 III, студія; Fiorini, Brochec, Borg, Pasini 2025, CC BY 4.0 — текст поруч із
   // файлами). Кожен лад кожної струни записано окремо — і відкриту ноту, і приглушену долонею: приглушення тепер
   // ЗАПИСАНЕ (власник про v3, де відкрита нота гасилась обвідною: «крайне не приемлемо»). FreePats (v3) — варіантами.
-  { program: 26, url: "/soundfonts/nota-guitar-jazz-v4.sf3" },
-  { program: 27, url: "/soundfonts/nota-guitar-clean-v4.sf3" },
-  { program: 28, url: "/soundfonts/nota-guitar-muted-v2.sf3" },
+  // Чиста й джазова v5, «приглушена» v3 (26.12, власник: «используй высококачественные семплы настоящих инструментов…
+  // никаких исскуственных ситнтезирований»): приглушення долонею (60–66) і вся «приглушена» — ті самі записи EG-IPT,
+  // але ЦІЛКОМ, як їх зіграно (0,3–0,65 с); у v4 запис обрізався на 0,14 с і далі «дотягувався» петлею з обвідною.
+  // Решта пресетів — як у v4, гучність приглушень — та сама (tools/sound/real/build-guitars.sh).
+  { program: 26, url: "/soundfonts/nota-guitar-jazz-v5.sf3" },
+  { program: 27, url: "/soundfonts/nota-guitar-clean-v5.sf3" },
+  { program: 28, url: "/soundfonts/nota-guitar-muted-v3.sf3" },
   { program: EGUITAR_V3_BANK * 1000 + 26, url: "/soundfonts/nota-guitar-jazz-v3.sf3", bank: EGUITAR_V3_BANK },
   { program: EGUITAR_V3_BANK * 1000 + 27, url: "/soundfonts/nota-guitar-clean-v3.sf3", bank: EGUITAR_V3_BANK },
   { program: EGUITAR_V3_BANK * 1000 + 28, url: "/soundfonts/nota-guitar-muted-v1.sf3", bank: EGUITAR_V3_BANK },
@@ -361,10 +442,20 @@ export const NOTA_OVERLAYS: { program: number; url: string; bank?: number }[] = 
   // загального банку (GeneralUser GS) зіграв ближче за v4 в усіх 11 (0,074 проти 0,131 і 0,115), а дисторшн загального
   // банку (0,118) — не ближче за v4: тож дисторшн v5 теж звучить записом овердрайву загального банку. Звичайний звук v5 — він (банк 0 і струни 41–46), приглушення долонею й флажолети — записи
   // v4, як були (60–66, 80–86); v4 цілком — варіантом 5029, 5030 (банк 5, струни 47–52; tools/sound/rebank-guitars.sh).
-  { program: 29, url: "/soundfonts/nota-guitar-overdrive-v5.sf3" },
-  { program: 30, url: "/soundfonts/nota-guitar-distortion-v5.sf3" },
-  { program: 5029, url: "/soundfonts/nota-guitar-overdrive-v5.sf3" },
-  { program: 5030, url: "/soundfonts/nota-guitar-distortion-v5.sf3" },
+  // Овердрайв і дисторшн v6 (26.12, власник: «…они должны играть, никаких исскуственных ситнтезирований»): пресет
+  // загального банку, яким звучав v5, — це запис 0,69 с, а далі петля 22 мс (та сама хвиля по колу). Тепер звичайний
+  // звук (банк 0 і струни 41–46) — ноти, зіграні через СПРАВЖНІ педалі: набір EGFxSet (Pedroza, Meza, Roman 2022,
+  // CC BY 4.0) — Stratocaster, кожен лад кожної струни по 5 с; овердрайв — Boss BD-2 Blues Driver (звукознімач біля
+  // підставки), дисторшн — ProCo RAT 2 (середній + грифовий); далі — виміряний відгук справжньої колонки з
+  // мікрофонами (tools/sound/real/pedal.py, cab.py, tone.py). Перші 3,65 с — запис як є; довша нота дозвучує останньою
+  // секундою свого запису. Приглушення долонею (60–66) — записи EG-IPT цілком, без петлі. Пресет загального банку v5 —
+  // варіантом 7029, 7030 (банк 7, струни 53–58), v4 — як був (5029, 5030; банк 5, струни 47–52).
+  { program: 29, url: "/soundfonts/nota-guitar-overdrive-v6.sf3" },
+  { program: 30, url: "/soundfonts/nota-guitar-distortion-v6.sf3" },
+  { program: 5029, url: "/soundfonts/nota-guitar-overdrive-v6.sf3" },
+  { program: 5030, url: "/soundfonts/nota-guitar-distortion-v6.sf3" },
+  { program: 7029, url: "/soundfonts/nota-guitar-overdrive-v6.sf3" },
+  { program: 7030, url: "/soundfonts/nota-guitar-distortion-v6.sf3" },
   { program: EGUITAR_V3_BANK * 1000 + 29, url: "/soundfonts/nota-guitar-overdrive-v3.sf3", bank: EGUITAR_V3_BANK },
   { program: EGUITAR_V3_BANK * 1000 + 30, url: "/soundfonts/nota-guitar-distortion-v3.sf3", bank: EGUITAR_V3_BANK },
   { program: 1028, url: "/soundfonts/nota-legacy-guitar-v1.sf3" },
@@ -372,7 +463,11 @@ export const NOTA_OVERLAYS: { program: number; url: string; bank?: number }[] = 
   // записи разом (C4 — і E2 +20, і B3 +1); тепер один запис (стереопара) на клавішу й силу удару.
   // v3: тихий мі0 гудів під нотою (чулось октавою нижче) — інша черга запису й фільтр; межа
   // шарів сили удару була на mp (64|65, стрибок +11…+15 дБ) — тепер 56|57 і шари зведено.
-  { program: 32, url: "/soundfonts/nota-contrabass-pizz-v3.sf3" },
+  // v4 (27.12): University of Iowa MIS, смичкові 2012 року — кожна нота (до контроктави … фа-дієз першої) своїм записом, три
+  // сили щипка, струна тане сама (у v3 — 14 записів VSCO 2, угорі одна сила). Він же — піцикато контрабаса смичком (43).
+  // Попередній v3 — варіантом 7032 (банк 7 того самого файла). tools/sound/real/pizz.py, build-pizz.sh.
+  { program: 32, url: "/soundfonts/nota-contrabass-pizz-v4.sf3" },
+  { program: 7032, url: "/soundfonts/nota-contrabass-pizz-v4.sf3" },
   // v2: Karoryfer «Killer Bass» (CC0, з Discord SFZ GM Bank) — записано до1–ля4, два шари сили
   // удару. У v1 (FreePats) була записана лише одна октава, вище все розтягувалось (до4 = +21).
   // v3: межа шарів у v2 стояла на стандартній силі нот (72|73) — нота навмання ставала на 8 дБ
@@ -451,10 +546,15 @@ export const LEGACY_SOUNDS: { program: number; label: string; group: string; liv
   { program: 5052, label: "Хор жіночий — попередній запис v2", group: "Голоси", live: true },
   { program: 6052, label: "Хор чоловічий — попередній запис v2", group: "Голоси", live: true },
   { program: 1000, label: "Рояль — загальний банк (попередній)", group: "Клавішні", live: false },
+  { program: 7000, label: "Рояль — попередній запис v2 (нота до 6 с)", group: "Клавішні", live: true },
+  { program: 7001, label: "Світле фортепіано — попередній запис v2 (підняті верхи)", group: "Клавішні", live: true },
+  { program: 6000, label: "Рояль Kawai — попередній запис v2 (м'якший)", group: "Клавішні", live: true },
+  { program: 5000, label: "Піаніно — попередній запис v2 (Yamaha)", group: "Клавішні", live: true },
   { program: 1019, label: "Орган — перший запис (VCSL)", group: "Клавішні", live: true },
   { program: 1065, label: "Саксофон альт — загальний банк (попередній)", group: "Дерев'яні духові", live: false },
   { program: 1006, label: "Клавесин — загальний банк (попередній)", group: "Клавішні", live: false },
   { program: 1011, label: "Вібрафон — загальний банк (попередній)", group: "Інше", live: false },
+  { program: 1115, label: "Дерев'яна коробочка — загальний банк (попередня)", group: "Інше", live: false },
   { program: 1074, label: "Блокфлейта — загальний банк (попередня)", group: "Дерев'яні духові", live: false },
   { program: 1069, label: "Англійський ріжок — загальний банк (попередній)", group: "Дерев'яні духові", live: false },
   { program: 1072, label: "Флейта-пікколо — загальний банк (попередня)", group: "Дерев'яні духові", live: false },
@@ -482,14 +582,20 @@ export const LEGACY_SOUNDS: { program: number; label: string; group: string; liv
   { program: EGUITAR_V3_BANK * 1000 + 30, label: "Електрогітара (дисторшн) — попередній запис v3 (FreePats)", group: "Гітари", live: true },
   { program: 5029, label: "Електрогітара (овердрайв) — попередній запис v4 (EG-IPT)", group: "Гітари", live: true },
   { program: 5030, label: "Електрогітара (дисторшн) — попередній запис v4 (EG-IPT)", group: "Гітари", live: true },
+  { program: 7029, label: "Електрогітара (овердрайв) — загальний банк (попередній звук v5)", group: "Гітари", live: false },
+  { program: 7030, label: "Електрогітара (дисторшн) — загальний банк (попередній звук v5)", group: "Гітари", live: false },
   { program: 70025, label: "Гітара (метал) — попередній запис v1 (нота обривається)", group: "Гітари", live: true },
   { program: 70033, label: "Бас-гітара (пальцями) — попередній запис v1", group: "Гітари", live: true },
   { program: PREVIOUS_BANK_2 * 1000 + 33, label: "Бас-гітара (пальцями) — попередній запис v3", group: "Гітари", live: true },
   { program: 5033, label: "Бас-гітара (пальцями) — попередній запис v5 (акустична AB-95)", group: "Гітари", live: true },
   { program: 70034, label: "Бас-гітара (медіатором) — попередній запис v1", group: "Гітари", live: true },
+  { program: 7040, label: "Скрипка — загальний банк (попередній звук v7)", group: "Струнні", live: false },
   { program: 5040, label: "Скрипка — попередній запис v5", group: "Струнні", live: true },
+  { program: 7041, label: "Альт — загальний банк (попередній звук v7)", group: "Струнні", live: false },
   { program: 5041, label: "Альт — попередній запис v5", group: "Струнні", live: true },
+  { program: 7042, label: "Віолончель — загальний банк (попередній звук v7)", group: "Струнні", live: false },
   { program: 5042, label: "Віолончель — попередній запис v5", group: "Струнні", live: true },
+  { program: 7043, label: "Контрабас (смичок) — загальний банк (попередній звук v9)", group: "Струнні", live: false },
   { program: 5043, label: "Контрабас (смичок) — попередній запис v7", group: "Струнні", live: true },
   { program: 6040, label: "Скрипка — записи Айови (кожна нота, рівний звук, v6)", group: "Струнні", live: true },
   { program: 6042, label: "Віолончель — записи Айови (кожна нота, рівний звук, v6)", group: "Струнні", live: true },
@@ -507,6 +613,7 @@ export const LEGACY_SOUNDS: { program: number; label: string; group: string; liv
   { program: 70052, label: "Хор «а-а» — попередній запис v1", group: "Голоси", live: true },
   { program: 70053, label: "Голос «у-у» — попередній запис v1", group: "Голоси", live: true },
   { program: 70043, label: "Контрабас (смичок) — попередній запис v5", group: "Струнні", live: true },
+  { program: 7032, label: "Контрабас (щипком) — попередній запис v3", group: "Струнні", live: true },
   { program: 70032, label: "Контрабас (щипком) — попередній запис v1", group: "Струнні", live: true },
   { program: 5073, label: "Флейта — попередній запис v5", group: "Дерев'яні духові", live: true },
   { program: 6073, label: "Флейта — записи Айови (v6)", group: "Дерев'яні духові", live: true },
@@ -529,7 +636,12 @@ export const LEGACY_SOUNDS: { program: number; label: string; group: string; liv
   { program: 5058, label: "Туба — попередній запис v4 (TinySOL)", group: "Мідні духові", live: true },
   { program: (PREVIOUS_BANK_2 + 2) * 1000 + 58, label: "Туба — група, попередній запис v1 (нота починається повільніше)", group: "Мідні духові", live: true },
   { program: 70045, label: "Піцикато — попередній запис v1", group: "Струнні", live: true },
+  { program: 7046, label: "Арфа — попередній запис v2 (одна сила щипка)", group: "Струнні", live: true },
   { program: 70046, label: "Арфа — попередній запис v1 (довга нота обривається)", group: "Струнні", live: true },
+  { program: 7014, label: "Дзвони — попередній запис v1 (одна сила удару)", group: "Інше", live: true },
+  { program: 7009, label: "Дзвіночки — попередній запис v1 (одна сила удару)", group: "Інше", live: true },
+  { program: 7011, label: "Вібрафон — тверді палички, попередній запис v1", group: "Інше", live: true },
+  { program: 8011, label: "Вібрафон — смичком, попередній запис v1", group: "Інше", live: true },
   { program: 70047, label: "Литаври — попередній запис v1", group: "Інше", live: true },
 ]
 
@@ -544,8 +656,12 @@ export function baseProgram(program: number): number {
   return program >= VARIANT_STEP ? program % VARIANT_STEP : program
 }
 
-/** Номер банку (CC 0) для програми: звичайні — 0, варіанти — номер тисячі (1052 → банк 1). */
+/**
+ * Номер банку (CC 0) для програми: звичайні — 0, варіанти — номер тисячі (1052 → банк 1). «Окремі ноти» інструмента,
+ * що грає живими нотами (9040, 92052; lib/nota/live/packs.ts), — банк самого інструмента (скрипка — 0, жіночий хор — 2).
+ */
 export function bankOfProgram(program: number): number {
+  if (isNotesVariant(program)) program = notesProgram(program)
   return program >= VARIANT_STEP ? Math.floor(program / VARIANT_STEP) : 0
 }
 
@@ -593,7 +709,9 @@ export const LEGATO_TWIN: Record<number, number> = Object.fromEntries(
   // атаки, 0,158 → 0,137). Двійник (банк 10) у файлах лишився.
   // 85 і MALE_VOICE — сольний голос (15.12): співак, як і хор, не вступає наново на кожній ноті фрази.
   // Попередні хори v2 (15.12) — зі своїми двійниками, як і грали (банки 15 і 16 файлів v3).
-  [48, 49, 52, 53, 64, 65, 66, 67, FEMALE_CHOIR, MALE_CHOIR, PREVIOUS_FEMALE_CHOIR, PREVIOUS_MALE_CHOIR, 85, MALE_VOICE, 5040, 5041, 5042, 5043, 6040, 6042, 6043].map(
+  // 26.12: 40–43 — смичкові v8 (живі записи TinySOL): двійник починає той самий запис там, де звук дійшов до половини
+  // гучності, — нова нота фрази вступає без паузи, як у живого скрипаля (KRAISLER: провал 3–4 дБ, а не до тиші).
+  [40, 41, 42, 43, 48, 49, 52, 53, 64, 65, 66, 67, FEMALE_CHOIR, MALE_CHOIR, PREVIOUS_FEMALE_CHOIR, PREVIOUS_MALE_CHOIR, 85, MALE_VOICE, 5040, 5041, 5042, 5043, 6040, 6042, 6043].map(
     (p) => [p, p + 10000],
   ),
 )
@@ -718,9 +836,12 @@ export const GUITAR_STRINGS: Record<number, { open: number[]; strings: number; m
   28: { open: [64, 59, 55, 50, 45, 40], strings: 40, muted: 60, mutedStrings: 60 },
   29: { open: [64, 59, 55, 50, 45, 40], strings: 40, muted: 60, mutedStrings: 60, harmonicStrings: 80 },
   30: { open: [64, 59, 55, 50, 45, 40], strings: 40, muted: 60, mutedStrings: 60, harmonicStrings: 80 },
-  // Попередні овердрайв і дисторшн v4 (EG-IPT) у файлах v5: струни — банки 47–52, приглушення й флажолети — ті самі.
+  // Попередні овердрайв і дисторшн v4 (EG-IPT) у файлах v6: струни — банки 47–52, приглушення й флажолети — ті самі.
   5029: { open: [64, 59, 55, 50, 45, 40], strings: 46, muted: 60, mutedStrings: 60, harmonicStrings: 80 },
   5030: { open: [64, 59, 55, 50, 45, 40], strings: 46, muted: 60, mutedStrings: 60, harmonicStrings: 80 },
+  // Попередній звук v5 (пресет загального банку) у файлах v6: струни — банки 53–58, приглушення й флажолети — ті самі.
+  7029: { open: [64, 59, 55, 50, 45, 40], strings: 52, muted: 60, mutedStrings: 60, harmonicStrings: 80 },
+  7030: { open: [64, 59, 55, 50, 45, 40], strings: 52, muted: 60, mutedStrings: 60, harmonicStrings: 80 },
   [NYLON_V4_BANK * 1000 + 24]: { open: [64, 59, 55, 50, 45, 40], strings: NYLON_V4_BANK + 40, muted: NYLON_V4_BANK + 60, mutedStrings: NYLON_V4_BANK + 60 },
   [STEEL_V2_BANK * 1000 + 25]: { open: [64, 59, 55, 50, 45, 40], strings: STEEL_V2_BANK + 40, muted: STEEL_V2_BANK + 60 },
   [STEEL_V3_BANK * 1000 + 25]: { open: [64, 59, 55, 50, 45, 40], strings: STEEL_V3_BANK + 40, muted: STEEL_V3_BANK + 60, mutedStrings: STEEL_V3_BANK + 60 },
@@ -743,18 +864,56 @@ export const GUITAR_BY_STRING = true
  */
 export function guitarChannelPrograms(line: { stringChannels?: number[]; mutedChannel?: number }, program: number): { channel: number; program: number }[] {
   if (!line.stringChannels) return []
-  const cfg = bankOfProgram(program) === 0 ? GUITAR_STRINGS[program] : undefined
+  // Варіанти (5029 — попередній овердрайв, 57024 — нейлон v4…) мають свої банки струн у тому самому файлі. До 27.12 їх тут
+  // не було: у програмі варіант грав самим лише загальним пресетом — без запису кожної струни й без приглушення долонею.
+  const cfg = GUITAR_STRINGS[program]
   const muted = line.mutedChannel !== undefined ? [line.mutedChannel] : []
   if (!cfg) return [...line.stringChannels.slice(1), ...muted].map((channel) => ({ channel, program }))
-  const out = line.stringChannels.map((channel, i) => ({ channel, program: (cfg.strings + i + 1) * VARIANT_STEP + program }))
-  for (const channel of muted) out.push({ channel, program: cfg.muted * VARIANT_STEP + program })
+  const out = line.stringChannels.map((channel, i) => ({ channel, program: (cfg.strings + i + 1) * VARIANT_STEP + baseProgram(program) }))
+  for (const channel of muted) out.push({ channel, program: cfg.muted * VARIANT_STEP + baseProgram(program) })
   return out
+}
+
+/** Канал рядка: пресет на ньому, програма, чий файл записів цей пресет містить, і чи міняють пресет самі ноти. */
+export type LineChannel = {
+  channel: number
+  program: number
+  /** Програма в NOTA_OVERLAYS, чий файл потрібен каналу: струна гітари (41029) — у файлі самої гітари (29). */
+  file: number
+  /** Канал ударних: program — набір. */
+  kit?: boolean
+  /** Струна гітари: пресет міняють події посеред нот (приглушення долонею, флажолет, відкрита струна — midi.ts guitarTracks). */
+  switches?: boolean
+}
+
+/**
+ * Усі канали рядка з пресетами інструмента `program` (вибір мікшера; «окремі ноти» — теж): сам рядок, струни гітари,
+ * легато-двійник, прийоми гри. Один перелік для гри (applyMix), запису у файл і перевірок (tools/sound/live/doctest.ts).
+ * До 27.12 запис у файл складав свій — без програми самої гітари: її файл не довантажувався, і струни у WAV/MP3 грав
+ * загальний банк, хоч у програмі грали записи (знайдено звіркою звуку програми з розрахунком, appcmp.py).
+ */
+export function lineChannels(
+  line: { channel: number; kit?: boolean; twinChannel?: number; stringChannels?: number[]; mutedChannel?: number; techChannels?: Partial<Record<Technique, number>> },
+  program: number,
+): LineChannel[] {
+  if (line.kit) return [{ channel: line.channel, program, file: kitOverlayProgram(program), kit: true }]
+  // «Окремі ноти» інструмента, що грає живими нотами (9040), — та сама програма банку (40).
+  const own = notesProgram(program)
+  const main: LineChannel = { channel: line.channel, program: own, file: own }
+  const strings = guitarChannelPrograms(line, own).map((g): LineChannel => ({ ...g, file: own, switches: true }))
+  const twin: LineChannel[] = line.twinChannel === undefined ? [] : [{ channel: line.twinChannel, program: LEGATO_TWIN[own] ?? own, file: own }]
+  // Прийом — пресет того самого файла (22040) або окремий інструмент зі своїм (піцикато оркестру — 45, контрабаса — 32).
+  const techs = techniqueChannelPrograms(line, own).map((g): LineChannel => ({ ...g, file: bankOfProgram(g.program) === 0 ? g.program : own }))
+  // Перша струна — на каналі самого рядка.
+  return [...(strings.some((g) => g.channel === line.channel) ? [] : [main]), ...strings, ...twin, ...techs]
 }
 
 export const CHOIR_SECTION_SOUNDS: { program: number; label: string; group: string }[] = [
   { program: FEMALE_CHOIR, label: "Хор жіночий", group: "Голоси" },
+  { program: notesVariant(FEMALE_CHOIR), label: "Хор жіночий — окремі ноти (попередній звук)", group: "Голоси" },
   { program: PREVIOUS_FEMALE_CHOIR, label: "Хор жіночий — попередній запис v2", group: "Голоси" },
   { program: MALE_CHOIR, label: "Хор чоловічий", group: "Голоси" },
+  { program: notesVariant(MALE_CHOIR), label: "Хор чоловічий — окремі ноти (попередній звук)", group: "Голоси" },
   { program: PREVIOUS_MALE_CHOIR, label: "Хор чоловічий — попередній запис v2", group: "Голоси" },
 ]
 
@@ -804,6 +963,11 @@ export function choirSection(doc: NotaDoc, part: NotaPart, staff: StaffDef, role
  * undefined — грати, як у нотах.
  */
 export function voiceSection(part: NotaPart, staff: StaffDef, role: string): number | undefined {
+  // «Окремі ноти» цього голосу (9085) — так само: чоловікові — окремі ноти чоловічого голосу.
+  if (part.program === notesVariant(85)) {
+    const male = voiceSection({ ...part, program: 85 }, staff, role)
+    return male === undefined ? undefined : notesVariant(male)
+  }
   if (part.kit || part.program !== 85) return undefined
   const r = role.replace(/\d+$/, "")
   if (r === "T" || r === "B" || r === "Bar") return MALE_VOICE
@@ -839,25 +1003,46 @@ export function brassSection(doc: NotaDoc, part: NotaPart): number | undefined {
   return brass >= 3 ? 2000 + part.program : undefined
 }
 
+/** Назва партії бас-кларнета мовами, якими підписують партитури («Bass Clarinet», «B. Cl.», «Бас-кларнет», «Bassklarinette»…). */
+const BASS_CLARINET_NAME = /bass\s*clar|\bb\.\s*cl\b|\bbs\.?\s*cl\b|бас[- ]?кларнет|басов\S*\s+кларнет|bassklarinette|clarinette\s+basse|clarinetto\s+basso|clarone|clarinete\s+bajo/i
+
+/**
+ * Партія кларнета з назвою «Bass Clarinet» — бас-кларнет (26.12): у General MIDI його немає, тож файли пишуть йому
+ * програму кларнета, і партія звучала записом кларнета, опущеним на октаву, — іншим інструментом. Не чіпає партію,
+ * якій інструмент вибрала людина (NotaPart.auto === false). undefined — грати, як у нотах.
+ */
+export function reedSection(part: NotaPart): number | undefined {
+  if (part.kit || part.auto === false || part.program !== 71) return undefined
+  return BASS_CLARINET_NAME.test(part.name ?? "") ? BASS_CLARINET : undefined
+}
+
 /** Інструменти, які найчастіше потрібні для гімнів і хорових партитур (програма GM з нуля). */
 export const INSTRUMENTS: { program: number; label: string; group: string }[] = [
   { program: 52, label: "Хор «а-а»", group: "Голоси" },
+  { program: NOTES_OFFSET + 52, label: "Хор «а-а» — окремі ноти (попередній звук)", group: "Голоси" },
   { program: 70052, label: "Хор «а-а» — попередній запис v1", group: "Голоси" },
   { program: 1052, label: "Хор «а-а» — загальний банк (попередній)", group: "Голоси" },
   { program: 53, label: "Голос «у-у»", group: "Голоси" },
+  { program: NOTES_OFFSET + 53, label: "Голос «у-у» — окремі ноти (попередній звук)", group: "Голоси" },
   { program: 70053, label: "Голос «у-у» — попередній запис v1", group: "Голоси" },
   { program: 1053, label: "Голос «у-у» — загальний банк (попередній)", group: "Голоси" },
   ...(CHOIR_SECTIONS ? CHOIR_SECTION_SOUNDS : []),
   { program: 54, label: "Синтезований голос", group: "Голоси" },
   { program: 85, label: "Голос (соло)", group: "Голоси" },
   { program: MALE_VOICE, label: "Голос (соло) — чоловічий", group: "Голоси" },
+  { program: NOTES_OFFSET + 85, label: "Голос (соло) — окремі ноти (попередній звук)", group: "Голоси" },
+  { program: notesVariant(MALE_VOICE), label: "Голос (соло) — чоловічий, окремі ноти (попередній звук)", group: "Голоси" },
   { program: 5085, label: "Голос (соло) — попередній (синтезатор)", group: "Голоси" },
   { program: 0, label: "Рояль", group: "Клавішні" },
+  { program: 7000, label: "Рояль — попередній запис v2 (нота до 6 с)", group: "Клавішні" },
   { program: 1000, label: "Рояль — загальний банк (попередній)", group: "Клавішні" },
   { program: 1, label: "Світле фортепіано", group: "Клавішні" },
-  { program: 3000, label: "Рояль Kawai (м'якший)", group: "Клавішні" },
+  { program: 7001, label: "Світле фортепіано — попередній запис v2 (підняті верхи)", group: "Клавішні" },
+  { program: 3000, label: "Рояль Kawai", group: "Клавішні" },
+  { program: 6000, label: "Рояль Kawai — попередній запис v2 (м'якший)", group: "Клавішні" },
   { program: 1001, label: "Світле фортепіано — загальний банк (попереднє)", group: "Клавішні" },
-  { program: 2000, label: "Піаніно (Yamaha)", group: "Клавішні" },
+  { program: 2000, label: "Піаніно", group: "Клавішні" },
+  { program: 5000, label: "Піаніно — попередній запис v2 (Yamaha)", group: "Клавішні" },
   { program: 19, label: "Орган (церковний)", group: "Клавішні" },
   { program: 1019, label: "Орган — перший запис (VCSL)", group: "Клавішні" },
   { program: 16, label: "Орган (електро)", group: "Клавішні" },
@@ -872,24 +1057,33 @@ export const INSTRUMENTS: { program: number; label: string; group: string }[] = 
   { program: 23, label: "Баян", group: "Клавішні" },
   { program: 1023, label: "Баян — загальний банк (попередній)", group: "Клавішні" },
   { program: 40, label: "Скрипка", group: "Струнні" },
+  { program: NOTES_OFFSET + 40, label: "Скрипка — окремі ноти (попередній звук)", group: "Струнні" },
+  { program: 7040, label: "Скрипка — загальний банк (попередній звук v7)", group: "Струнні" },
   { program: 5040, label: "Скрипка — попередній запис v5", group: "Струнні" },
   { program: 6040, label: "Скрипка — записи Айови (кожна нота, рівний звук, v6)", group: "Струнні" },
   { program: PREVIOUS_BANK_2 * 1000 + 40, label: "Скрипка — попередній запис v4 (тихіша)", group: "Струнні" },
   { program: 70040, label: "Скрипка — попередній запис v2", group: "Струнні" },
   { program: 41, label: "Альт", group: "Струнні" },
+  { program: NOTES_OFFSET + 41, label: "Альт — окремі ноти (попередній звук)", group: "Струнні" },
+  { program: 7041, label: "Альт — загальний банк (попередній звук v7)", group: "Струнні" },
   { program: 5041, label: "Альт — попередній запис v5", group: "Струнні" },
   { program: PREVIOUS_BANK_2 * 1000 + 41, label: "Альт — попередній запис v4 (тихіший, нота починається повільніше)", group: "Струнні" },
   { program: 70041, label: "Альт — попередній запис v2", group: "Струнні" },
   { program: 42, label: "Віолончель", group: "Струнні" },
+  { program: NOTES_OFFSET + 42, label: "Віолончель — окремі ноти (попередній звук)", group: "Струнні" },
+  { program: 7042, label: "Віолончель — загальний банк (попередній звук v7)", group: "Струнні" },
   { program: 5042, label: "Віолончель — попередній запис v5", group: "Струнні" },
   { program: 6042, label: "Віолончель — записи Айови (кожна нота, рівний звук, v6)", group: "Струнні" },
   { program: PREVIOUS_BANK_2 * 1000 + 42, label: "Віолончель — попередній запис v4 (тихіша)", group: "Струнні" },
   { program: 70042, label: "Віолончель — попередній запис v2", group: "Струнні" },
   { program: 43, label: "Контрабас (смичок)", group: "Струнні" },
+  { program: NOTES_OFFSET + 43, label: "Контрабас (смичок) — окремі ноти (попередній звук)", group: "Струнні" },
+  { program: 7043, label: "Контрабас (смичок) — загальний банк (попередній звук v9)", group: "Струнні" },
   { program: 5043, label: "Контрабас (смичок) — попередній запис v7", group: "Струнні" },
   { program: 6043, label: "Контрабас (смичок) — записи Айови (кожна нота, рівний звук, v8)", group: "Струнні" },
   { program: 70043, label: "Контрабас (смичок) — попередній запис v5", group: "Струнні" },
   { program: 32, label: "Контрабас (щипком)", group: "Струнні" },
+  { program: 7032, label: "Контрабас (щипком) — попередній запис v3", group: "Струнні" },
   { program: 70032, label: "Контрабас (щипком) — попередній запис v1", group: "Струнні" },
   { program: 48, label: "Струнний оркестр", group: "Струнні" },
   { program: PREVIOUS_BANK_2 * 1000 + 48, label: "Струнний оркестр — попередній запис v4 (тихіший, нота починається повільніше)", group: "Струнні" },
@@ -900,6 +1094,7 @@ export const INSTRUMENTS: { program: number; label: string; group: string }[] = 
   { program: 45, label: "Піцикато", group: "Струнні" },
   { program: 70045, label: "Піцикато — попередній запис v1", group: "Струнні" },
   { program: 46, label: "Арфа", group: "Струнні" },
+  { program: 7046, label: "Арфа — попередній запис v2 (одна сила щипка)", group: "Струнні" },
   { program: 70046, label: "Арфа — попередній запис v1 (довга нота обривається)", group: "Струнні" },
   { program: 24, label: "Гітара (нейлон)", group: "Гітари" },
   { program: 70024, label: "Гітара (нейлон) — попередній запис v2", group: "Гітари" },
@@ -921,10 +1116,12 @@ export const INSTRUMENTS: { program: number; label: string; group: string }[] = 
   { program: EGUITAR_V3_BANK * 1000 + 28, label: "Електрогітара (приглушена) — попередній запис v1 (чиста нота, що швидко згасає)", group: "Гітари" },
   { program: 1028, label: "Електрогітара (приглушена) — загальний банк (попередня)", group: "Гітари" },
   { program: 29, label: "Електрогітара (овердрайв)", group: "Гітари" },
+  { program: 7029, label: "Електрогітара (овердрайв) — загальний банк (попередній звук v5)", group: "Гітари" },
   { program: 5029, label: "Електрогітара (овердрайв) — попередній запис v4 (EG-IPT)", group: "Гітари" },
   { program: EGUITAR_V3_BANK * 1000 + 29, label: "Електрогітара (овердрайв) — попередній запис v3 (FreePats)", group: "Гітари" },
   { program: 70029, label: "Електрогітара (овердрайв) — попередній запис v1", group: "Гітари" },
   { program: 30, label: "Електрогітара (дисторшн)", group: "Гітари" },
+  { program: 7030, label: "Електрогітара (дисторшн) — загальний банк (попередній звук v5)", group: "Гітари" },
   { program: 5030, label: "Електрогітара (дисторшн) — попередній запис v4 (EG-IPT)", group: "Гітари" },
   { program: EGUITAR_V3_BANK * 1000 + 30, label: "Електрогітара (дисторшн) — попередній запис v3 (FreePats)", group: "Гітари" },
   { program: 70030, label: "Електрогітара (дисторшн) — попередній запис v1", group: "Гітари" },
@@ -939,6 +1136,7 @@ export const INSTRUMENTS: { program: number; label: string; group: string }[] = 
   { program: 72, label: "Флейта-пікколо", group: "Дерев'яні духові" },
   { program: 1072, label: "Флейта-пікколо — загальний банк (попередня)", group: "Дерев'яні духові" },
   { program: 73, label: "Флейта", group: "Дерев'яні духові" },
+  { program: NOTES_OFFSET + 73, label: "Флейта — окремі ноти (попередній звук)", group: "Дерев'яні духові" },
   { program: 5073, label: "Флейта — попередній запис v5", group: "Дерев'яні духові" },
   { program: 6073, label: "Флейта — записи Айови (v6)", group: "Дерев'яні духові" },
   { program: 70073, label: "Флейта — попередній запис v1", group: "Дерев'яні духові" },
@@ -946,51 +1144,68 @@ export const INSTRUMENTS: { program: number; label: string; group: string }[] = 
   { program: 74, label: "Блокфлейта", group: "Дерев'яні духові" },
   { program: 1074, label: "Блокфлейта — загальний банк (попередня)", group: "Дерев'яні духові" },
   { program: 68, label: "Гобой", group: "Дерев'яні духові" },
+  { program: NOTES_OFFSET + 68, label: "Гобой — окремі ноти (попередній звук)", group: "Дерев'яні духові" },
   { program: 1068, label: "Гобой — рівний звук (попередній)", group: "Дерев'яні духові" },
   { program: 5068, label: "Гобой — попередній запис v4", group: "Дерев'яні духові" },
   { program: 69, label: "Англійський ріжок", group: "Дерев'яні духові" },
+  { program: NOTES_OFFSET + 69, label: "Англійський ріжок — окремі ноти (попередній звук)", group: "Дерев'яні духові" },
   { program: 1069, label: "Англійський ріжок — загальний банк (попередній)", group: "Дерев'яні духові" },
   { program: 71, label: "Кларнет", group: "Дерев'яні духові" },
+  { program: NOTES_OFFSET + 71, label: "Кларнет — окремі ноти (попередній звук)", group: "Дерев'яні духові" },
   { program: 1071, label: "Кларнет — рівний звук (попередній)", group: "Дерев'яні духові" },
   { program: 5071, label: "Кларнет — попередній запис v5", group: "Дерев'яні духові" },
   { program: PREVIOUS_BANK_2 * 1000 + 71, label: "Кларнет — попередній запис v4 (нота починається повільніше)", group: "Дерев'яні духові" },
+  { program: BASS_CLARINET, label: "Бас-кларнет", group: "Дерев'яні духові" },
   { program: 70, label: "Фагот", group: "Дерев'яні духові" },
+  { program: NOTES_OFFSET + 70, label: "Фагот — окремі ноти (попередній звук)", group: "Дерев'яні духові" },
   { program: 1070, label: "Фагот — рівний звук (попередній)", group: "Дерев'яні духові" },
   { program: 64, label: "Саксофон сопрано", group: "Дерев'яні духові" },
   { program: 65, label: "Саксофон альт", group: "Дерев'яні духові" },
+  { program: NOTES_OFFSET + 65, label: "Саксофон альт — окремі ноти (попередній звук)", group: "Дерев'яні духові" },
   { program: 1065, label: "Саксофон альт — загальний банк (попередній)", group: "Дерев'яні духові" },
   { program: 66, label: "Саксофон тенор", group: "Дерев'яні духові" },
   { program: 2066, label: "Саксофон тенор — живе вібрато й стакато (VCSL)", group: "Дерев'яні духові" },
   { program: 67, label: "Саксофон баритон", group: "Дерев'яні духові" },
+  { program: NOTES_OFFSET + 67, label: "Саксофон баритон — окремі ноти (попередній звук)", group: "Дерев'яні духові" },
   { program: 22, label: "Губна гармоніка", group: "Дерев'яні духові" },
   { program: 1022, label: "Губна гармоніка — загальний банк (попередня)", group: "Дерев'яні духові" },
   { program: 56, label: "Труба", group: "Мідні духові" },
+  { program: NOTES_OFFSET + 56, label: "Труба — окремі ноти (попередній звук)", group: "Мідні духові" },
   { program: 5056, label: "Труба — попередній запис v3", group: "Мідні духові" },
   { program: 70056, label: "Труба — попередній запис v1", group: "Мідні духові" },
   { program: 2056, label: "Труба — група", group: "Мідні духові" },
   { program: 57, label: "Тромбон", group: "Мідні духові" },
+  { program: NOTES_OFFSET + 57, label: "Тромбон — окремі ноти (попередній звук)", group: "Мідні духові" },
   { program: 5057, label: "Тромбон — попередній запис v3", group: "Мідні духові" },
   { program: 70057, label: "Тромбон — попередній запис v1", group: "Мідні духові" },
   { program: 2057, label: "Тромбон — група", group: "Мідні духові" },
   { program: 58, label: "Туба", group: "Мідні духові" },
+  { program: NOTES_OFFSET + 58, label: "Туба — окремі ноти (попередній звук)", group: "Мідні духові" },
   { program: 70058, label: "Туба — попередній запис v1", group: "Мідні духові" },
   { program: PREVIOUS_BANK_2 * 1000 + 58, label: "Туба — попередній запис v3 (нота починається повільніше)", group: "Мідні духові" },
   { program: 5058, label: "Туба — попередній запис v4 (TinySOL)", group: "Мідні духові" },
   { program: 2058, label: "Туба — група", group: "Мідні духові" },
   { program: (PREVIOUS_BANK_2 + 2) * 1000 + 58, label: "Туба — група, попередній запис v1 (нота починається повільніше)", group: "Мідні духові" },
   { program: 60, label: "Валторна", group: "Мідні духові" },
+  { program: NOTES_OFFSET + 60, label: "Валторна — окремі ноти (попередній звук)", group: "Мідні духові" },
   { program: 70060, label: "Валторна — попередній запис v1", group: "Мідні духові" },
   { program: 2060, label: "Валторна — група", group: "Мідні духові" },
   { program: 61, label: "Мідна група", group: "Мідні духові" },
   { program: 1061, label: "Мідна група — загальний банк (попередня)", group: "Мідні духові" },
   { program: 14, label: "Дзвони", group: "Інше" },
+  { program: 7014, label: "Дзвони — попередній запис v1 (одна сила удару)", group: "Інше" },
   { program: 9, label: "Дзвіночки", group: "Інше" },
+  { program: 7009, label: "Дзвіночки — попередній запис v1 (одна сила удару)", group: "Інше" },
   { program: 11, label: "Вібрафон", group: "Інше" },
   { program: 2011, label: "Вібрафон — м'які палички", group: "Інше" },
   { program: 3011, label: "Вібрафон — смичком", group: "Інше" },
+  { program: 7011, label: "Вібрафон — тверді палички, попередній запис v1", group: "Інше" },
+  { program: 8011, label: "Вібрафон — смичком, попередній запис v1", group: "Інше" },
   { program: 1011, label: "Вібрафон — загальний банк (попередній)", group: "Інше" },
   { program: 47, label: "Литаври", group: "Інше" },
   { program: 70047, label: "Литаври — попередній запис v1", group: "Інше" },
+  { program: 115, label: "Дерев'яна коробочка", group: "Інше" },
+  { program: 1115, label: "Дерев'яна коробочка — загальний банк (попередня)", group: "Інше" },
 ]
 
 /**
@@ -1145,11 +1360,14 @@ export type Register = {
 
 /** Регістр звучання інструмента (клавіші MIDI звучання). */
 export function instrumentRegister(program: number): Register {
+  program = notesProgram(program)
   // Жіночий і чоловічий хор — у своєму діапазоні, а не «хору загалом» (C4).
   if (program === FEMALE_CHOIR || program === PREVIOUS_FEMALE_CHOIR) return { root: 64, low: 53, high: 88 }
   if (program === MALE_CHOIR || program === PREVIOUS_MALE_CHOIR) return { root: 48, low: 38, high: 70 }
   // Баритон VocalSet співав від сі великої до соль першої (47–67).
   if (program === MALE_VOICE) return { root: 48, low: 41, high: 67 }
+  // Бас-кларнет: записи — від ре-бемоль великої октави; звичайна теситура — велика й мала октави.
+  if (program === BASS_CLARINET) return { root: 45, low: 37, high: 74 }
   const base = baseProgram(program)
   const r = REGISTERS.find(([a, b]) => base >= a && base <= b)
   return r ? { root: r[2], low: r[3], high: r[4] } : { root: 60, low: 21, high: 108 }
@@ -1357,6 +1575,9 @@ function voiceDemo(lines: number[][], regs: Register[]): { who: number[]; k: num
  * вибір дасть живий звук.
  */
 export function isLiveInstrument(program: number): boolean {
+  // Живі ноти — записи живих виконань; їхній варіант «окремі ноти» — як сам інструмент банку.
+  if (livePack(program)) return true
+  if (isNotesVariant(program)) return NOTA_OVERLAYS.some((o) => o.program === notesProgram(program))
   const legacy = LEGACY_SOUNDS.find((v) => v.program === program)
   if (legacy) return legacy.live
   // Попередні набори ударних (128064, 128065) — свої файли, але це набори загального синтезаторного банку, не записи.
@@ -1422,15 +1643,29 @@ export function soundPackOf(program: number): string {
  * іншими виправленими інструментами теж»): видно, що звук новий. Попередні звуки — окремими варіантами.
  */
 export function soundVersion(program: number): string | null {
+  if (livePack(program)) return `v${LIVE_VERSION}`
+  if (isNotesVariant(program)) return null
   if (LEGACY_SOUNDS.some((v) => v.program === program)) return null
   const o = NOTA_OVERLAYS.find((x) => x.program === program)
   const m = o ? /-v(\d+)\.sf[23]$/.exec(o.url) : null
   return m ? `v${m[1]}` : null
 }
 
-export function instrumentOption(label: string, program: number): string {
+/**
+ * Чи грає інструмент живими нотами (lib/nota/live): партія складається з нот, які зіграли живі музиканти у справжніх
+ * виконаннях, — з їхніми переходами, подихом і паузами, а не з окремо записаних нот.
+ */
+export function isLivePlay(program: number): boolean {
+  return livePack(program) !== undefined
+}
+
+/** Позначка живих нот у списках (словом — щоб було видно, що звук новий; перекладається в lib/dicts). */
+export const LIVE_PLAY_WORD = "жива гра"
+
+export function instrumentOption(label: string, program: number, livePlay = LIVE_PLAY_WORD): string {
   if (!isLiveInstrument(program)) return label
   const v = soundVersion(program)
+  if (isLivePlay(program)) return `${label} ♪ ${livePlay} ${v}`
   return v ? `${label} ♪ ${v}` : `${label} ♪`
 }
 
@@ -1559,7 +1794,8 @@ const BASS_CLEF = new Set([32, 33, 34, 35, 36, 37, 38, 39, 42, 43, 57, 58, 70, 4
 const OCTAVE_CLEF = new Set([60, 65, 71, 24, 25, 26, 27, 28, 29, 30, 31])
 
 export function clefForProgram(program: number): "G" | "F" | "G8" {
-  if (program === MALE_CHOIR || program === PREVIOUS_MALE_CHOIR || program === MALE_VOICE) return "F"
+  program = notesProgram(program)
+  if (program === MALE_CHOIR || program === PREVIOUS_MALE_CHOIR || program === MALE_VOICE || program === BASS_CLARINET) return "F"
   const p = baseProgram(program)
   if (BASS_CLEF.has(p)) return "F"
   if (OCTAVE_CLEF.has(p)) return "G8"

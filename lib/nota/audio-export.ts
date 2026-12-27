@@ -20,20 +20,32 @@
  */
 
 import { CHURCH_IR, HALL_AMOUNT, HALL_LOW_CUT, hallImpulse, makePresence } from "@/lib/songbook-synth"
-import { NOTA_OVERLAYS, kitOverlayProgram, selectProgram } from "@/lib/nota/instruments"
+import { NOTA_OVERLAYS, selectProgram, type LineChannel } from "@/lib/nota/instruments"
+import type { Target } from "@/lib/nota/live/engine"
+import { renderLive } from "@/lib/nota/live/player"
+import { lineSource, livePack } from "@/lib/nota/live/packs"
+import { volumeGain } from "@/lib/nota/live/level"
 
 export type AudioFormat = "wav" | "mp3"
 
-/** Стан однієї партії в мікшері програвача — щоб файл звучав так само, як гра. */
-export type ChannelMix = {
-  /** Канал MIDI цієї партії. */
-  channel: number
-  program: number
+/** Канал партії (instruments.ts lineChannels) зі станом мікшера програвача — щоб файл звучав так само, як гра. */
+export type ChannelMix = LineChannel & {
   muted: boolean
   /** 1 — як записано. */
   gain: number
-  /** Канал ударних: program — програма набору, записи шукаємо за ключем набору (kitOverlayProgram). */
-  kit?: boolean
+}
+
+/** Живий рядок (toMidi `live`) зі станом мікшера: його звичайні ноти грає рушій живих нот (lib/nota/live). */
+export type LiveMix = {
+  line: number
+  program: number
+  /** Гучність каналу (CC 7) і панорама (CC 10) рядка. */
+  volume: number
+  pan: number
+  voices: Target[][]
+  muted: boolean
+  /** Гучність у мікшері: 1 — як записано. */
+  gain: number
 }
 
 export type RenderRequest = {
@@ -50,6 +62,8 @@ export type RenderRequest = {
   hall?: number
   /** Присутність, дБ на 3 кГц (lib/nota/mix.ts); типово 0. */
   presence?: number
+  /** Живі рядки: у midi їхніх звичайних нот немає — звук дає рушій живих нот, з тим самим темпом, мікшером і залом. */
+  live?: LiveMix[]
 }
 
 /** 44 100 — звичайна частота для WAV і MP3; більша тут нічого не дала б. */
@@ -129,6 +143,28 @@ export async function renderScore(req: RenderRequest): Promise<Track> {
   const total = Math.max(SAMPLE_RATE, Math.ceil(seconds * SAMPLE_RATE))
   const left = new Float32Array(total)
   const right = new Float32Array(total)
+  // Живі рядки рахуються тим часом у своїх потоках (lib/nota/live): ті самі ноти, темп, гучність і панорама.
+  let liveDone = 0
+  let synthDone = 0
+  const liveLines = (req.live ?? []).filter((l) => !l.muted && l.gain > 0 && l.voices.some((v) => v.length))
+  const tell = () => report(0.08 + 0.72 * (liveLines.length ? Math.min(synthDone, 0.5 + 0.5 * liveDone) : synthDone))
+  const liveSound = liveLines.length
+    ? (async () => {
+        const specs = liveLines.flatMap((l) => {
+          const pack = livePack(l.program)
+          return pack ? [{ id: l.line, ...lineSource(pack), voices: l.voices, level: volumeGain(l.volume) * l.gain, pan: l.pan }] : []
+        })
+        return renderLive(specs, { SR: SAMPLE_RATE, rate: seq.playbackRate, end: seq.duration + TAIL_SECONDS * seq.playbackRate }, (p) => {
+          liveDone = p
+          tell()
+        })
+      })()
+    : null
+  // Помилку живих рядків не губимо, але й не кидаємо посеред рахунку синтезатора.
+  const liveResult = liveSound?.then(
+    (v) => ({ ok: true as const, v }),
+    (e: unknown) => ({ ok: false as const, e }),
+  )
   let last = performance.now()
   for (let i = 0; i < total; i += QUANTUM) {
     seq.processTick()
@@ -138,8 +174,21 @@ export async function renderScore(req: RenderRequest): Promise<Track> {
     // ні ходу роботи, ні того, що взагалі щось відбувається.
     if (performance.now() - last > 250) {
       last = performance.now()
-      report(0.08 + 0.72 * (i / total))
+      synthDone = i / total
+      tell()
       await pause()
+    }
+  }
+  synthDone = 1
+  if (liveResult) {
+    const got = await liveResult
+    if (!got.ok) throw got.e instanceof Error ? got.e : new Error("Живі ноти не порахувались")
+    if (got.v) {
+      const n = Math.min(total, got.v.left.length)
+      for (let i = 0; i < n; i++) {
+        left[i] += got.v.left[i]
+        right[i] += got.v.right[i]
+      }
     }
   }
   report(0.8)
@@ -151,7 +200,7 @@ export async function renderScore(req: RenderRequest): Promise<Track> {
 
 /** Банки живих інструментів для тих програм, що звучать (мовчазні партії не качаємо); bank — зсув банку. */
 function overlayUrls(channels: ChannelMix[]): { url: string; bank?: number }[] {
-  const wanted = new Set(channels.filter((c) => !c.muted).map((c) => (c.kit ? kitOverlayProgram(c.program) : c.program)))
+  const wanted = new Set(channels.filter((c) => !c.muted).map((c) => c.file))
   const out: { url: string; bank?: number }[] = []
   for (const o of NOTA_OVERLAYS) if (wanted.has(o.program) && !out.some((x) => x.url === o.url && x.bank === o.bank)) out.push({ url: o.url, ...(o.bank ? { bank: o.bank } : {}) })
   return out

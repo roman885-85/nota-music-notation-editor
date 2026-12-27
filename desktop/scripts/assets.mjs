@@ -32,7 +32,12 @@ const copies = [
   // файлах (tools/sound/iowa/rebank-strings.sh). Флейта v7: звичайний звук — попередній запис v5, Айова — варіантом
   // (tools/sound/iowa/rebank-winds.sh). Туба v5: звичайний звук — знову v3 (VSCO), v4 (TinySOL) — варіантом
   // (tools/sound/rebank-tuba.sh).
-  ...["violin-v7", "viola-v7", "cello-v7", "contrabass-v9", "trumpet-v4", "trombone-v4", "oboe-v5", "clarinet-v6", "flute-v7", "tuba-v5"].map(
+  // Смичкові v8 і контрабас v10 (26.12): звичайний звук банку — довгі записи окремих нот TinySOL (кожна клавіша, три
+  // сили, живе вібрато музиканта); попередні звуки — варіантами в тих самих файлах (tools/sound/live/README.md).
+  // Бас-кларнет v1 (26.12): окремий інструмент — записи Айови (tools/sound/iowa/build.sh bassclarinet).
+  // Піцикато скрипки, альта, віолончелі (у тих самих файлах) і контрабас щипком v4 (27.12, +25 МБ): записи Айови, кожна
+  // нота, три сили щипка (tools/sound/real/build-pizz.sh).
+  ...["violin-v8", "viola-v8", "cello-v8", "contrabass-v10", "contrabass-pizz-v4", "trumpet-v4", "trombone-v4", "oboe-v5", "clarinet-v6", "bass-clarinet-v1", "english-horn-v2", "flute-v7", "tuba-v5"].map(
     (f) => [`soundfonts/nota-${f}.sf3`, `soundfonts/nota-${f}.sf3`],
   ),
   // Сольний голос із записів співаків VocalSet (15.12, 0,6 МБ): жіночий і чоловічий, попередній синтезатор — у тому
@@ -42,12 +47,27 @@ const copies = [
   // Singing Dataset; попередній v2 — у тих самих файлах (src/main/main.ts CHOIR_FILES, tools/sound/csd/README.md).
   ["soundfonts/nota-choir-female-v3.sf3", "soundfonts/nota-choir-female-v3.sf3"],
   ["soundfonts/nota-choir-male-v3.sf3", "soundfonts/nota-choir-male-v3.sf3"],
-  // Овердрайв і дисторшн v5 (15.12, 12 МБ): звичайний звук — загальний банк, записи EG-IPT v4 — варіантом
-  // (src/main/main.ts GUITAR_FILES, tools/sound/rebank-guitars.sh).
-  ["soundfonts/nota-guitar-overdrive-v5.sf3", "soundfonts/nota-guitar-overdrive-v5.sf3"],
-  ["soundfonts/nota-guitar-distortion-v5.sf3", "soundfonts/nota-guitar-distortion-v5.sf3"],
+  // Електрогітари (26.12, 44 МБ): овердрайв і дисторшн v6 — ноти через справжні педалі (EGFxSet), пресет загального
+  // банку v5 і записи EG-IPT v4 — варіантами в тих самих файлах; чиста й джазова v5, «приглушена» v3 — приглушення
+  // долонею записами цілком, без петлі (src/main/main.ts GUITAR_FILES, tools/sound/real/build-guitars.sh).
+  ...["overdrive-v6", "distortion-v6", "clean-v5", "jazz-v5", "muted-v3"].map((f) => [`soundfonts/nota-guitar-${f}.sf3`, `soundfonts/nota-guitar-${f}.sf3`]),
+  // Роялі, піаніно й арфа v3 (26.12, ~118 МБ): записи цілком — нота звучить, скільки звучала струна; рояль — 9 шарів
+  // сили удару, «світле фортепіано» — ті самі ноти, вдарені сильніше, піаніно — Knight (45 записаних нот), арфа — дві
+  // сили щипка. Попередні записи v2 — варіантами в тих самих файлах (src/main/main.ts KEYS_FILES,
+  // tools/sound/real/build-keys.sh).
+  ...["piano-v3", "piano-upright-v3", "piano-kawai-v3", "harp-v3"].map((f) => [`soundfonts/nota-${f}.sf3`, `soundfonts/nota-${f}.sf3`]),
+  // Вібрафон, дзвіночки й дзвони v2 (27.12, ~27 МБ): кожна пластина своїм записом, дві сили удару, нота тане сама;
+  // попередні записи v1 — варіантами в тих самих файлах (src/main/main.ts MALLET_FILES, tools/sound/real/build-keys.sh).
+  ...["vibraphone-v2", "glockenspiel-v2", "bells-v2"].map((f) => [`soundfonts/nota-${f}.sf3`, `soundfonts/nota-${f}.sf3`]),
   // Бас пальцями v6 (15.12): звичайний звук — «Thunderbird», AB-95 v5 — варіантом (tools/sound/rebank-bass.sh).
   ["soundfonts/nota-bass-finger-v6.sf3", "soundfonts/nota-bass-finger-v6.sf3"],
+  // Ударні v2, литаври v4, дерев'яна коробочка (26.12, ~48 МБ) — у самій програмі: клавіші установок, які досі грав
+  // загальний банк, — тепер справжні записи; литаври — три сили удару й повтори; коробочка — записи замість 0,04 с
+  // загального банку (src/main/main.ts DRUM_FILES, tools/sound/drums/README.md). Попередні набори загального банку
+  // (64, 65) — теж тут: без них вибір «попередній звук» узяв би перший-ліпший записаний набір.
+  ...["drums-pearl-v2", "drums-zeppelin-v2", "drums-muldjord-v2", "drums-bop-v2", "drums-rods-v2", "drums-hand-v2", "drums-orchestra-v2", "drums-legacy-v1", "drums-legacy-orch-v1", "timpani-v4", "woodblock-v1", "legacy-perc-v1"].map(
+    (f) => [`soundfonts/nota-${f}.sf3`, `soundfonts/nota-${f}.sf3`],
+  ),
   // мініатюри відеоуроків для довідки «Відеоуроки й посібник» (самі відео — на сайті); ~2 МБ
   ["media/nota/thumbs", "media/nota/thumbs"],
 ]
@@ -57,6 +77,17 @@ for (const [from, to] of copies) {
   await mkdir(dirname(join(out, to)), { recursive: true })
   await cp(src, join(out, to), { recursive: true })
 }
+// Живі ноти (26.12, власник: «Встраивай»; lib/nota/live): пакети записів живих виконань (~330 МБ), звуковий модуль і
+// перелік пакетів — у самій програмі, бо сайту з доповненнями немає. Перелік пишеться з того, що справді поклали:
+// інструмент, чийого пакета немає, грає банком, як раніше (lib/nota/live/player.ts liveAvailable).
+{
+  const live = join(pub, "live")
+  await mkdir(join(out, "live"), { recursive: true })
+  const packs = (await readdir(live)).filter((f) => /^nota-live-[a-z]+-v\d+\.nlp$/.test(f)).sort()
+  if (!packs.length) throw new Error(`немає пакетів живих нот у ${live} (tools/sound/live/README.md)`)
+  for (const f of [...packs, ...(await readdir(live)).filter((f) => /^nota-live-processor-v\d+\.js$/.test(f))]) await cp(join(live, f), join(out, "live", f))
+  await writeFile(join(out, "live", "index.json"), JSON.stringify({ packs }))
+}
 await cp(join(here, "build", "icon.png"), join(out, "icon.png"))
 
 // Ліцензії: власні тексти (licenses/) і ті, що лежать у самих бібліотеках.
@@ -64,7 +95,9 @@ const lic = join(out, "licenses")
 await cp(join(here, "licenses"), lic, { recursive: true })
 const packages = ["react", "react-dom", "lucide-react", "tailwind-merge", "clsx", "spessasynth_core", "@fontsource/jost", "@fontsource/cormorant-garamond", "pdfjs-dist"]
 // тексти ліцензій записів для звукових доповнень (самі набори завантажуються з сайту)
-for (const f of ["nota-guitar-egipt.LICENSE.txt", "nota-guitar-steel-v3.LICENSE.txt", "nota-guitar-steel-v4.LICENSE.txt", "nota-tinysol.LICENSE.txt", "nota-iowa.LICENSE.txt", "nota-vocalset.LICENSE.txt", "nota-csd.LICENSE.txt"]) await cp(join(pub, "soundfonts", f), join(lic, f))
+for (const f of ["nota-guitar-egipt.LICENSE.txt", "nota-guitar-egfx.LICENSE.txt", "nota-piano.LICENSE.txt", "nota-guitar-steel-v3.LICENSE.txt", "nota-guitar-steel-v4.LICENSE.txt", "nota-tinysol.LICENSE.txt", "nota-iowa.LICENSE.txt", "nota-vocalset.LICENSE.txt", "nota-csd.LICENSE.txt", "nota-drums.LICENSE.txt"]) await cp(join(pub, "soundfonts", f), join(lic, f))
+// живі ноти: чиї записи й що з ними зроблено
+await cp(join(pub, "live", "nota-live.LICENSE.txt"), join(lic, "nota-live.LICENSE.txt"))
 // шрифти URW (точне читання PDF за набором — для шрифтів, не вкладених у PDF; tools/scan/urw)
 await cp(join(here, "..", "tools/scan/urw/OFL.txt"), join(lic, "URW-fonts-OFL.txt"))
 for (const pkg of packages) {
@@ -90,18 +123,37 @@ const notes = `Nota — нотний редактор церкви «Відро�
 - Флейта-пікколо (у самій програмі) — записи VS Chamber Orchestra 2 Community Edition (Versilian Studios). CC0 1.0
   (CC0-1.0.txt). https://github.com/sgossner/VSCO-2-CE (змінено: петлі, коротший подих на початку однієї ноти,
   стиснено; попередній звук пікколо — з GeneralUser GS 2.0.3).
-- Оркестр (у самій програмі: скрипка, альт, віолончель, контрабас, флейта, гобой, кларнет, труба, тромбон, туба) —
-  гобой, кларнет, труба, тромбон і варіанти скрипки, віолончелі, контрабаса й флейти — University of Iowa Electronic
-  Music Studios, MIS: «may be used for any projects, without restrictions» (nota-iowa.LICENSE.txt).
-  theremin.music.uiowa.edu/MIS.html. Звичайний звук смичкових — GeneralUser GS 2.0.3 (GeneralUser-GS-LICENSE.txt),
-  флейти, туби й попередні смичкові — VS Chamber Orchestra 2 Community Edition (CC0 1.0); попередня туба v4 — TinySOL
-  (CC BY 4.0, nota-tinysol.LICENSE.txt).
+- Жива гра (у самій програмі: скрипка, альт, віолончель, контрабас, флейта, гобой, англійський ріжок, кларнет,
+  бас-кларнет, фагот, саксофони альт і баритон, валторна, труба, тромбон, туба) — ноти з записів живих виконань:
+  URMP (B. Li, X. Liu, K. Dinesh, Z. Duan, G. Sharma; University of Rochester), CC0 1.0, doi:10.5061/dryad.ng3r749;
+  ChoraleBricks (S. Balke, A. Berndt, M. Müller; TISMIR 2025), CC BY 4.0, doi:10.5281/zenodo.20849469
+  (nota-live.LICENSE.txt). Змінено: записи нарізано на ноти, зведено в моно, стиснено Opus; нічого не синтезується.
+- Живий спів (у самій програмі): хор — Choral Singing Dataset (H. Cuesta, E. Gómez, A. Martorell, F. Loáiciga; ICMPC
+  2018), CC BY 4.0, doi:10.5281/zenodo.1286570; голос (соло) — VocalSet (J. Wilkins, P. Seetharaman, A. Wahl, B. Pardo;
+  ISMIR 2018), CC BY 4.0, doi:10.5281/zenodo.1442513 (nota-live.LICENSE.txt). Змінено так само; чотирьох співаків
+  кожної хорової партії зведено разом. Живі ноти розпаковує opus-decoder (MIT, opus-decoder-LICENSE.txt) з бібліотекою
+  libopus (BSD, Xiph.Org).
+- Оркестр, окремі ноти (у самій програмі: скрипка, альт, віолончель, контрабас, флейта, гобой, кларнет, бас-кларнет,
+  труба, тромбон, туба) — гобой, кларнет, бас-кларнет, труба, тромбон, піцикато скрипки, альта й віолончелі, контрабас
+  щипком і варіанти скрипки, віолончелі, контрабаса й флейти — University of Iowa Electronic Music Studios, MIS: «may be used for any projects, without restrictions»
+  (nota-iowa.LICENSE.txt). theremin.music.uiowa.edu/MIS.html. Звичайний звук смичкових — довгі окремі ноти TinySOL
+  (CC BY 4.0, nota-tinysol.LICENSE.txt); попередні звуки смичкових — GeneralUser GS 2.0.3
+  (GeneralUser-GS-LICENSE.txt) і VS Chamber Orchestra 2 Community Edition (CC0 1.0), якою звучать і флейта з тубою;
+  попередня туба v4 — TinySOL.
 - Голос (соло; у самій програмі) — VocalSet (Julia Wilkins, Prem Seetharaman, Alison Wahl, Bryan Pardo; ISMIR 2018).
   CC BY 4.0 (nota-vocalset.LICENSE.txt), https://zenodo.org/records/1442513 (змінено: ноти одного співака
   вирізано з гам і довгих нот, висоту виправлено, петлі, два шари сили, стиснено; попередній голос — GeneralUser GS).
-- Рояль (доповнення) — Salamander Grand Piano V3 (Yamaha C5), записав Alexander Holm. CC BY 3.0,
-  https://creativecommons.org/licenses/by/3.0/ — archive.org/details/SalamanderGrandPianoV3
-  (змінено: 5 шарів сили удару з 16, записи вкорочено до 6 с, стиснено).
+- Рояль і світле фортепіано (у самій програмі) — Salamander Grand Piano V3 (Yamaha C5), записав Alexander Holm;
+  зведення FLAC — FreePats. CC BY 3.0, https://creativecommons.org/licenses/by/3.0/ —
+  freepats.zenvoid.org/Piano/acoustic-grand-piano.html (nota-piano.LICENSE.txt; змінено: 9 шарів сили удару з 16,
+  тиша перед ударом обрізана, кінець ноти — із затиханням, гучність записів зведено, стиснено; попередній запис v2 —
+  5 шарів, ноти вкорочено до 6 с, у світлому фортепіано — еквалайзер).
+- Рояль Kawai, піаніно Knight і концертна арфа (у самій програмі) — Versilian Community Sample Library (Versilian
+  Studios), CC0 1.0 (CC0-1.0.txt): записи як є (nota-piano.LICENSE.txt); попереднє піаніно v2 — Yamaha (VCSL).
+- Вібрафон і дзвіночки (у самій програмі) — University of Iowa Electronic Music Studios, MIS: «may be used for any
+  projects, without restrictions» (nota-iowa.LICENSE.txt); дзвони, вібрафон м'якими паличками й попередні записи всіх
+  трьох — Versilian Community Sample Library (Versilian Studios), CC0 1.0 (CC0-1.0.txt). Змінено: нарізано на ноти,
+  зрізано інфразвук кімнати, підстроєно, зведено гучність, стиснено; нічого не синтезується.
 - Хор (доповнення) — хор-ансамбль із записів «Concert Choir» банку GeneralUser GS 2.0.3 (S. Christian
   Collins; змінено: сусідні записи шарами, розстройка, панорама, еквалайзер). GeneralUser-GS-LICENSE.txt.
 - Хор жіночий і чоловічий (у самій програмі) — записи хорових груп Sonatina Symphonic Orchestra (Mattias
@@ -121,10 +173,18 @@ const notes = `Nota — нотний редактор церкви «Відро�
   doi:10.5281/zenodo.10159492). CC BY 4.0 (nota-guitar-steel-v4.LICENSE.txt). Металева гітара (Fender) —
   Ella Gitauru 5 (Malaclypse the Younger). MIT (nota-guitar-steel-v3.LICENSE.txt). Електрогітари, овердрайв і
   дисторшн — набір EG-IPT (M. Fiorini, N. Brochec, J. Borg, R. Pasini; doi:10.5281/zenodo.15205644). CC BY 4.0
-  (nota-guitar-egipt.LICENSE.txt). Овердрайв і дисторшн v5 (у самій програмі): звичайний звук обох — запис овердрайву
-  GeneralUser GS 2.0.3, приглушення долонею, флажолети й попередній звук v4 — записи EG-IPT.
-- Ударні установки (доповнення) — AVL Drumkits (Glen MacArthur; github.com/x42/avldrums.lv2), CC BY-SA 3.0, і
-  MuldjordKit (DrumGizmo, FreePats), CC BY 4.0.
+  (nota-guitar-egipt.LICENSE.txt). Овердрайв і дисторшн v6 (у самій програмі): звичайний звук — ноти через справжні
+  педалі Boss BD-2 і ProCo RAT 2 з набору EGFxSet (H. Pedroza, G. Meza, I. R. Roman, 2022; doi:10.5281/zenodo.7044411),
+  CC BY 4.0 (nota-guitar-egfx.LICENSE.txt; змінено: додано виміряний відгук колонки з мікрофонами, ноту, довшу за
+  запис, продовжено її останньою секундою, зведено гучність, стиснено); приглушення долонею, флажолети й попередній
+  звук v4 — записи EG-IPT; попередній звук v5 — запис овердрайву GeneralUser GS 2.0.3.
+- Ударні (у самій програмі: установки, ручна перкусія, оркестрові ударні, литаври, дерев'яна коробочка) —
+  AVL Drumkits (Glen MacArthur; github.com/x42/avldrums.lv2), CC BY-SA 3.0,
+  https://creativecommons.org/licenses/by-sa/3.0/ (файли наборів із цими записами поширюються на тих самих умовах);
+  MuldjordKit (Lars Muldjord, DrumGizmo; зведення FreePats), CC BY 4.0; перкусія, оркестрові ударні, литаври й
+  коробочка — Versilian Community Sample Library (Versilian Studios), CC0 1.0 (CC0-1.0.txt). Клавіші, яким вільного
+  запису немає (27–30, 32–34, 65–66, 78–79, 85–87), — GeneralUser GS 2.0.3. Що з записами зроблено —
+  nota-drums.LICENSE.txt. Нічого не синтезується.
 - Саксофони (доповнення) — MTG Solo Saxophones (Music Technology Group, Universitat Pompeu Fabra;
   github.com/sfzinstruments/MTG.SoloSax). CC BY 4.0.
 - Акордеон, баян, туба й група туб (доповнення) — TinySOL: записи Ircam (Studio On Line, 1996–1999); набір

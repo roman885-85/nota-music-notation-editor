@@ -9,14 +9,18 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { getEngine, HALL_AMOUNT, loadBank, loadOverlays, markSong, setHall, setPresence, songReady, type Engine } from "@/lib/songbook-synth"
+import { getEngine, HALL_AMOUNT, loadBank, loadOverlays, markSong, setHall, setPresence, songReady, wantLive, type Engine } from "@/lib/songbook-synth"
 import { ensembleMix } from "@/lib/nota/mix"
-import { toMidi, soundLines, phraseHint, pedalChoice, versePlan, type SoundLine, type Timeline } from "@/lib/nota/midi"
+import { toMidi, soundLines, chosenProgram, phraseHint, pedalChoice, versePlan, type SoundLine, type Timeline } from "@/lib/nota/midi"
 import { pedalInstrument } from "@/lib/nota/perform"
 import { renderFile, type AudioFormat } from "@/lib/nota/audio-export"
 import type { NotaDoc } from "@/lib/nota/types"
-import { LEGATO_TWIN, NOTA_BANKS, bankOfProgram, demoVoices, guitarChannelPrograms, instrumentPhrase, kitOverlayProgram, selectProgram, techniqueChannelPrograms } from "@/lib/nota/instruments"
+import { NOTA_BANKS, demoVoices, instrumentPhrase, kitOverlayProgram, lineChannels, selectProgram } from "@/lib/nota/instruments"
 import { PreviewPlayer, tryNotes, demoNotes, kitNotes, KIT_CHANNEL, TRY_CHANNEL, DEMO_CHANNELS } from "@/lib/nota/preview-notes"
+import { lineSource, livePack, notesProgram } from "@/lib/nota/live/packs"
+import { volumeGain } from "@/lib/nota/live/level"
+import { liveAvailable, liveDebug, livePlayerFor, type LivePlayer, type LiveStatus } from "@/lib/nota/live/player"
+import type { Target } from "@/lib/nota/live/engine"
 
 /** base — інструмент партії в самих нотах; якщо його змінили там, змінюється й звук (якщо в мікшері не вибрано інший). */
 export type LineState = { on: boolean; solo: boolean; volume: number; program: number; base: number }
@@ -128,6 +132,77 @@ function previewFor(eng: Engine): PreviewPlayer {
   return previewer.player
 }
 /**
+ * Проба інструмента, що грає живими нотами: готовий звук фрази (lib/nota/live) одним буфером. Одна на сторінку —
+ * нова проба чи гра гасять попередню.
+ */
+let audition: { src: AudioBufferSourceNode; gain: GainNode } | null = null
+function stopAudition() {
+  const a = audition
+  if (!a) return
+  audition = null
+  try {
+    // коротке згасання — без клацання
+    const t = a.gain.context.currentTime
+    a.gain.gain.setValueAtTime(a.gain.gain.value, t)
+    a.gain.gain.linearRampToValueAtTime(0, t + 0.06)
+    a.src.stop(t + 0.08)
+  } catch {
+    // уже зупинено
+  }
+}
+/**
+ * Зіграти фрази живими нотами: кожен голос — одноголоса мелодія (ноти в секундах). Повертає функцію «пуск»
+ * (звук уже пораховано) або null, якщо живі ноти тут не працюють.
+ */
+async function prepareAudition(eng: Engine, voices: { program: number; notes: Target[]; pan?: number }[]): Promise<(() => void) | null> {
+  if (!eng.liveModule || !eng.presence || !voices.length) return null
+  const live = livePlayerFor(eng.ctx, eng.presence)
+  if (!live) return null
+  const end = Math.max(...voices.flatMap((v) => v.notes.map((n) => n.t + n.d))) + 0.9
+  const lines = voices.flatMap((v, i) => {
+    const pack = livePack(v.program)
+    return pack ? [{ id: i, ...lineSource(pack), voices: [v.notes], level: volumeGain(100), pan: v.pan ?? 64 }] : []
+  })
+  if (!lines.length) return null
+  // Пакети одного робітника — разом; різних інструментів — кожен у свого (він уже тримає записи).
+  const byUrl = new Map<string, typeof lines>()
+  for (const l of lines) (byUrl.get(l.url) ?? byUrl.set(l.url, []).get(l.url)!).push(l)
+  const parts = await Promise.all([...byUrl.values()].map((list) => live.render({ SR: eng.ctx.sampleRate, rate: 1, end, lines: list })))
+  const n = Math.max(...parts.map((p) => p.left.length))
+  const buf = eng.ctx.createBuffer(2, n, eng.ctx.sampleRate)
+  const L = buf.getChannelData(0)
+  const R = buf.getChannelData(1)
+  for (const p of parts)
+    for (let i = 0; i < p.left.length; i++) {
+      L[i] += p.left[i]
+      R[i] += p.right[i]
+    }
+  return () => {
+    stopAudition()
+    const src = eng.ctx.createBufferSource()
+    src.buffer = buf
+    const gain = eng.ctx.createGain()
+    src.connect(gain)
+    gain.connect(eng.presence!)
+    src.start()
+    audition = { src, gain }
+    src.onended = () => {
+      if (audition?.src === src) audition = null
+    }
+  }
+}
+/**
+ * Фраза проби для інструмента, що грає живими нотами: ті самі ноти, що й у звичайної проби, але мелодією — три ноти
+ * зв'язно й довга (в акорді — верхня): живий музикант веде один голос, і чути саме перехід від ноти до ноти.
+ */
+function liveTryNotes(run: number[], chord: number[]): Target[] {
+  const out: Target[] = run.map((p, i) => ({ t: 0.05 + i * 0.36, d: 0.36, p, v: 92 }))
+  const last = chord.length ? chord[chord.length - 1] : run[run.length - 1]
+  if (last !== undefined) out.push({ t: 0.05 + run.length * 0.36, d: 1.3, p: last, v: 86 })
+  return out
+}
+
+/**
  * Черга проб: кожна «послухати» чи демонстрація бере свій номер. Поки вантажиться запис
  * інструмента, людина могла вже вибрати інший (стрілками в списку мікшера) — тоді звучить
  * лише остання, а не та, чий запис довантажився пізніше.
@@ -136,6 +211,34 @@ let previewTurn = 0
 
 function lineKey(l: SoundLine): string {
   return l.label
+}
+
+let holdSeq = 0
+/**
+ * Притримати секвенсор і дочекатись, поки звуковий потік це підтвердить. На «пауза» він відповідає луною, і коли
+ * сторінка зайнята (велика партитура малюється по 2 с на кадр), луна приходить уже після нашого «грати» — сторінка
+ * тоді вважає, що гра стоїть, хоча вона йде, і за пів секунди показує «Грати» під музику (26.12, перевірка на
+ * партитурі з 34 рядків: раз на кілька спроб). Тому слідом за паузою ставимо те саме місце: відповідь на це
+ * («timeChange») іде тим самим каналом і вже після луни паузи — її й чекаємо (не довше 3 с).
+ */
+function pauseSettled(eng: Engine, at: number): Promise<void> {
+  return new Promise((resolve) => {
+    const id = `nota-hold-${++holdSeq}`
+    let done = false
+    const finish = () => {
+      if (done) return
+      done = true
+      clearTimeout(timer)
+      eng.seq.eventHandler.removeEvent("timeChange", id)
+      resolve()
+    }
+    const timer = setTimeout(finish, 3000)
+    eng.seq.eventHandler.addEvent("timeChange", id, (time: number) => {
+      if (Math.abs(time - at) < 1e-6) finish()
+    })
+    eng.seq.pause()
+    eng.seq.currentTime = at
+  })
 }
 
 export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
@@ -162,6 +265,29 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
   }, [])
   const [playingIds, setPlayingIds] = useState<string[]>([])
   const [playingKeys, setPlayingKeys] = useState<{ key: number; line: number }[]>([])
+  /**
+   * Живі ноти (lib/nota/live; власник 26.12: «Встраивай»): інструменти, чиї пакети записів живих виконань є в
+   * програмі, — їхні звичайні ноти грає рушій живих нот, а не банк. null — ще не знаємо чи живих нот тут немає
+   * (тоді все грає, як раніше).
+   */
+  const [livePrograms, setLivePrograms] = useState<number[] | null>(null)
+  useEffect(() => {
+    let alive = true
+    wantLive()
+    void liveAvailable().then((p) => {
+      if (alive && p.length) setLivePrograms(p)
+    })
+    return () => {
+      alive = false
+    }
+  }, [])
+  const liveRef = useRef<LivePlayer | null>(null)
+  /** Кожна «Грати», «Пауза» й «Стоп» — новий номер: те, що чекало на готовність звуку, бачить, що його вже не чекають. */
+  const turnRef = useRef(0)
+  /** Гру притримано, поки рахується звук живих рядків (перемотування, новий темп). */
+  const holdRef = useRef(false)
+  /** Скільки станів поспіль звуковий потік живих нот не бачить секвенсора. */
+  const unhookedRef = useRef(0)
   const engRef = useRef<Engine | null>(null)
   const loadedRef = useRef<string>("")
   const timelineRef = useRef<Timeline | null>(null)
@@ -194,9 +320,10 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
       const next: Record<string, LineState> = {}
       for (const l of lines) {
         const old = prev[lineKey(l)]
+        const program = chosenProgram(l)
         // Рядок буквених акордів — як вибрано минулого разу (кнопка «Акорди»), решта — увімкнено.
-        if (!old) next[lineKey(l)] = { on: l.chords ? readPlayerPrefs().chords !== false : true, solo: false, volume: 1, program: l.program, base: l.program }
-        else if (old.base !== l.program) next[lineKey(l)] = { ...old, program: old.program === old.base ? l.program : old.program, base: l.program }
+        if (!old) next[lineKey(l)] = { on: l.chords ? readPlayerPrefs().chords !== false : true, solo: false, volume: 1, program, base: program }
+        else if (old.base !== program) next[lineKey(l)] = { ...old, program: old.program === old.base ? program : old.program, base: program }
         else next[lineKey(l)] = old
       }
       return next
@@ -245,12 +372,14 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
   const built = useMemo(() => {
     if (!doc) return null
     try {
-      return toMidi(doc, { repeats: state.repeats, verses: state.verses, metronome: state.metronome, countIn: state.countIn, programs: programsRef.current, humanize: true, pedal: state.pedal })
+      return toMidi(doc, { repeats: state.repeats, verses: state.verses, metronome: state.metronome, countIn: state.countIn, programs: programsRef.current, humanize: true, pedal: state.pedal, live: livePrograms ?? false })
     } catch {
       return null
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [doc, state.repeats, state.verses, state.metronome, state.countIn, state.pedal, shiftKey, pedalKey, programsKey])
+  }, [doc, state.repeats, state.verses, state.metronome, state.countIn, state.pedal, shiftKey, pedalKey, programsKey, livePrograms])
+  const builtRef = useRef(built)
+  builtRef.current = built
 
   /** Куплетів у нотах (для кнопки «Усі куплети»): не залежить від того, чи ввімкнено їх. */
   const verseCount = useMemo(() => {
@@ -269,62 +398,119 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
 
   /** Які записи живих інструментів потрібні мікшеру: програми партій, для ударних — ключ набору. */
   const overlayPrograms = useCallback(() => {
-    const kits = new Set(lines.filter((l) => l.kit).map(lineKey))
-    const out = Object.entries(mixRef.current).map(([label, m]) => (kits.has(label) ? kitOverlayProgram(m.program) : m.program))
-    // Прийом, що грається окремим інструментом зі своїм файлом (піцикато оркестру — 45, контрабаса — 32).
-    for (const l of lines) {
+    const out = lines.flatMap((l) => {
       const m = mixRef.current[lineKey(l)]
-      if (!m || l.kit) continue
-      for (const g of techniqueChannelPrograms(l, m.program)) if (bankOfProgram(g.program) === 0 && g.program !== m.program) out.push(g.program)
-    }
+      return m ? lineChannels(l, m.program).map((c) => c.file) : []
+    })
+    // Метроном і відлік клацають коробочкою 10-го каналу (lib/nota/midi.ts). Є ударний рядок — це коробочка його
+    // набору; немає — на каналі стандартний набір, і без його записів клацав би загальний банк (26.12: «никаких
+    // исскуственных ситнтезирований» — коробочка набору тепер запис).
+    if ((state.metronome || state.countIn) && !lines.some((l) => l.kit)) out.push(kitOverlayProgram(0))
     return out
-  }, [lines])
+  }, [lines, state.metronome, state.countIn])
   const overlayProgramsRef = useRef(overlayPrograms)
   overlayProgramsRef.current = overlayPrograms
 
+  /**
+   * Канали струн гітари → інструмент, що на них стоїть. Пресет такого каналу міняють самі ноти: приглушення долонею,
+   * флажолет і відкрита струна — різні пресети однієї струни (midi.ts guitarTracks). Тож ці канали не «замкнені» й без
+   * потреби не переставляються. До 27.12 замикались і вони — і приглушені ноти та флажолети в програмі грали відкритою
+   * струною, хоч записи приглушення в банку є.
+   */
+  const stringsRef = useRef(new Map<number, number>())
+
+  /** reselect — поставити інструмент і на струни гітари, навіть якщо він той самий (банк додано: канали скинуто). */
   const applyMix = useCallback(
-    (eng: Engine) => {
+    (eng: Engine, reselect = false) => {
       const anySolo = Object.values(mixRef.current).some((m) => m.solo)
       for (const l of lines) {
         const m = mixRef.current[lineKey(l)]
-        const ch = eng.synth.midiChannels[l.channel]
-        if (!ch || !m) continue
-        ch.setSystemParameter("isMuted", !m.on || (anySolo && !m.solo))
-        ch.setSystemParameter("gain", m.volume)
-        // Інструмент — одразу на канал, а не лише в наново зібраний MIDI:
-        // інакше зміна під час гри не чутна до наступного запуску (ноти вже
-        // звучать зі старою програмою, а події зміни лишилися на початку MIDI).
-        // Синтезатор на сторінці спільний зі старим програвачем MIDI (пісенник,
-        // «Ноти»), а той «замикає» інструмент на каналі (applyPart) — тоді зміна
-        // програми мовчки ігнорується. Тож спершу розмикаємо.
-        ch.setSystemParameter("presetLock", false)
-        selectProgram(eng.synth, l.channel, m.program)
-        // І замикаємо: події зміни програми з самого MIDI (на початку й після перемотування)
-        // інакше повертали каналу старий інструмент — «інструменти плутались».
-        ch.setSystemParameter("presetLock", true)
-        // Канал легато-двійника рядка (п. 66): той самий мікшер, інструмент — двійник вибраного.
-        const twin = l.twinChannel !== undefined ? eng.synth.midiChannels[l.twinChannel] : undefined
-        if (twin && l.twinChannel !== undefined) {
-          twin.setSystemParameter("isMuted", !m.on || (anySolo && !m.solo))
-          twin.setSystemParameter("gain", m.volume)
-          twin.setSystemParameter("presetLock", false)
-          selectProgram(eng.synth, l.twinChannel, LEGATO_TWIN[m.program] ?? m.program)
-          twin.setSystemParameter("presetLock", true)
-        }
-        // Гітара по струнах (п. 70): кожна струна — свій канал і свій запис; мікшер — на всі.
-        // Канали прийомів гри (стакато, тремоло, піцикато, сурдина) — пресети прийомів вибраного інструмента.
-        for (const g of [...guitarChannelPrograms(l, m.program), ...techniqueChannelPrograms(l, m.program)]) {
-          const c = eng.synth.midiChannels[g.channel]
-          if (!c) continue
-          c.setSystemParameter("isMuted", !m.on || (anySolo && !m.solo))
-          c.setSystemParameter("gain", m.volume)
-          c.setSystemParameter("presetLock", false)
-          selectProgram(eng.synth, g.channel, g.program)
-          c.setSystemParameter("presetLock", true)
+        if (!m) continue
+        // Рядок, струни гітари, легато-двійник, прийоми гри: той самий мікшер — на всі канали рядка.
+        for (const c of lineChannels(l, m.program)) {
+          const ch = eng.synth.midiChannels[c.channel]
+          if (!ch) continue
+          ch.setSystemParameter("isMuted", !m.on || (anySolo && !m.solo))
+          ch.setSystemParameter("gain", m.volume)
+          // Інструмент — одразу на канал, а не лише в наново зібраний MIDI:
+          // інакше зміна під час гри не чутна до наступного запуску (ноти вже
+          // звучать зі старою програмою, а події зміни лишилися на початку MIDI).
+          // Синтезатор на сторінці спільний зі старим програвачем MIDI (пісенник,
+          // «Ноти»), а той «замикає» інструмент на каналі (applyPart) — тоді зміна
+          // програми мовчки ігнорується. Тож спершу розмикаємо.
+          ch.setSystemParameter("presetLock", false)
+          if (c.switches) {
+            if (!reselect && stringsRef.current.get(c.channel) === c.program) continue
+            stringsRef.current.set(c.channel, c.program)
+            selectProgram(eng.synth, c.channel, c.program)
+            continue
+          }
+          selectProgram(eng.synth, c.channel, c.program)
+          // І замикаємо: події зміни програми з самого MIDI (на початку й після перемотування)
+          // інакше повертали каналу старий інструмент — «інструменти плутались».
+          ch.setSystemParameter("presetLock", true)
         }
       }
+      // Живі рядки — той самий мікшер: гучність, вимкнення, «соло».
+      const live = liveRef.current
+      const liveLines = builtRef.current?.live
+      if (live && liveLines)
+        live.setMix(
+          liveLines.map((l) => {
+            const m = mixRef.current[l.label]
+            return { line: l.line, gain: !m ? 1 : !m.on || (anySolo && !m.solo) ? 0 : m.volume }
+          }),
+        )
     },
     [lines],
+  )
+
+  /**
+   * Гра йде, а звуку живих рядків у цьому місці ще немає (перемотали, змінили темп чи ноти): секвенсор притримуємо,
+   * доки звук не порахується, і пускаємо далі — усі інструменти вступають разом.
+   */
+  const holdForLive = useCallback((eng: Engine, live: LivePlayer) => {
+    if (holdRef.current || stateRef.current.status !== "playing" || eng.seq.paused) {
+      liveDebug("hold-skip", { hold: holdRef.current, status: stateRef.current.status, paused: eng.seq.paused })
+      return
+    }
+    holdRef.current = true
+    busyRef.current++
+    const turn = turnRef.current
+    const at = eng.seq.currentTime
+    void Promise.all([pauseSettled(eng, at), live.ready(at, "hold").catch(() => false)]).then(() => {
+      busyRef.current--
+      holdRef.current = false
+      if (turn !== turnRef.current || engRef.current !== eng || stateRef.current.status !== "playing") return
+      if (eng.seq.paused) eng.seq.play()
+    })
+  }, [])
+
+  /** Передати живим нотам партитуру й мікшер (двигун уже є). Повертає програвач живих нот, якщо він тут працює. */
+  const syncLive = useCallback(
+    (eng: Engine): LivePlayer | null => {
+      const b = builtRef.current
+      if (!eng.liveModule || !eng.presence || !b) return null
+      // Живих рядків немає й не було — потоки живих нот не заводимо.
+      if (!b.live.length && !liveRef.current) return null
+      const live = livePlayerFor(eng.ctx, eng.presence)
+      if (!live) return null
+      liveRef.current = live
+      live.onStatus = (s: LiveStatus) => {
+        // Секвенсора синтезатора не знайдено (кілька станів поспіль — не випадковість) — живі ноти тут не грають:
+        // повертаємо ці партії банкам.
+        if (!s.hooked && live.active && s.gen > 0) {
+          if (++unhookedRef.current >= 6) setLivePrograms((p) => (p ? null : p))
+        } else {
+          unhookedRef.current = 0
+          if (s.playing === eng.seq.paused) liveDebug("mirror", { playing: s.playing, paused: eng.seq.paused, status: stateRef.current.status, hold: holdRef.current, busy: busyRef.current })
+          if (s.under) holdForLive(eng, live)
+        }
+      }
+      live.setScore(b.live, stateRef.current.tempo / 100, b.timeline.duration)
+      return live
+    },
+    [holdForLive],
   )
 
   useEffect(() => {
@@ -340,7 +526,9 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
       .then(() => {
         busyRef.current--
         if (engRef.current !== eng) return
-        applyMix(eng)
+        // Додали банк — синтезатор скинув канали: ноти зараз завантажаться наново (continueReady), а до того струни
+        // гітари теж мають грати вибраним інструментом.
+        applyMix(eng, !songReady(eng, loadedRef.current))
         continueReadyRef.current(at)
       })
     applyMix(eng)
@@ -356,6 +544,7 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
     if (eng.song && loadedRef.current && eng.song.key !== loadedRef.current && busyRef.current === 0) {
       setPlayingIds([])
       setPlayingKeys([])
+      liveDebug("tick-foreign", { song: eng.song.key, loaded: loadedRef.current })
       if (stateRef.current.status === "playing") stateRef.current = { ...stateRef.current, status: "paused" }
       setState((s) => (s.status === "playing" ? { ...s, status: "paused" } : s))
       return
@@ -396,6 +585,7 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
         // паузу задовго до того, як міняє пісню) — пауза там, де були, а не стрибок на початок.
         if (eng.seq.isFinished || t >= tl.duration - 1) ended = true
         else {
+          liveDebug("tick-stalled", { t, busy: busyRef.current })
           setPlayingIds([])
           setPlayingKeys([])
           if (stateRef.current.status === "playing") stateRef.current = { ...stateRef.current, status: "paused", position: t }
@@ -406,6 +596,7 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
     } else stillRef.current = { time: t, frames: 0 }
     // Кінець п'єси — стоп і на початок.
     if (ended) {
+      liveDebug("tick-ended", { t, duration: tl.duration, finished: eng.seq.isFinished })
       eng.seq.pause()
       eng.seq.currentTime = 0
       setState((s) => ({ ...s, status: "idle", position: 0 }))
@@ -459,6 +650,14 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
         // що двигун стоїть, і за пів секунди скидав гру на початок (12.12: «мінус» пісенника грав, а
         // ноти на тій самій сторінці забирали двигун). Тепер луна приходить, поки ноти вантажаться.
         eng.seq.pause()
+        // Струни гітари розмикаємо ДО завантаження: їхні пресети ставлять самі ноти — і на початку, і після перемотування.
+        stringsRef.current.clear()
+        for (const l of lines)
+          for (const c of lineChannels(l, mixRef.current[lineKey(l)]?.program ?? chosenProgram(l)))
+            if (c.switches) {
+              eng.synth.midiChannels[c.channel]?.setSystemParameter("presetLock", false)
+              stringsRef.current.set(c.channel, c.program)
+            }
         await markSong(eng, key, () => eng.seq.loadNewSongList([{ binary: buf, fileName: "nota.mid" }]))
         // Місце ставимо завжди (і 0): після нових нот двигун на початку, а сторінка ще пам'ятає час старих.
         eng.seq.currentTime = Math.max(0, at)
@@ -468,26 +667,52 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
       busyRef.current--
     }
     eng.seq.playbackRate = stateRef.current.tempo / 100
+    syncLive(eng)
     applyMix(eng)
     return eng
-  }, [built, applyMix, doc])
+  }, [built, applyMix, doc, lines, syncLive])
+
+  // Ноти чи темп змінились — живі партії складаються наново (трохи згодом: повзунок темпу тягнуть, ноти набирають).
+  useEffect(() => {
+    const eng = engRef.current
+    if (!eng || !built) return
+    const id = setTimeout(() => {
+      if (engRef.current === eng && syncLive(eng)) applyMix(eng)
+    }, 200)
+    return () => clearTimeout(id)
+  }, [built, state.tempo, syncLive, applyMix])
 
   const play = useCallback(
     async (fromId?: string) => {
       // Стан — до «loading»: поки вантажаться ноти, сторінка встигає перемалюватись, і stateRef уже не «idle».
       const fromStart = stateRef.current.status === "idle"
+      liveDebug("play", { from: fromId ?? null, status: stateRef.current.status })
+      const turn = ++turnRef.current
       setState((s) => ({ ...s, status: "loading", error: null }))
       try {
         const eng = await ensureLoaded()
         if (!eng) return
         const tl = timelineRef.current
+        let at: number | null = null
         if (fromId && tl) {
           const ev = tl.events.find((e) => e.id === fromId)
-          if (ev) eng.seq.currentTime = Math.max(0, ev.start - 0.02)
-        } else if (fromStart) eng.seq.currentTime = 0
+          if (ev) at = Math.max(0, ev.start - 0.02)
+        } else if (fromStart) at = 0
+        if (at !== null) eng.seq.currentTime = at
+        // Гітара по струнах грає з місця паузи: проба інструмента могла забрати канал струни (11–15) — секвенсор ставить
+        // пресети струн заново, якими вони мають бути в цю мить (приглушення чи відкрита струна).
+        else if (stringsRef.current.size) eng.seq.currentTime = eng.seq.currentTime
         // Проба інструмента чи демонстрація ще звучить — гасимо, поки не пішла музика (їхні
         // канали 11–15 у великій партитурі бувають і партіями).
         previewFor(eng).stop()
+        stopAudition()
+        // Живі рядки: спершу їхній звук від цього місця, тоді музика — усі вступають разом.
+        const live = liveRef.current
+        if (live?.active) {
+          await live.ready(at ?? eng.seq.currentTime, "play")
+          // Поки чекали, натиснули «Пауза» чи «Стоп» — не грати.
+          if (turn !== turnRef.current) return
+        }
         eng.seq.play()
         setState((s) => ({ ...s, status: "playing" }))
         cancelAnimationFrame(rafRef.current)
@@ -500,7 +725,10 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
   )
 
   const pause = useCallback(() => {
+    liveDebug("pause")
+    turnRef.current++
     engRef.current?.seq.pause()
+    liveRef.current?.hush()
     cancelAnimationFrame(rafRef.current)
     // Одразу й у stateRef, не чекаючи перемальовування: перезавантаження нот, що йде паралельно
     // (continueReady), інакше бачило «playing» і пускало гру знову (12.12: вибір інструмента в мікшері
@@ -510,12 +738,14 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
   }, [])
 
   const stop = useCallback(() => {
+    turnRef.current++
     const eng = engRef.current
     if (eng) {
       eng.seq.pause()
       eng.seq.currentTime = 0
       eng.synth.stopAll?.(true)
     }
+    liveRef.current?.hush()
     cancelAnimationFrame(rafRef.current)
     setPlayingIds([])
     setPlayingKeys([])
@@ -542,6 +772,9 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
             const pos = at !== undefined && now < at - 0.25 ? at : now
             await ensureLoaded()
             if (Math.abs(eng.seq.currentTime - pos) > 0.05) eng.seq.currentTime = pos
+            // Живі рядки нової партитури — спершу їхній звук від цього місця.
+            const live = liveRef.current
+            if (live?.active) await live.ready(pos, "continue")
             if (stateRef.current.status === "playing") {
               if (eng.seq.paused) eng.seq.play()
               cancelAnimationFrame(rafRef.current)
@@ -578,15 +811,37 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
 
   const seek = useCallback((seconds: number) => {
     const eng = engRef.current
-    if (eng && loadedRef.current) eng.seq.currentTime = Math.max(0, seconds)
+    const at = Math.max(0, seconds)
+    const live = liveRef.current
+    if (eng && loadedRef.current && live?.active && stateRef.current.status === "playing" && !eng.seq.paused && !holdRef.current) {
+      // Гра йде, а є живі рядки: спершу їхній звук від нового місця, тоді всі інструменти вступають разом.
+      holdRef.current = true
+      busyRef.current++
+      const turn = turnRef.current
+      void Promise.all([pauseSettled(eng, at), live.ready(at, "seek").catch(() => false)]).then(() => {
+        busyRef.current--
+        holdRef.current = false
+        if (turn !== turnRef.current || engRef.current !== eng || stateRef.current.status !== "playing") return
+        if (eng.seq.paused) eng.seq.play()
+      })
+    } else if (eng && loadedRef.current) eng.seq.currentTime = at
     setState((s) => ({ ...s, position: seconds }))
   }, [])
 
   const setTempo = useCallback((percent: number) => {
     const p = Math.max(25, Math.min(200, Math.round(percent)))
-    if (engRef.current) engRef.current.seq.playbackRate = p / 100
+    liveDebug("tempo", { p })
+    const eng = engRef.current
+    if (eng) {
+      eng.seq.playbackRate = p / 100
+      // Живі рядки складаються під темп (тривалості нот інші — інші записи): одразу просимо скласти наново й,
+      // якщо гра йде, притримуємо її, доки не буде звуку від цього місця, — усі інструменти йдуть далі разом.
+      stateRef.current = { ...stateRef.current, tempo: p }
+      const live = loadedRef.current ? syncLive(eng) : null
+      if (live?.active) holdForLive(eng, live)
+    }
     setState((s) => ({ ...s, tempo: p }))
-  }, [])
+  }, [syncLive, holdForLive])
 
   const setLine = useCallback((label: string, patch: Partial<LineState>) => {
     setMix((m) => ({ ...m, [label]: { ...m[label], ...patch } }))
@@ -614,10 +869,13 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
       if (!eng.seq.paused) pauseRef.current()
       // Канал 15 — для проби нот, щоб не зачіпати партії; ударні — лише на 10-му (9 з нуля).
       const ch = kit ? KIT_CHANNEL : TRY_CHANNEL
-      await loadOverlays(eng, [kit ? kitOverlayProgram(program) : program])
+      // Нота при введенні — одним записом окремої ноти (озивається одразу): і в інструмента з живими нотами (40), і в
+      // його варіанта «окремі ноти» (9040) це та сама програма банку.
+      const sound = kit ? program : notesProgram(program)
+      await loadOverlays(eng, [kit ? kitOverlayProgram(program) : sound])
       // Канал проби може бути й каналом партії (велика партитура), а партії «замкнені» (applyMix).
       eng.synth.midiChannels[ch]?.setSystemParameter("presetLock", false)
-      selectProgram(eng.synth, ch, program)
+      selectProgram(eng.synth, ch, sound)
       // Через PreviewPlayer: та сама клавіша двічі поспіль не лишається звучати.
       const pv = previewFor(eng)
       for (const n of new Set(midiNotes)) pv.note(ch, n, 90, 450)
@@ -644,6 +902,7 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
   pauseRef.current = pause
   const tryInstrument = useCallback(async (program: number, at?: TryAt) => {
     if (previewer) previewer.player.stop()
+    stopAudition()
     const turn = ++previewTurn
     try {
       const eng = await getEngine()
@@ -662,21 +921,33 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
       // Під час гри кнопка «послухати» мовчала — тепер гра стає на паузу, і звучить
       // проба інструмента (накладати її на музику в іншій тональності — какофонія).
       if (!eng.seq.paused) pauseRef.current()
-      await loadOverlays(eng, [program])
-      if (turn !== previewTurn) return
+      const sound = notesProgram(program)
       const d = docRef.current
-      const { run, chord } = instrumentPhrase(program, at && d ? phraseHint(d, at.staff, at.role) : undefined)
+      const { run, chord } = instrumentPhrase(sound, at && d ? phraseHint(d, at.staff, at.role) : undefined)
+      // Інструмент із живими нотами — фраза живими нотами (так він і звучить у грі); не вийшло — записами окремих нот.
+      if (livePack(program) && livePrograms?.includes(program)) {
+        const start = await prepareAudition(eng, [{ program, notes: liveTryNotes(run, chord) }]).catch(() => null)
+        if (turn !== previewTurn) return
+        if (start) {
+          previewFor(eng).stop()
+          start()
+          return
+        }
+      }
+      await loadOverlays(eng, [sound])
+      if (turn !== previewTurn) return
       const pv = previewFor(eng)
       pv.stop()
       eng.synth.midiChannels[TRY_CHANNEL]?.setSystemParameter("presetLock", false)
-      selectProgram(eng.synth, TRY_CHANNEL, program)
+      selectProgram(eng.synth, TRY_CHANNEL, sound)
       pv.play(tryNotes(run, chord))
     } catch {
       // без звуку — не біда
     }
-  }, [])
+  }, [livePrograms])
 
   const tryKit = useCallback(async (kitProgram: number) => {
+    stopAudition()
     const turn = ++previewTurn
     try {
       const eng = await getEngine()
@@ -714,6 +985,7 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
    */
   const demo = useCallback(async (programs: number[]) => {
     if (previewer) previewer.player.stop()
+    stopAudition()
     const turn = ++previewTurn
     const list = programs.slice(0, 4)
     if (!list.length) return
@@ -732,24 +1004,41 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
         }
       }
       if (!eng.seq.paused) return
-      await loadOverlays(eng, list)
+      // Голоси розкладаються за самими інструментами («окремі ноти» — та сама програма банку).
+      const voices = demoVoices(list.map(notesProgram))
+      // Котрі голоси грають живими нотами: інструмент має пакет, і вибрано не варіант «окремі ноти».
+      const liveVoice = voices.map((v) => !!livePack(v.program) && !!livePrograms?.includes(v.program) && list.includes(v.program))
+      await loadOverlays(eng, voices.filter((_, i) => !liveVoice[i]).map((v) => v.program))
+      const all = demoNotes(voices)
+      const start = liveVoice.some(Boolean)
+        ? await prepareAudition(
+            eng,
+            voices.flatMap((v, i) =>
+              liveVoice[i] ? [{ program: v.program, notes: all.filter((n) => n.ch === DEMO_CHANNELS[i]).map((n) => ({ t: 0.05 + n.at / 1000, d: n.len / 1000, p: n.key, v: n.vel })) }] : [],
+            ),
+          ).catch(() => null)
+        : null
       if (turn !== previewTurn) return
-      const voices = demoVoices(list)
       const pv = previewFor(eng)
       pv.stop()
       voices.forEach((v, i) => {
         eng.synth.midiChannels[DEMO_CHANNELS[i]]?.setSystemParameter("presetLock", false)
         selectProgram(eng.synth, DEMO_CHANNELS[i], v.program)
       })
-      pv.play(demoNotes(voices))
+      // Живі голоси — готовим звуком, решта — синтезатором; пускаємо разом.
+      if (start) {
+        start()
+        pv.play(all.filter((n) => !liveVoice[DEMO_CHANNELS.indexOf(n.ch)]))
+      } else pv.play(all)
     } catch {
       // без звуку — не біда
     }
-  }, [])
+  }, [livePrograms])
 
   // Редактор закривають — проба не лишається звучати (двигун спільний на сторінку).
   useEffect(() => () => {
     if (previewer) previewer.player.stop()
+    stopAudition()
   }, [])
 
   /**
@@ -764,18 +1053,13 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
       const anySolo = Object.values(mixNow).some((m) => m.solo)
       const channels = lines.flatMap((l) => {
         const m = mixNow[lineKey(l)]
-        const program = m?.program ?? l.program
         const muted = !!m && (!m.on || (anySolo && !m.solo))
         const gain = m?.volume ?? 1
-        const main = { channel: l.channel, program, muted, gain, ...(l.kit ? { kit: true } : {}) }
-        // Гітара по струнах (п. 70): канали струн і приглушених — з тим самим мікшером.
-        const strings = guitarChannelPrograms(l, program).map((g) => ({ ...g, muted, gain }))
-        if (strings.length) return [...strings.filter((g) => g.channel !== l.channel), strings.find((g) => g.channel === l.channel) ?? main]
-        // Канали прийомів гри — з тим самим мікшером, пресети прийомів цього інструмента.
-        const techs = techniqueChannelPrograms(l, program).map((g) => ({ ...g, muted, gain }))
-        // Канал легато-двійника (п. 66) — з тим самим мікшером.
-        return l.twinChannel !== undefined ? [main, { channel: l.twinChannel, program: LEGATO_TWIN[program] ?? program, muted, gain }, ...techs] : [main, ...techs]
+        // Ті самі канали з тими самими пресетами, що й у грі (applyMix): струни гітари, легато-двійник, прийоми.
+        return lineChannels(l, m?.program ?? chosenProgram(l)).map((c) => ({ ...c, muted, gain }))
       })
+      // Метроном і відлік без ударного рядка клацають записаною коробочкою стандартного набору — як у грі (overlayPrograms).
+      if ((stateRef.current.metronome || stateRef.current.countIn) && !lines.some((l) => l.kit)) channels.push({ channel: KIT_CHANNEL, program: 0, file: kitOverlayProgram(0), kit: true, muted: false, gain: 1 })
       // Банк, який уже звучав, — першим: його не доведеться качати вдруге.
       const loaded = engRef.current?.bank
       const bankUrls = loaded ? [loaded, ...NOTA_BANKS.filter((u) => u !== loaded)] : [...NOTA_BANKS]
@@ -789,6 +1073,11 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
           // Зал і присутність — як у грі: поп-оркестр звучить студійно (lib/nota/mix.ts).
           hall: doc ? ensembleMix(doc, HALL_AMOUNT).hall : HALL_AMOUNT,
           presence: doc ? ensembleMix(doc, HALL_AMOUNT).presence : 0,
+          // Живі рядки — нотами живих виконань, з тим самим мікшером.
+          live: built.live.map((l) => {
+            const m = mixNow[l.label]
+            return { line: l.line, program: l.program, volume: l.volume, pan: l.pan, voices: l.voices, muted: !!m && (!m.on || (anySolo && !m.solo)), gain: m?.volume ?? 1 }
+          }),
         },
         format,
       )

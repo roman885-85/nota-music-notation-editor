@@ -134,4 +134,31 @@ want cello && bowed cello 42 MIScello2012 36,43,50,57 nota-cello-v5.sf3 nota-cel
 want contrabass && bowed contrabass 43 MISdoublebass2012 24,28,33,38,43 nota-contrabass-v7.sf3 nota-contrabass-v8.sf3 28,33,38,43,48 \
   --keep 8 --loop 3.2 --level 0.4 --xfade 0.5 --attack 0.08 --release 0.45 --low 21 --high 72 --even 1 \
   --lead 0.02 --settle 0.15 --settleslow 0.4 --settlewait 0.2 --settlecut 0.06 --settlehf 0.3
+# Новий інструмент без попереднього звуку (26.12): банк <банк> програми <програма> у власному файлі; гучність — як у
+# спорідненого інструмента <файл-зразок> на спільних клавішах.
+# fresh <назва> <програма> <банк> <тека MIS> <файл-зразок> <новий файл> <ключі для гучності> <опції sfz_to_sf2…>
+fresh() {
+  name=$1 prog=$2 bank=$3 dir=$4 old=$5 new=$6 keys=$7
+  shift 7
+  echo "── $name ($bank:$prog): $dir → $new"
+  rm -rf "$WORK/$name"
+  "$PY" -I "$HERE/slice.py" "$SRC/$dir" "$WORK/$name" | tail -1
+  "$PY" -I "$HERE/sfz.py" "$WORK/$name" "$name" ${SFZ_OPTS:-}
+  (cd "$TOOLS" && node sfz_to_sf2.mjs "$WORK/$name/$name.sfz" "$WORK/$name-main.sf3" --program "$prog" --name "$name iowa" \
+    --vel all --match --gain 0 --sf3 0.45 --credit "$CR" "$@" | tail -1)
+  diff=$(cd "$TOOLS" && node loudness_check.mjs "$OUT/$old" "$WORK/$name-main.sf3" "$prog" "$keys" | sed -n 's/.*в середньому: \(.*\) дБ.*/\1/p')
+  gain=$(awk -v d="$diff" 'BEGIN{printf "%.1f", -d}')
+  echo "   гучність проти $old: $diff дБ → --gain $gain"
+  level_to "$@"
+  (cd "$TOOLS" && node fix_coverage.mjs "$WORK/$name-main.sf3" | tail -1)
+  (cd "$TOOLS" && node loudness_check.mjs "$OUT/$old" "$WORK/$name-main.sf3" "$prog" "$keys" | tail -1)
+  (cd "$TOOLS" && node layers_check.mjs "$WORK/$name-main.sf3" "$prog" | tail -1)
+  (cd "$TOOLS" && node renumber_preset.mjs "$WORK/$name-main.sf3" "$OUT/$new" "0:$prog" "$bank:$prog" | tail -1)
+  (cd "$TOOLS" && node key_check.mjs "$OUT/$new" | tail -1)
+}
+# Бас-кларнет — окремий інструмент (2071 у переліку: банк 2 програми 71): досі його партію грав кларнет, опущений на
+# октаву. Записи Айови — від ре-бемоль великої октави (клавіша 37) до сі-бемоль другої (82), три сили.
+want bassclarinet && fresh bassclarinet 71 2 MISbassclarinet nota-clarinet-v6.sf3 nota-bass-clarinet-v1.sf3 50,52,55,57 \
+  --keep 6 --loop 1.6 --level 0.4 --xfade 0.5 --attack 0.01 --release 0.25 --low 34 --high 84 \
+  --lead 0.02 --settle 0.08 --settleslow 0.4
 echo готово

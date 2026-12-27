@@ -1,0 +1,60 @@
+nota-live-*.nlp — "live notes" packs for the Nota score player: notes cut from recordings of live performances
+(violin, viola, cello, double bass, flute, oboe, English horn, clarinet, bass clarinet, bassoon, alto and baritone
+saxophone, French horn, trumpet, trombone, tuba, choir, solo voice)
+
+Sources
+-------
+1. URMP — University of Rochester Multi-Modal Music Performance Dataset.
+   Bochen Li, Xinzhao Liu, Karthik Dinesh, Zhiyao Duan, Gaurav Sharma. "Creating a multi-track classical music
+   performance dataset for multi-modal music analysis: challenges, insights, and applications", IEEE Transactions
+   on Multimedia, 2019, https://doi.org/10.1109/tmm.2018.2856090
+   Data: https://doi.org/10.5061/dryad.ng3r749
+   License: Creative Commons Zero 1.0 Universal (CC0 1.0), https://creativecommons.org/publicdomain/zero/1.0/
+   This credit is given with thanks; it is not required by the terms.
+   Used for: violin, viola, cello, double bass and bassoon (all notes); flute, oboe, clarinet, alto saxophone,
+   French horn, trumpet, trombone and tuba (together with ChoraleBricks).
+
+2. ChoraleBricks: A Modular Multitrack Dataset for Wind Music Research.
+   Stefan Balke, Axel Berndt, Meinard Müller. Transactions of the International Society for Music Information
+   Retrieval (TISMIR), 8(1): 39–54, 2025, https://doi.org/10.5334/tismir.252
+   Data, version 1.1.0: https://doi.org/10.5281/zenodo.20849469
+   License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+   https://creativecommons.org/licenses/by/4.0/
+   Used for: English horn, bass clarinet and baritone saxophone (all notes); flute, oboe, clarinet, alto saxophone,
+   French horn, trumpet, trombone and tuba (together with URMP).
+
+3. Choral Singing Dataset.
+   Helena Cuesta, Emilia Gómez, Agustín Martorell, Felipe Loáiciga. "Analysis of Intonation in Unison Choir
+   Singing", Proceedings of the 15th International Conference on Music Perception and Cognition (ICMPC), 2018.
+   Data: https://doi.org/10.5281/zenodo.1286570
+   License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+   https://creativecommons.org/licenses/by/4.0/
+   Used for: choir (nota-live-choir-v1.nlp) — sixteen singers of the Anton Bruckner Choir (Barcelona), four to a part.
+
+4. VocalSet: A Singing Voice Dataset.
+   Julia Wilkins, Prem Seetharaman, Alison Wahl, Bryan Pardo. Proceedings of the 19th International Society for
+   Music Information Retrieval Conference (ISMIR), 2018.
+   Data, version 1.1: https://doi.org/10.5281/zenodo.1442513
+   License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+   https://creativecommons.org/licenses/by/4.0/
+   Used for: solo voice — singers "female8" (nota-live-voicefemale-v1.nlp) and "male3" (nota-live-voicemale-v1.nlp),
+   scales, arpeggios and long tones on the vowel "a".
+
+Changes (made for the Nota score editor — not by the authors of the recordings)
+-------
+- each single-instrument track was cut into notes: the note annotations of the dataset were refined against the audio
+  (start, end, pitch), and notes with a wrong or unsteady pitch or with other sounds in them were left out
+  (tools/sound/live/units.py, pool.py);
+- choir: the four singers of each part, recorded together with a microphone each, were set to equal loudness and mixed
+  into one track (tools/sound/live/csd_refs.py); solo voice: the notes of the exercises were located by pitch
+  (tools/sound/live/vocalset_refs.py);
+- the tracks were mixed down to mono, filtered below the lowest note of the instrument and compressed with Opus
+  (tools/sound/live/pack.py);
+- when a score is played, the player takes for each note of a part a recorded note of the same pitch (or up to a
+  whole tone away, shifted by resampling; the solo voice also covers keys farther outside its range), prefers notes
+  that follow each other in the original performance, does not repeat the same recorded note for a while, sets the
+  level and the length of the note and joins the notes with short crossfades (lib/nota/live/engine.ts).
+  No sound is synthesised.
+
+The packs made from ChoraleBricks, the Choral Singing Dataset and VocalSet are distributed under the same license
+(CC BY 4.0). No endorsement by the authors of the datasets is implied.

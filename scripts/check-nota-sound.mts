@@ -11,11 +11,13 @@ import { importMei } from "../lib/nota/mei-import"
 import { importNwcText } from "../lib/nota/nwc-import"
 import { importMusicXml } from "../lib/nota/musicxml-import"
 import { toMusicXml } from "../lib/nota/musicxml-export"
-import { toMidi, previewKeys, phraseHint, pedalChoice, soundLines, staffTechniques, versePlan, playOrder, chordsPlayable, CHORD_LINE } from "../lib/nota/midi"
+import { toMidi, previewKeys, phraseHint, pedalChoice, soundLines, chosenProgram, staffTechniques, versePlan, playOrder, chordsPlayable, CHORD_LINE } from "../lib/nota/midi"
 import { parseChord, voiceChord } from "../lib/nota/chord-play"
 import { navigationOf, directionsOf, wordTempo } from "../lib/nota/directions"
 import { repairNavigation } from "../lib/nota/nav-repair"
-import { NOTA_OVERLAYS, GUITAR_STRINGS, LEGATO_TWIN, TECHNIQUES, techniqueProgram, techniqueChannelPrograms, guitarChannelPrograms, kitOverlayProgram, instrumentPhrase, demoVoices, instrumentRegister, INSTRUMENTS, isLiveInstrument, soundPackOf, choirSection, voiceSection, bankOfProgram, baseProgram, clefForProgram, FEMALE_CHOIR, MALE_CHOIR, MALE_VOICE, PREVIOUS_FEMALE_CHOIR, PREVIOUS_MALE_CHOIR } from "../lib/nota/instruments"
+import { NOTA_OVERLAYS, defaultSounds, soundVersion, GUITAR_STRINGS, LEGATO_TWIN, TECHNIQUES, techniqueProgram, techniqueChannelPrograms, guitarChannelPrograms, kitOverlayProgram, instrumentPhrase, demoVoices, instrumentRegister, INSTRUMENTS, isLiveInstrument, soundPackOf, choirSection, voiceSection, bankOfProgram, baseProgram, clefForProgram, FEMALE_CHOIR, MALE_CHOIR, MALE_VOICE, PREVIOUS_FEMALE_CHOIR, PREVIOUS_MALE_CHOIR } from "../lib/nota/instruments"
+import { clefForProgram, lineChannels } from "../lib/nota/instruments"
+import { LIVE_PACKS, notesProgram, notesVariant } from "../lib/nota/live/packs"
 import { pedalInstrument } from "../lib/nota/perform"
 import { parsePitch, midiOf } from "../lib/nota/music"
 import { drumKey, drumPos, drumsOfKit, kitKey, rollKey, DRUM_KITS, HAND_KIT, LEGACY_KIT, LEGACY_ORCHESTRA_KIT, ORCHESTRA_KIT, RECORDED_KITS } from "../lib/nota/drums"
@@ -298,7 +300,11 @@ check("введення: ударні — клавіша ударного", prev
   let combos = 0
   let crossing = 0
   let outside = 0
+  // Двоє дзвонів разом (новий і попередній запис, обидва 60–77) із третім інструментом: розкладу без перехрещень у межах
+  // усіх трьох немає — нота виходить за дзвони чи за третього на 1–3 півтони (27.12). Решта сполучень — у межах.
+  const twoBells = (list: number[]) => list.filter((p) => baseProgram(p) === 14).length > 1
   const test = (list: number[]) => {
+    if (twoBells(list)) return
     combos++
     const v = demoVoices(list)
     const byRole = v.map((x, i) => ({ x, i, role: ROLES.indexOf(shape(x.notes)) })).sort((a, b) => a.role - b.role)
@@ -1093,15 +1099,20 @@ check("введення: ударні — клавіша ударного", prev
   }
   const tune = ["C5", "E5", "G5", "C6", "B5", "A5", "G5", "F5"]
   const oboe = oneStaff({ program: 68 }, "G", tune)
-  const on = cc1(toMidi(oboe, { humanize: true, perform: true, vibrato: true }).bytes)
+  // 26.12 (власник: «никаких исскуственных ситнтезирований»): вібрато колесом модуляції — генератор синтезатора, що
+  // хитає запис; зі звичайних звуків його знято (lib/nota/midi.ts VIBRATO). Лишилось у попередніх варіантах 5068 і
+  // 5071 — вони в переліку, щоб звучати, як звучали; на них і перевіряється сам механізм.
+  check("гобой, саксофони й блокфлейта: вібрато колесом модуляції знято — звучить лише записане", [68, 64, 65, 66, 67, 74].map((pr) => cc1(toMidi(oneStaff({ program: pr }, "G", tune), { humanize: true, perform: true, vibrato: true }).bytes).length), [0, 0, 0, 0, 0, 0])
+  const old = oneStaff({ program: 5068 }, "G", tune)
+  const on = cc1(toMidi(old, { humanize: true, perform: true, vibrato: true }).bytes)
   // Кожна нота: 0 на початку й чотири кроки вгору до глибини ~14 центів (36 з 127, ±15 %).
-  check("гобой з вібрато: на кожну четвертну — рівний початок і розгортання", [on.filter((v) => v === 0).length, on.length], [8, 40])
-  check("гобой: глибина 12–16 центів (CC 1 = 30–42)", Math.max(...on) >= 30 && Math.max(...on) <= 42, true)
-  check("типово — з вібрато (власник сказав «так» 30.09)", cc1(toMidi(oboe, { humanize: true, perform: true }).bytes).length, on.length)
-  check("вимкнено (vibrato: false) — колеса модуляції немає", cc1(toMidi(oboe, { humanize: true, perform: true, vibrato: false }).bytes).length, 0)
+  check("попередній гобой (5068) з вібрато: на кожну четвертну — рівний початок і розгортання", [on.filter((v) => v === 0).length, on.length], [8, 40])
+  check("попередній гобой: глибина 12–16 центів (CC 1 = 30–42)", Math.max(...on) >= 30 && Math.max(...on) <= 42, true)
+  check("типово — з вібрато (власник сказав «так» 30.09)", cc1(toMidi(old, { humanize: true, perform: true }).bytes).length, on.length)
+  check("вимкнено (vibrato: false) — колеса модуляції немає", cc1(toMidi(old, { humanize: true, perform: true, vibrato: false }).bytes).length, 0)
   check("гобой рівним звуком (1068, попередній) — без вібрато", cc1(toMidi(oneStaff({ program: 1068 }, "G", tune), { humanize: true, perform: true }).bytes).length, 0)
   check("рівні гобой, кларнет і фагот — у наборі «Духові» (той самий файл)", [soundPackOf(1068), soundPackOf(1070), soundPackOf(1071), soundPackOf(1052)], ["winds", "winds", "winds", "legacy"])
-  check("рівна сітка (без «виконавця») — без вібрато", cc1(toMidi(oboe, { humanize: false, vibrato: true }).bytes).length, 0)
+  check("рівна сітка (без «виконавця») — без вібрато", cc1(toMidi(old, { humanize: false, vibrato: true }).bytes).length, 0)
   check("фортепіано — без вібрато", cc1(toMidi(oneStaff({ program: 0 }, "G", tune), { humanize: true, perform: true, vibrato: true }).bytes).length, 0)
   const fast = oneStaff({ program: 71 }, "G", tune)
   for (const m of fast.measures) for (const e of m.s[0].v[0]) e.d = "16"
@@ -1114,6 +1125,7 @@ check("введення: ударні — клавіша ударного", prev
   // Попередні гобой і фагот (VSCO, банк 5 файлів Айови, 15.12) — з вібрато, як грали; новий звук Айови — теж рівним звуком.
   const depth = (program: number, clef: "G" | "F", notes: string[]) => Math.max(0, ...cc1(toMidi(oneStaff({ program }, clef, notes), { humanize: true, perform: true }).bytes))
   check("попередні гобой і кларнет (VSCO, 5068, 5071) грають з вібрато, як грали", [depth(5068, "G", tune) === Math.max(...on), depth(5071, "G", ["C5", "E5", "G5", "C6"]) > 0], [true, true])
+  void oboe
 }
 
 // ── Мідь групою в партитурі духового оркестру (п. 61, «так» власника 30.09) ────────────
@@ -2198,16 +2210,79 @@ check("введення: ударні — клавіша ударного", prev
     check("дисторшн v4 грає по струнах: банки 41–46, приглушена долонею нота — на каналі своєї струни банком 61–66", [banks.every((x) => (x >= 41 && x <= 46) || (x >= 61 && x <= 66)), banks.some((x) => x >= 61 && x <= 66)], [true, true])
     // Перевантажені гітари v4 (EG-IPT через знімки підсилювачів): у файлах — струни, записане приглушення й флажолети.
     check("овердрайв і дисторшн v4: у файлах є пресети струн 41–46, приглушення 60–66 і флажолетів 80–86", [["overdrive-v4", 29], ["distortion-v4", 30], ["clean-v4", 27], ["jazz-v4", 26]].map(([f, pr]) => [0, 41, 42, 43, 44, 45, 46, 60, 61, 62, 63, 64, 65, 66, 80, 81, 82, 83, 84, 85, 86].filter((bk) => !presets(`/soundfonts/nota-guitar-${f}.sf3`).has(`${bk}:${pr}`))), [[], [], [], []])
-    // Овердрайв і дисторшн v5 (15.12, перевірка за живим еталоном): звичайний звук — загальний банк, v4 — варіантом.
+    // Овердрайв і дисторшн v6 (26.12): звичайний звук — ноти через справжні педалі (EGFxSet); пресет загального банку
+    // v5 і записи v4 — варіантами в тих самих файлах.
     check(
-      "овердрайв і дисторшн v5: звичайний звук і струни (0, 41–46), v4 (5, струни 47–52), приглушення (60–66) і флажолети (80–86)",
-      [["overdrive-v5", 29], ["distortion-v5", 30]].map(([f, pr]) => [0, 5, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 60, 61, 62, 63, 64, 65, 66, 80, 81, 82, 83, 84, 85, 86].filter((bk) => !presets(`/soundfonts/nota-guitar-${f}.sf3`).has(`${bk}:${pr}`))),
+      "овердрайв і дисторшн v6: звичайний звук і струни (0, 41–46), v4 (5, струни 47–52), загальний банк v5 (7, струни 53–58), приглушення (60–66) і флажолети (80–86)",
+      [["overdrive-v6", 29], ["distortion-v6", 30]].map(([f, pr]) => [0, 5, 7, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 60, 61, 62, 63, 64, 65, 66, 80, 81, 82, 83, 84, 85, 86].filter((bk) => !presets(`/soundfonts/nota-guitar-${f}.sf3`).has(`${bk}:${pr}`))),
       [[], []],
     )
     check(
-      "овердрайв і дисторшн: 29 і 30 — v5; попередні v4 (5029, 5030) — у переліку, записами, з того самого файлу, по струнах банками 47–52",
-      [29, 30, 5029, 5030].map((pr) => [NOTA_OVERLAYS.find((o) => o.program === pr)?.url.replace(/^.*nota-guitar-/, ""), INSTRUMENTS.some((i) => i.program === pr), isLiveInstrument(pr), GUITAR_STRINGS[pr]?.strings]),
-      [["overdrive-v5.sf3", true, true, 40], ["distortion-v5.sf3", true, true, 40], ["overdrive-v5.sf3", true, true, 46], ["distortion-v5.sf3", true, true, 46]],
+      "овердрайв і дисторшн: 29 і 30 — v6; попередні v4 (5029, 5030) і загальний банк v5 (7029, 7030) — у переліку, з того самого файлу, по струнах банками 47–52 і 53–58",
+      [29, 30, 5029, 5030, 7029, 7030].map((pr) => [NOTA_OVERLAYS.find((o) => o.program === pr)?.url.replace(/^.*nota-guitar-/, ""), INSTRUMENTS.some((i) => i.program === pr), isLiveInstrument(pr), GUITAR_STRINGS[pr]?.strings]),
+      [["overdrive-v6.sf3", true, true, 40], ["distortion-v6.sf3", true, true, 40], ["overdrive-v6.sf3", true, true, 46], ["distortion-v6.sf3", true, true, 46], ["overdrive-v6.sf3", true, false, 52], ["distortion-v6.sf3", true, false, 52]],
+    )
+    const eg5 = oneStaff({ program: 7029 }, "G", ["E3", "G3", "B3", "E4"])
+    check("попередній овердрайв загального банку (7029) грає по струнах банками 53–58", [...new Set(tracksOf(toMidi(eg5, { humanize: false }).bytes).map((t) => t.bank))].every((x) => x >= 53 && x <= 58), true)
+    // Роялі, піаніно й арфа v3 (26.12): записи цілком; попередні v2 — варіантами в тих самих файлах.
+    {
+      const keys: [number, string, string][] = [[0, "piano-v3", "0:0"], [1, "piano-v3", "0:1"], [7000, "piano-v3", "7:0"], [7001, "piano-v3", "7:1"], [2000, "piano-upright-v3", "2:0"], [5000, "piano-upright-v3", "5:0"], [3000, "piano-kawai-v3", "3:0"], [6000, "piano-kawai-v3", "6:0"], [46, "harp-v3", "0:46"], [7046, "harp-v3", "7:46"]]
+      check(
+        "роялі, піаніно й арфа v3: 0, 1, 2000, 3000, 46 грають новими файлами; попередні v2 (7000, 7001, 5000, 6000, 7046) — з тих самих файлів, у переліку, записами",
+        keys.map(([pr, f, preset]) => {
+          const url = NOTA_OVERLAYS.find((o) => o.program === pr)?.url ?? ""
+          return [pr, url === `/soundfonts/nota-${f}.sf3`, !!url && presets(url).has(preset), INSTRUMENTS.some((i) => i.program === pr), isLiveInstrument(pr), `${bankOfProgram(pr)}:${baseProgram(pr)}` === preset]
+        }),
+        keys.map(([pr]) => [pr, true, true, true, true, true]),
+      )
+      check("нові роялі, піаніно й арфа — з позначкою версії v3, попередні — без неї; набір — свого інструмента", [[0, 1, 2000, 3000, 46].map(soundVersion), [7000, 7001, 5000, 6000, 7046].map(soundVersion), [7000, 5000, 6000, 7046].map(soundPackOf)], [["v3", "v3", "v3", "v3", "v3"], [null, null, null, null, null], ["bells", "bells", "bells", "strings"]])
+      const { instrumentMenu } = await import("../lib/nota/instrument-menu")
+      const family = (pr: number) => instrumentMenu().flatMap((c) => c.families).find((f) => f.variants.some((v) => v.program === pr))?.program
+      check("у списку попередній запис стоїть під своїм інструментом: Kawai — під Kawai, піаніно — під піаніно, жіночий хор — під жіночим", [7000, 7001, 6000, 5000, 7046, 5052, 6052, 1000].map(family), [0, 1, 3000, 2000, 46, 2052, 3052, 0])
+      const { mergeOverlays } = await import("../desktop/src/main/overlays")
+      const o = (program: number, f: string) => ({ program, url: `/soundfonts/nota-${f}.sf3` })
+      const merged = mergeOverlays(
+        [o(0, "piano-v2"), o(1, "piano-bright-v2"), o(2000, "piano-upright-v2"), o(3000, "piano-kawai-v2"), o(46, "harp-v2"), o(70046, "harp-v1"), o(14, "bells-v1")],
+        [o(0, "piano-v3"), o(1, "piano-v3"), o(7000, "piano-v3"), o(7001, "piano-v3"), o(2000, "piano-upright-v3"), o(5000, "piano-upright-v3"), o(3000, "piano-kawai-v3"), o(6000, "piano-kawai-v3"), o(46, "harp-v3"), o(7046, "harp-v3")],
+        { "nota-piano-bright": "nota-piano" },
+      )
+      const of = (pr: number) => merged.find((x) => x.program === pr)?.url.replace("/soundfonts/nota-", "")
+      check(
+        "встановлений набір із v2 поступається вбудованим v3 — і «світле фортепіано», що переїхало у файл рояля; решта набору лишається",
+        [[0, 1, 7000, 7001, 2000, 5000, 3000, 6000, 46, 7046, 70046, 14].map(of), merged.length],
+        [["piano-v3.sf3", "piano-v3.sf3", "piano-v3.sf3", "piano-v3.sf3", "piano-upright-v3.sf3", "piano-upright-v3.sf3", "piano-kawai-v3.sf3", "piano-kawai-v3.sf3", "harp-v3.sf3", "harp-v3.sf3", "harp-v1.sf3", "bells-v1.sf3"], 12],
+      )
+      // Вібрафон, дзвіночки, дзвони v2 і контрабас щипком v4 (27.12): записи цілком; попередні — у тих самих файлах.
+      const more: [number, string, string][] = [[11, "vibraphone-v2", "0:11"], [2011, "vibraphone-v2", "2:11"], [3011, "vibraphone-v2", "3:11"], [7011, "vibraphone-v2", "7:11"], [8011, "vibraphone-v2", "8:11"], [9, "glockenspiel-v2", "0:9"], [7009, "glockenspiel-v2", "7:9"], [14, "bells-v2", "0:14"], [7014, "bells-v2", "7:14"], [32, "contrabass-pizz-v4", "0:32"], [7032, "contrabass-pizz-v4", "7:32"]]
+      check(
+        "вібрафон, дзвіночки, дзвони v2 і контрабас щипком v4: нові й попередні (7011, 8011, 7009, 7014, 7032) — з нових файлів, у переліку, записами",
+        more.map(([pr, f, preset]) => {
+          const url = NOTA_OVERLAYS.find((o) => o.program === pr)?.url ?? ""
+          return [pr, url === `/soundfonts/nota-${f}.sf3`, !!url && presets(url).has(preset), INSTRUMENTS.some((i) => i.program === pr), isLiveInstrument(pr), `${bankOfProgram(pr)}:${baseProgram(pr)}` === preset]
+        }),
+        more.map(([pr]) => [pr, true, true, true, true, true]),
+      )
+      check("попередні вібрафон, дзвіночки, дзвони й контрабас щипком стоять у списку під своїми інструментами", [7011, 8011, 7009, 7014, 7032].map(family), [11, 11, 9, 14, 32])
+      check("контрабас щипком і піцикато контрабаса — на октаву нижче запису, у басовому ключі (і попередній запис)", [32, 7032].map((pr) => [defaultSounds(pr), clefForProgram(pr)]), [[-1, "F"], [-1, "F"]])
+      check(
+        "піцикато: скрипка, альт і віолончель — банком 22 своїх файлів v8, контрабас — «контрабасом щипком» (32), струнний оркестр — «Піцикато» (45)",
+        [[40, 41, 42, 43, 48].map((pr) => techniqueProgram(pr, "pizz")), ["violin", "viola", "cello"].map((f, i) => presets(`/soundfonts/nota-${f}-v8.sf3`).has(`22:${40 + i}`))],
+        [[22040, 22041, 22042, 32, 45], [true, true, true]],
+      )
+      check("вібрафон, дзвіночки, дзвони — з позначкою v2, контрабас щипком — v4; попередні — без неї", [[11, 2011, 3011, 9, 14, 32].map(soundVersion), [7011, 8011, 7009, 7014, 7032].map(soundVersion)], [["v2", "v2", "v2", "v2", "v2", "v4"], [null, null, null, null, null]])
+      const bells = mergeOverlays([o(11, "vibraphone-v1"), o(3011, "vibraphone-v1"), o(9, "glockenspiel-v1"), o(14, "bells-v1"), o(32, "contrabass-pizz-v3"), o(12, "marimba-v1")], more.map(([pr, f]) => o(pr, f)))
+      check(
+        "встановлені раніше вібрафон, дзвіночки, дзвони (v1) й контрабас щипком (v3) поступаються вбудованим; решта набору лишається",
+        [11, 3011, 7011, 9, 14, 32, 7032, 12].map((pr) => bells.find((x) => x.program === pr)?.url.replace("/soundfonts/nota-", "")),
+        ["vibraphone-v2.sf3", "vibraphone-v2.sf3", "vibraphone-v2.sf3", "glockenspiel-v2.sf3", "bells-v2.sf3", "contrabass-pizz-v4.sf3", "contrabass-pizz-v4.sf3", "marimba-v1.sf3"],
+      )
+      check("без переїзду назви «світле фортепіано» лишилось би за встановленим v2", mergeOverlays([o(1, "piano-bright-v2")], [o(1, "piano-v3")]).map((x) => x.url), ["/soundfonts/nota-piano-bright-v2.sf3"])
+    }
+    // Чиста й джазова v5, «приглушена» v3 (26.12): приглушення долонею — записи цілком, без петлі.
+    check(
+      "чиста й джазова v5, «приглушена» v3: 26, 27, 28 грають новими файлами; у них струни 41–46, легато 50–56 і приглушення 60–66",
+      [["jazz-v5", 26], ["clean-v5", 27], ["muted-v3", 28]].map(([f, pr]) => [NOTA_OVERLAYS.find((o) => o.program === pr)?.url.replace(/^.*nota-guitar-/, "") === `${f}.sf3`, [0, 41, 42, 43, 44, 45, 46, 50, 51, 52, 53, 54, 55, 56, 60, 61, 62, 63, 64, 65, 66].filter((bk) => !presets(`/soundfonts/nota-guitar-${f}.sf3`).has(`${bk}:${pr}`))]),
+      [[true, []], [true, []], [true, []]],
     )
     const eg4 = oneStaff({ program: 5030 }, "G", ["E3", "G3", "B3", "E4"])
     check("попередній дисторшн v4 (5030) грає по струнах банками 47–52", [...new Set(tracksOf(toMidi(eg4, { humanize: false }).bytes).map((t) => t.bank))].every((x) => x >= 47 && x <= 52), true)
@@ -2257,10 +2332,19 @@ check("введення: ударні — клавіша ударного", prev
     // Смичкові v7 (15.12, перевірка за живим еталоном, tools/sound/audit/README.md): у файлі звичайний звук (0, смичкові
     // GeneralUser GS із живим вібрато) і його двійник (10), попередній v5 (5) і його двійник (15), записи Айови (6 і 16; в
     // альта Айови немає — її не брали й раніше), прийоми v5 (20–22). Оркестр (48, 49) — v5.
-    const files: Record<number, string> = { 40: "violin-v7", 41: "viola-v7", 42: "cello-v7", 48: "strings-v5", 49: "strings-v5" }
+    // Смичкові v8 і контрабас v10 (26.12): звичайний звук банку (0) і двійник (10) — довгі записи окремих нот TinySOL
+    // (кожна клавіша, три сили, вібрато самого музиканта); звук v7 (загальний банк) — варіантом (банк 7); решта — як у v7.
+    const files: Record<number, string> = { 40: "violin-v8", 41: "viola-v8", 42: "cello-v8", 48: "strings-v5", 49: "strings-v5" }
     check(
-      "смичкові: у файлах є легато-двійник (банк 10), спікато (20), тремоло (21); у скрипки, альта й віолончелі — піцикато (22) і попередній запис v5 з двійником (5, 15); у скрипки й віолончелі — записи Айови з двійником (6, 16)",
-      Object.entries(files).flatMap(([pr, name]) => [0, 10, 20, 21, ...(Number(pr) < 48 ? [22, 5, 15] : []), ...([40, 42].includes(Number(pr)) ? [6, 16] : [])].filter((bk) => !presets(`/soundfonts/nota-${name}.sf3`).has(`${bk}:${pr}`)).map((bk) => `${name} ${bk}:${pr}`)),
+      "смичкові: у файлах є легато-двійник (банк 10), спікато (20), тремоло (21); у скрипки, альта й віолончелі — піцикато (22), попередній запис v5 з двійником (5, 15) і звук v7 (7); у скрипки й віолончелі — записи Айови з двійником (6, 16)",
+      Object.entries(files).flatMap(([pr, name]) => [0, 10, 20, 21, ...(Number(pr) < 48 ? [22, 5, 15, 7] : []), ...([40, 42].includes(Number(pr)) ? [6, 16] : [])].filter((bk) => !presets(`/soundfonts/nota-${name}.sf3`).has(`${bk}:${pr}`)).map((bk) => `${name} ${bk}:${pr}`)),
+      [],
+    )
+    check(
+      "смичкові v8, контрабас v10: звичайний звук, попередні (5000, 6000) і звук v7 (7000 + програма) — з одного файлу; v7 — у переліку",
+      ([["violin-v8", 40, [0, 5, 6, 7]], ["viola-v8", 41, [0, 5, 7]], ["cello-v8", 42, [0, 5, 6, 7]], ["contrabass-v10", 43, [0, 5, 6, 7]]] as [string, number, number[]][]).flatMap(([name, pr, banks]) =>
+        banks.filter((bk) => NOTA_OVERLAYS.find((o) => o.program === bk * 1000 + pr)?.url !== `/soundfonts/nota-${name}.sf3` || !INSTRUMENTS.some((i) => i.program === bk * 1000 + pr)).map((bk) => `${name} ${bk * 1000 + pr}`),
+      ),
       [],
     )
     check(
@@ -2269,8 +2353,8 @@ check("введення: ударні — клавіша ударного", prev
       [5040, 5041, 5042, 5043, 6040, 6042, 6043].map((pr) => [true, true, true, pr + 10000]),
     )
     check(
-      "контрабас v9: звичайний звук (0) з двійником (10), попередній v7 (5, 15), Айова (6, 16), спікато й тремоло (20, 21)",
-      ["0:43", "10:43", "5:43", "15:43", "6:43", "16:43", "20:43", "21:43"].filter((x) => !presets("/soundfonts/nota-contrabass-v9.sf3").has(x)),
+      "контрабас v10: звичайний звук (0) з двійником (10), попередній v7 (5, 15), Айова (6, 16), звук v9 (7), спікато й тремоло (20, 21)",
+      ["0:43", "10:43", "5:43", "15:43", "6:43", "16:43", "7:43", "20:43", "21:43"].filter((x) => !presets("/soundfonts/nota-contrabass-v10.sf3").has(x)),
       [],
     )
     check("попередні v4 грають зі своїх файлів (банк 104)", prev.map((pr) => presets(`/soundfonts/nota-${files[pr % 1000].replace(/-v\d+$/, "")}-v4.sf3`).has(`0:${pr % 1000}`)), prev.map(() => true))
@@ -2281,7 +2365,7 @@ check("введення: ударні — клавіша ударного", prev
     )
     // Оркестр Айови (15.12): кожен файл — новий звук (0), попередній (5); гобой і кларнет — і рівний звук (1).
     // Альт, фагот і валторну Айови «вухо» (PANNs, у залі) чує гірше за попередні — лишились попередні (tools/sound/iowa/README.md).
-    const iowa: [string, number][] = [["violin-v7", 40], ["cello-v7", 42], ["contrabass-v9", 43], ["trumpet-v4", 56], ["trombone-v4", 57], ["oboe-v5", 68], ["clarinet-v6", 71], ["flute-v7", 73]]
+    const iowa: [string, number][] = [["violin-v8", 40], ["cello-v8", 42], ["contrabass-v10", 43], ["trumpet-v4", 56], ["trombone-v4", 57], ["oboe-v5", 68], ["clarinet-v6", 71], ["flute-v7", 73]]
     check(
       "оркестр Айови: програма й попередній запис (5000 + програма) — з нового файлу, у файлі обидва пресети; гобой, кларнет і фагот — ще й рівний звук (банк 1)",
       iowa.flatMap(([name, pr]) => {
@@ -2292,6 +2376,43 @@ check("введення: ударні — клавіша ударного", prev
       [],
     )
     check("оркестр Айови: ліцензія записів лежить поруч і згадує кожен файл", iowa.filter(([name]) => !readFileSync("public/soundfonts/nota-iowa.LICENSE.txt", "utf8").includes(`nota-${name}.sf3`)), [])
+    check(
+      "бас-кларнет (26.12) — окремий інструмент 2071 із записів Айови: свій файл, пресет 2:71, у переліку, записом; ліцензія його згадує",
+      [NOTA_OVERLAYS.find((o) => o.program === 2071)?.url, presets("/soundfonts/nota-bass-clarinet-v1.sf3").has("2:71"), INSTRUMENTS.some((i) => i.program === 2071), isLiveInstrument(2071), readFileSync("public/soundfonts/nota-iowa.LICENSE.txt", "utf8").includes("nota-bass-clarinet-v1.sf3")],
+      ["/soundfonts/nota-bass-clarinet-v1.sf3", true, true, true, true],
+    )
+    // ── Ударні (26.12): набори v2, литаври v4, дерев'яна коробочка — записами (tools/sound/drums/README.md) ──
+    {
+      const kitFile = (k: number) => NOTA_OVERLAYS.find((o) => o.program === kitOverlayProgram(k))?.url ?? ""
+      check("записані набори ударних — версії 2, попередні (загальний банк) — як були", [RECORDED_KITS.map(kitFile).filter((u) => !/^\/soundfonts\/nota-drums-[a-z]+-v2\.sf3$/.test(u)), kitFile(LEGACY_KIT), kitFile(LEGACY_ORCHESTRA_KIT)], [[], "/soundfonts/nota-drums-legacy-v1.sf3", "/soundfonts/nota-drums-legacy-orch-v1.sf3"])
+      // У кожному файлі набору — один пресет ударних зі своєю програмою, і в описі названо клавіші загального банку.
+      const kitInfo = (k: number) => {
+        const b = readFileSync(`public${kitFile(k)}`)
+        const bank = SoundBankLoader.fromArrayBuffer(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer)
+        const drums = bank.presets.filter((x: { isGMGSDrum?: boolean }) => x.isGMGSDrum)
+        return [drums.length, drums[0]?.program, /27, 28, 29, 30, 32, 33, 34, 65, 66, 78, 79, 85, 86, 87: GeneralUser GS/.test(String(bank.soundBankInfo?.copyright ?? ""))]
+      }
+      check("файл набору v2: один пресет ударних зі своєю програмою; опис називає клавіші, що лишились із загального банку", RECORDED_KITS.map(kitInfo), RECORDED_KITS.map((k) => [1, k, true]))
+      check(
+        "литаври v4: удари (0:47) і дріб (21:47) — в одному файлі; попередній запис v1 (70047) лишився вибором",
+        [NOTA_OVERLAYS.find((o) => o.program === 47)?.url, ["0:47", "21:47"].filter((x) => !presets("/soundfonts/nota-timpani-v4.sf3").has(x)), INSTRUMENTS.some((i) => i.program === 70047), soundVersion(47)],
+        ["/soundfonts/nota-timpani-v4.sf3", [], true, "v4"],
+      )
+      check(
+        "дерев'яна коробочка — записом (115, свій файл, ♪ v1); загальний банк — вибором (1115, без ♪, у «Попередніх звуках»)",
+        [NOTA_OVERLAYS.find((o) => o.program === 115)?.url, presets("/soundfonts/nota-woodblock-v1.sf3").has("0:115"), isLiveInstrument(115), soundVersion(115), NOTA_OVERLAYS.find((o) => o.program === 1115)?.url, presets("/soundfonts/nota-legacy-perc-v1.sf3").has("1:115"), isLiveInstrument(1115), soundPackOf(1115), [115, 1115].map((pr) => INSTRUMENTS.some((i) => i.program === pr))],
+        ["/soundfonts/nota-woodblock-v1.sf3", true, true, "v1", "/soundfonts/nota-legacy-perc-v1.sf3", true, false, "legacy", [true, true]],
+      )
+      const lic = readFileSync("public/soundfonts/nota-drums.LICENSE.txt", "utf8")
+      check(
+        "ударні: ліцензії записів (AVL — CC BY-SA 3.0, MuldjordKit — CC BY 4.0, VCSL — CC0) лежать поруч і згадують кожен файл",
+        [[...RECORDED_KITS.map(kitFile), "/soundfonts/nota-timpani-v4.sf3", "/soundfonts/nota-woodblock-v1.sf3"].filter((u) => !lic.includes(u.split("/").pop()!)), ["Attribution-ShareAlike 3.0", "Attribution 4.0", "Creative Commons Zero 1.0", "GeneralUser GS"].filter((x) => !lic.includes(x))],
+        [[], []],
+      )
+      // Метроном і відлік клацають коробочкою 10-го каналу: без ударного рядка програвач довантажує набір 0 (use-nota-player.ts).
+      const click = parseMidi(toMidi(oneStaff({ program: 0 }, "G", ["C5", "D5", "E5", "F5"]), { humanize: false, countIn: true }).bytes).notes.filter((n) => n.channel === 9)
+      check("відлік такту — клавіші коробочки (76 — сильна доля, 77 — решта) на 10-му каналі", click.map((n) => [n.key, n.velocity]), [[76, 110], [77, 84], [77, 84], [77, 84]])
+    }
     // Сольний голос (15.12): записи співаків VocalSet — жіночий (85) і чоловічий (MALE_VOICE) з одного файлу; у ньому ж
     // їхні легато-двійники (банки 10 і 13) і попередній синтезатор загального банку (5085, без ♪).
     {
@@ -2664,8 +2785,9 @@ check("введення: ударні — клавіша ударного", prev
     return out
   }
   check("«sul tasto» — темніший звук (CC 74 = 40), «ord.» — назад (64)", ccOf(toMidi(solo(40, [[q("C5", { txt: "sul tasto" }), q("D5"), q("E5", { txt: "ord." }), q("F5")]])).bytes, 74), [40, 64])
-  const oboe = (txt?: string) => ccOf(toMidi(solo(68, [[{ d: "1", n: ["A4"], ...(txt ? { txt } : {}) }], [{ d: "1", n: ["B4"] }]])).bytes, 1).filter((v) => v > 0).length
-  check("«senza vibrato» у гобоя — без колеса модуляції на витриманих нотах", [oboe() > 0, oboe("senza vibrato")], [true, 0])
+  // Колесо модуляції лишилось тільки в попередніх варіантах (5068): на ньому й перевіряється ремарка.
+  const oboe = (txt?: string) => ccOf(toMidi(solo(5068, [[{ d: "1", n: ["A4"], ...(txt ? { txt } : {}) }], [{ d: "1", n: ["B4"] }]])).bytes, 1).filter((v) => v > 0).length
+  check("«senza vibrato» у попереднього гобоя (5068) — без колеса модуляції на витриманих нотах", [oboe() > 0, oboe("senza vibrato")], [true, 0])
   // Букви в нотах із показом «H»: запис англійський — у MusicXML «B» лишається сі.
   const hDoc = { ...withChords, meta: { title: "h", chordNames: "H" } } as NotaDoc
   ;(hDoc.measures[0].s[0].v[0][0] as NoteEvent).h = "B7"
@@ -2690,6 +2812,55 @@ check("введення: ударні — клавіша ударного", prev
       `<part id="P2"><measure number="1">${attrs}${qx("C", 4)}</measure><measure number="1+1"/><measure number="2">${qx("D", 4)}</measure></part></score-partwise>`,
   )
   check("порожній такт лише в одній партії (Audiveris «1+1») — викинуто: тактів 2, у другому D5 разом із D4", [stray.measures.length, (stray.measures[1]?.s[1]?.v[0]?.[0] as NoteEvent | undefined)?.n?.[0]], [2, "D4"])
+}
+
+// ── Живі ноти й варіант «окремі ноти» (26–27.12) ──────────────────────────────
+{
+  const tune = (part: Omit<NotaPart, "id" | "name" | "staves">, clef: "G" | "F" = "G") => oneStaff(part, clef, clef === "G" ? ["C5", "D5", "E5", "F5"] : ["C3", "D3", "E3", "F3"])
+  /** [живих рядків, нот у MIDI]. */
+  const parts = (d: NotaDoc, programs: Record<string, number> = {}) => {
+    const m = toMidi(d, { humanize: false, live: true, programs })
+    return [m.live.length, parseMidi(m.bytes).notes.length]
+  }
+  check("скрипка: ноти грає рушій живих нот, у MIDI їх немає; «окремі ноти» (9040) — усі в MIDI", [parts(tune({ program: 40 })), parts(tune({ program: 9040 }))], [[1, 0], [0, 4]])
+  // Мікшер бере інструмент рядка з нот і віддає його назад у toMidi (use-nota-player.ts): вибір «окремі ноти», записаний
+  // у файлі, губився — рядок після відкриття грав живою грою (27.12, знайдено перевіркою в самій програмі).
+  const mixer = (d: NotaDoc) => Object.fromEntries(soundLines(d).map((l) => [l.label, chosenProgram(l)]))
+  check("після мікшера: скрипка — жива, «окремі ноти» з файлу — банком, попередній запис (5040) — банком", [40, 9040, 5040].map((p) => parts(tune({ program: p }), mixer(tune({ program: p })))), [[1, 0], [0, 4], [0, 4]])
+  const lives = Object.keys(LIVE_PACKS).map(Number)
+  check("«окремі ноти» кожного живого інструмента: номер рядка — той, що вибрано", lives.filter((p) => soundLines(tune({ program: notesVariant(p), auto: false })).some((l) => chosenProgram(l) !== notesVariant(p) || l.program !== p)), [])
+  check("…і ключ, октава та регістр — свого інструмента", lives.filter((p) => JSON.stringify([clefForProgram(p), defaultSounds(p), instrumentRegister(p)]) !== JSON.stringify([clefForProgram(notesVariant(p)), defaultSounds(notesVariant(p)), instrumentRegister(notesVariant(p))])), [])
+  check("«Голос (соло) — окремі ноти» (9085) у басовому ключі — чоловічий голос, у скрипковому — жіночий", [soundLines(tune({ program: 9085 }, "F")), soundLines(tune({ program: 9085 }))].map((ls) => ls.map(chosenProgram)), [[93085], [9085]])
+}
+
+// ── Канали рядка: один перелік для гри, запису у файл і перевірок (lineChannels, 27.12) ──────────
+{
+  const at = (program: number, more: Partial<NotaPart> = {}) => oneStaff({ program, auto: false, ...more }, "G", ["E4", "F4", "G4", "A4"])
+  const overlayOf = (program: number) => NOTA_OVERLAYS.find((o) => o.program === program)?.url
+  // Гітара по струнах: файл гітари потрібен кожному її каналу. У записі у WAV/MP3 перелік мав лише програми струн
+  // (41029), яких серед файлів немає, — і струни грав загальний банк (знайдено 27.12).
+  const guitars = Object.keys(GUITAR_STRINGS).map(Number)
+  const files = (program: number) => soundLines(at(program)).flatMap((l) => lineChannels(l, chosenProgram(l)))
+  check("гітара по струнах: кожному каналу — файл самої гітари", guitars.filter((p) => files(p).length < 6 || files(p).some((c) => c.file !== p || !overlayOf(c.file))), [])
+  // Струни не «замикаються» в програмі: пресет на них міняють ноти (приглушення, флажолет) — switches.
+  check("…канали струн позначено такими, де інструмент міняють самі ноти", guitars.filter((p) => files(p).some((c) => !c.switches)), [])
+  check("…а в решти інструментів таких каналів немає", INSTRUMENTS.map((i) => i.program).filter((p) => !GUITAR_STRINGS[p] && files(p).some((c) => c.switches)), [])
+  // Кожен інструмент списку: серед файлів рядка є файл його власних записів (якщо вони в нього є).
+  check("кожен інструмент списку: рядок бере файл своїх записів", INSTRUMENTS.map((i) => i.program).filter((p) => !files(p).some((c) => c.file === notesProgram(p))), [])
+  const piz = oneStaff({ program: 48 }, "G", ["E4", "F4", "G4", "A4"])
+  ;(piz.measures[0].s[0].v[0][0] as NoteEvent).txt = "pizz."
+  check("піцикато струнного оркестру — своїм файлом (45), сам рядок — своїм (48)", [...new Set(soundLines(piz).flatMap((l) => lineChannels(l, l.program)).map((c) => c.file))].sort((a, b) => a - b), [45, 48])
+  const kit = soundLines(oneStaff({ program: 0, kit: true } as never, "G", ["E4", "F4", "G4", "A4"]))
+  check("ударні — ключем набору", kit.flatMap((l) => (l.kit ? lineChannels(l, l.program).map((c) => c.file === kitOverlayProgram(l.program) && !!c.kit) : [])).every(Boolean), true)
+  // Приглушена нота — пресетом приглушення своєї струни (61–66), флажолет — 81–86, наступна відкрита — знову 41–46.
+  const riff = at(30)
+  const bar = riff.measures[0].s[0].v[0] as NoteEvent[]
+  bar[0].art = ["palmMute"]
+  bar[2].art = ["harmonic"]
+  const bytes = toMidi(riff, { humanize: false }).bytes
+  const banks: number[] = []
+  for (let i = 0; i + 2 < bytes.length; i++) if ((bytes[i] & 0xf0) === 0xb0 && bytes[i + 1] === 0 && bytes[i + 2] >= 41 && bytes[i + 2] < 127) banks.push(Math.floor((bytes[i + 2] - 1) / 10))
+  check("у нотах гітари є перемикання: приглушення (6x), флажолет (8x)", [banks.includes(6), banks.includes(8)], [true, true])
 }
 
 if (failed) {

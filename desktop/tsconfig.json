@@ -31,8 +31,9 @@
       "@moonwave99/fretboard.js": ["./node_modules/@moonwave99/fretboard.js"],
       "svguitar": ["./node_modules/svguitar"],
       "@tombatossals/chords-db/*": ["./node_modules/@tombatossals/chords-db/*"],
-      "@coderline/alphatab": ["./node_modules/@coderline/alphatab"]
+      "@coderline/alphatab": ["./node_modules/@coderline/alphatab"],
+      "opus-decoder": ["./node_modules/opus-decoder"]
     }
   },
-  "include": ["src/**/*.ts", "src/**/*.tsx", "vite.config.ts"]
+  "include": ["src/**/*.ts", "src/**/*.tsx", "vite.config.ts", "../lib/nota/live/worker.ts"]
 }

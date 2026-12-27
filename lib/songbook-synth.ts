@@ -3,6 +3,7 @@
 import type { BasicMIDI, MIDIMessage } from "spessasynth_core"
 import type { Sequencer, WorkletSynthesizer } from "spessasynth_lib"
 import { CHOIR_SECTIONS, CHOIR_SECTION_SOUNDS, NOTA_OVERLAYS, bankOfProgram, baseProgram, selectProgram } from "@/lib/nota/instruments"
+import { LIVE_PROCESSOR } from "@/lib/nota/live/packs"
 
 /**
  * Синтезатор пісенника: SpessaSynth + звуковий банк, один на сторінку.
@@ -146,6 +147,17 @@ export type Engine = {
   soundGen?: number
   /** Що зараз у секвенсорі: ключ того, хто завантажив пісню, і soundGen на мить завантаження. */
   song?: { key: string; gen: number }
+  /** Завантажено модуль звукового потоку живих нот (wantLive): програвач нот може грати ними (lib/nota/live). */
+  liveModule?: boolean
+}
+
+/**
+ * Живі ноти (lib/nota/live): їхній звуковий модуль має завантажитись перед модулем синтезатора, тож сторінка каже про
+ * це до першого звуку. Не сказано (пісенник) — двигун створюється, як раніше.
+ */
+let liveWanted = false
+export function wantLive() {
+  liveWanted = true
 }
 
 /** Звучання змінилось (банк, порядок банків): розпаковане раніше могло стати не тим, що звучатиме. */
@@ -330,6 +342,17 @@ export function getEngine(): Promise<Engine> {
     const nav = navigator as Navigator & { audioSession?: { type: string } }
     if (nav.audioSession) nav.audioSession.type = "playback"
     const ctx = new AudioContext({ latencyHint: "playback" })
+    // Модуль живих нот — першим: він запам'ятовує синтезатор, щойно той з'являється (public/live/…processor…js).
+    // Не завантажився — не біда: ті партії гратимуть банки.
+    let liveModule = false
+    if (liveWanted) {
+      try {
+        await ctx.audioWorklet.addModule(LIVE_PROCESSOR)
+        liveModule = true
+      } catch {
+        liveModule = false
+      }
+    }
     await ctx.audioWorklet.addModule(PROCESSOR)
     const synth = new WorkletSynthesizer(ctx)
     // Запис інструмента сам по собі «сухий» — у житті звук завжди чути разом
@@ -345,7 +368,7 @@ export function getEngine(): Promise<Engine> {
     synth.setSystemParameter("reverbGain", 0)
     const seq = new Sequencer(synth, { skipToFirstNoteOn: false })
     seq.loopCount = 0
-    return { ctx, synth, seq, bank: "", dry, wet, presence }
+    return { ctx, synth, seq, bank: "", dry, wet, presence, liveModule }
   })()
   engine.catch(() => {
     engine = null

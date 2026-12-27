@@ -13,8 +13,11 @@
  */
 
 import { drumKey, kitKey, rollKey } from "./drums"
-import { baseProgram, bankOfProgram, brassSection, choirSection, voiceSection, doublingOf, doublingTranspose, instrumentLabel, lineSounds, meaningfulName, LEGATO_TWIN, GUITAR_STRINGS, GUITAR_BY_STRING, TECHNIQUE_KINDS, AUTO_TECHNIQUES, RECORDED_VIBRATO_MIN, techniqueProgram, techniqueVolume, type PhraseHint, type Technique } from "./instruments"
+import { baseProgram, bankOfProgram, brassSection, choirSection, reedSection, voiceSection, doublingOf, doublingTranspose, instrumentLabel, lineSounds, meaningfulName, LEGATO_TWIN, GUITAR_STRINGS, GUITAR_BY_STRING, TECHNIQUE_KINDS, AUTO_TECHNIQUES, RECORDED_VIBRATO_MIN, techniqueProgram, techniqueVolume, type PhraseHint, type Technique } from "./instruments"
 import { onsetLeadMs } from "./onset-lead"
+import { isNotesVariant, liveCovers, livePack, notesProgram, notesVariant } from "./live/packs"
+import { targets, voices, type RouteNote } from "./live/route"
+import type { Target } from "./live/engine"
 import { toNum, parsePitch, parseDur, midiOf, formatPitch, beatValue, measureLength, keyAlter, type Pitch } from "./music"
 import { measureContexts, flattenVoice, eventId, staffOwner, type MeasureContext } from "./score"
 import { frettedKind, tabKey, tabPositions, type TabPos } from "./guitar"
@@ -74,6 +77,35 @@ export type SoundLine = {
    * окремий рядок (свій інструмент, гучність, «соло»).
    */
   double?: number
+  /**
+   * Вибрано варіант «окремі ноти» (lib/nota/live/packs.ts, 9000 + програма): рядок грає банком записів окремих нот,
+   * а не живими нотами. program тут — уже звичайна програма (40), з усіма її двійниками й прийомами.
+   */
+  notes?: boolean
+}
+
+/**
+ * Номер інструмента рядка таким, як його вибрано: «окремі ноти» скрипки — 9040, а не 40 (у рядку — звичайна програма й
+ * позначка notes). Мікшер бере його з нот саме так: із самим 40 вибір, записаний у файлі, губився, і рядок після
+ * відкриття знову грав живою грою (27.12).
+ */
+export const chosenProgram = (l: SoundLine): number => (l.notes ? notesVariant(l.program) : l.program)
+
+/**
+ * Рядок, звичайні ноти якого грає рушій живих нот (lib/nota/live), а не синтезатор: у MIDI їх немає. Ноти з прийомом
+ * гри (піцикато, тремоло, сурдина, стакато записом) лишаються в MIDI — їх грають записи прийомів.
+ */
+export type LiveLine = {
+  /** Індекс рядка в Timeline.lines. */
+  line: number
+  label: string
+  channel: number
+  program: number
+  /** Гучність каналу (CC 7) і панорама (CC 10) — ті самі, що дістав би канал синтезатора. */
+  volume: number
+  pan: number
+  /** Одноголосі партії рядка (divisi, акорди — кілька): ноти в секундах п'єси. */
+  voices: Target[][]
 }
 
 /**
@@ -96,6 +128,12 @@ export type Timeline = {
 }
 
 export type MidiOptions = {
+  /**
+   * Живі ноти (lib/nota/live): звичайні ноти інструментів, що мають пакет записів живих виконань (LIVE_PACKS), у MIDI
+   * не пишуться — їх повертає `live`, і грає рушій живих нот. Типово ні (файл MIDI, перевірки) — лише програвач і
+   * звук у файл, коли рушій готовий. Перелік програм — лише ті інструменти, чиї пакети є (player.ts liveAvailable).
+   */
+  live?: boolean | readonly number[]
   /** Розгортати повтори й вольти (типово так). */
   repeats?: boolean
   /** Скільки разів програти всю п'єсу; не задано — за куплетами (versePlan). */
@@ -317,7 +355,7 @@ export function staffDoublings(doc: NotaDoc): Map<number, number> {
       for (const v of st?.v ?? [])
         for (const top of v)
           for (const e of "tup" in top ? top.e : [top]) {
-            const d = e.txt ? doublingOf(part.program, instrumentChange(e.txt)) : undefined
+            const d = e.txt ? doublingOf(notesProgram(part.program), instrumentChange(e.txt)) : undefined
             if (d !== undefined && !out.has(s)) out.set(s, d)
           }
     }),
@@ -406,7 +444,10 @@ export function soundLines(doc: NotaDoc, programs: Record<string, number> = {}, 
         // групою (п. 61), якщо інструмент не вибирала людина (instruments.ts choirSection,
         // brassSection); «Голос (соло)» тенора чи баса — чоловічим голосом (voiceSection); вибране в
         // мікшері — понад усе.
-        const program = programs[label] ?? choirSection(doc, part, st, role) ?? voiceSection(part, st, role) ?? brassSection(doc, part) ?? part.program ?? 0
+        // Партія кларнета з назвою «Bass Clarinet» — бас-кларнетом (reedSection).
+        const chosen = programs[label] ?? choirSection(doc, part, st, role) ?? voiceSection(part, st, role) ?? brassSection(doc, part) ?? reedSection(part) ?? part.program ?? 0
+        // «Окремі ноти» (9040) — та сама програма 40 з усіма її записами, лише без живих нот.
+        const program = notesProgram(chosen)
         // Не вказано (чи типове) — за інструментом, що грає (контрабас і бас-гітари звучать
         // октавою нижче запису); ноти з MIDI — як записано (lib/nota/instruments.ts lineSounds).
         const sounds = lineSounds(part, program)
@@ -421,6 +462,7 @@ export function soundLines(doc: NotaDoc, programs: Record<string, number> = {}, 
           ...(part.kit ? { kit: true } : {}),
           ...(sounds ? { sounds } : {}),
           ...(part.transpose && !part.kit ? { transpose: part.transpose } : {}),
+          ...(isNotesVariant(chosen) ? { notes: true } : {}),
         })
       }
       // Інструмент, який музикант бере за словом над нотами (пікколо третьої флейти), — свій рядок одразу за основним:
@@ -429,10 +471,11 @@ export function soundLines(doc: NotaDoc, programs: Record<string, number> = {}, 
       if (dbl !== undefined) {
         const base = meaningfulName(part.name) || instrumentLabel(part.program ?? 0)
         const label = unique(`${part.staves.length > 1 ? `${base} (${local + 1})` : base} — ${instrumentLabel(dbl)}`)
-        const program = programs[label] ?? dbl
+        const chosen = programs[label] ?? dbl
+        const program = notesProgram(chosen)
         const sounds = lineSounds(part, program)
         const transpose = part.concert ? 0 : doublingTranspose(dbl)
-        lines.push({ channel: nextChannel(), label, role: "", staff, part: pi, program, double: dbl, ...(sounds ? { sounds } : {}), ...(transpose ? { transpose } : {}) })
+        lines.push({ channel: nextChannel(), label, role: "", staff, part: pi, program, double: dbl, ...(sounds ? { sounds } : {}), ...(transpose ? { transpose } : {}), ...(isNotesVariant(chosen) ? { notes: true } : {}) })
       }
       staff++
     })
@@ -1521,30 +1564,18 @@ export function swells(played: Played[], ch: number, phrases = false): MidiEv[] 
  * на 127) на кожну витриману ноту: початок рівний, за 0,1–0,4 с вібрато розгортається до своєї
  * глибини (довша нота — глибше), наступна нота — знову з рівного. Частота — з банку.
  */
-/** Глибина (центи на піку) і найкоротша нота з вібрато (с). Замір згладжує пік (~0,8). */
+/**
+ * Глибина (центи на піку) і найкоротша нота з вібрато (с). Замір згладжує пік (~0,8).
+ *
+ * 26.12 — власник: «используй высококачественные семплы настоящих инструментов и они должны играть, никаких
+ * искусственных синтезирований» (і раніше, про генератор тремтіння: «нужны не генераторы а живые звуки»). Вібрато
+ * колесом модуляції — це генератор синтезатора, що хитає запис, а не гра музиканта, тож зі звичайних звуків його
+ * знято: гобой (тепер — живі ноти з їхнім власним вібрато), блокфлейта й саксофони (записи рівним звуком — так вони
+ * й звучать; тенор із записаним вібрато — варіант 2066). Було: гобой ±14 ц від 0,3 с, блокфлейта ±10 ц від 0,6 с,
+ * саксофони ±6 ц від 0,6 с (баритон — 0,65 с). Лишилось тільки в попередніх варіантах гобоя й кларнета (5068, 5071):
+ * вони в переліку для того, щоб звучати, як звучали.
+ */
 export const VIBRATO: Record<number, { cents: number; min: number }> = {
-  // Гобой — так (15.12, перевірка за живим еталоном, tools/sound/audit/README.md: ті самі ноти, що грали живі гобоїсти
-  // PHENICX — Бетховен, Брукнер; без вібрато наш гобой від живого далі: 0,16 проти 0,13–0,14).
-  68: { cents: 14, min: 0.3 }, // гобой
-  // Фагот і кларнет — ні (15.12): живі фаготисти й кларнетисти оркестру (PHENICX — Моцарт, Бетховен, Брукнер, Малер;
-  // TRIOS — Моцарт, Люсьє) ведуть ноту рівно, і наше вібрато колесом віддаляло від живого: фагот 0,145 → 0,173 (без
-  // нього ближче в 4 записах із 5, п'ятий — нарівні), кларнет 0,140 → 0,155 (у 8 із 8). Попередні гобой і кларнет
-  // (5068, 5071) грають, як грали.
-  // Блокфлейта (записи VCSL — рівним звуком): жива (Телеман, соната для блокфлейти, Commons) — вібрато на
-  // витриманих нотах, 4 Гц; тут скромніше й лише на довгих нотах.
-  74: { cents: 10, min: 0.6 },
-  // Саксофони (03.10; записи MTG — рівним звуком): живі саксофоністи (Commons: Вітореса — сопрано, альт, тенор;
-  // Ґранґаньяж — тенор, джаз) ведуть витримані ноти з вібрато в 40–60 % нот, ±8…±13 ц, 4–6 Гц.
-  // min 0,6 с: з 0,45 вібрато виходило в 93 % витриманих нот — рівніше, ніж у живих (40–60 %).
-  // Глибина 6 ц (15.12, перевірка за живим еталоном): ті самі ноти, що грали живі саксофоністи (MusicDelta — бібоп,
-  // кул, модальний, фанк і ф'южн; TRIOS — «Take Five»; ноти без знаків — язиком, як їх грає програвач), з ±6 ц
-  // ближчі до живих, ніж з ±11…13, у 5 записах із 6 (сопрано 0,178 → 0,163, альт 0,152 → 0,148, тенор 0,101 → 0,097;
-  // баритон — нарівні, 0,127 і 0,128); заміряні ±8…±13 ц — пік найглибших нот, а не звичайна витримана нота.
-  64: { cents: 6, min: 0.6 },
-  65: { cents: 6, min: 0.6 },
-  66: { cents: 6, min: 0.6 },
-  67: { cents: 6, min: 0.65 },
-  // Попередні гобой і кларнет (VSCO, банк 5 файлів Айови — 5068, 5071) грають, як грали.
   5068: { cents: 14, min: 0.3 },
   5071: { cents: 11, min: 0.4 },
 }
@@ -1803,13 +1834,14 @@ export function articulationOf(program: number): "connect" | "tongue" | "keys" |
  */
 export const RING_SECONDS: Record<number, number> = {
   // Живі ноти Iowa MIS (по ноті, що дзвенить сама; від удару до −40 дБ): маримба 1,0–1,65 с, ксилофон 0,43 с,
-  // дзвіночки ~10 с. Наші банки, нота без відпускання: маримба 1,38 с, ксилофон 0,28 с, дзвіночки 2,3 с, дзвони 5,4 с,
-  // арфа 3,0 с, калімба 1,0 с — дзвін має дати їм дозвучати (далі звук обмежує сам запис банку).
-  9: 3, // дзвіночки (глокеншпіль)
+  // дзвіночки 5–8 с, угорі 1,5–2,5 с. Наші банки, нота без відпускання: маримба 1,38 с, ксилофон 0,28 с, дзвіночки v2 —
+  // самі ті записи, дзвони v2 5–15 с, арфа 3,0 с, калімба 1,0 с — дзвін має дати їм дозвучати (далі звук обмежує сам
+  // запис банку). До 27.12 дзвіночки й дзвони були обрізані (2,3 і 5,4 с), тож і дзвін їхній тут був 3 і 4 с.
+  9: 6, // дзвіночки (глокеншпіль)
   10: 2, // музична скринька
   12: 1.2, // маримба
   13: 0.5, // ксилофон
-  14: 4, // дзвони
+  14: 8, // дзвони
   15: 2, // цимбали
   46: 1.2, // арфа
   47: 1, // литаври
@@ -1835,6 +1867,8 @@ export function toMidi(input: NotaDoc, opts: MidiOptions = {}): {
   timeline: Timeline
   /** Клавіші, що звучать у кожному рядку (timeline.lines[i]), по порядку нот: для проби інструмента. */
   sounding: number[][]
+  /** Рядки, які грає рушій живих нот (opts.live): їхніх звичайних нот у bytes немає. */
+  live: LiveLine[]
 } {
   // Повтор такту (%) звучить нотами тактів, які він повторює.
   const doc = resolveMeasureRepeats(input)
@@ -2907,6 +2941,7 @@ export function toMidi(input: NotaDoc, opts: MidiOptions = {}): {
       current.push({ pl, off })
     }
   }
+  const live: LiveLine[] = []
   for (const line of lines) {
     const own = notes.filter((n) => n.line === line)
     // Гучність і місце в стерео партії з нот (NotaPart.volume / pan; Guitar Pro зводить доріжки сам): гучність
@@ -2927,13 +2962,43 @@ export function toMidi(input: NotaDoc, opts: MidiOptions = {}): {
       tracks.push(...guitarTracks(line, own, gcfg, linePan, (tick, ms) => Math.round((ms / 1000) * (tempoAt(tempos, tick) / 60) * PPQ), ported, lineVolume(100)))
       continue
     }
+    // Живі ноти (opts.live): звичайні ноти рядка грає рушій живих нот — тут, у MIDI, лишаються тільки ноти з прийомом
+    // гри (їх грають записи прийомів) і ті, яким не знайшлось голосу. Нота духових «язиком» — до свого кінця за нотами:
+    // щілину язика в живому записі зіграв сам музикант, і вкорочувати ноту ще раз не треба.
+    let played = own
+    /** Тік, до якого звучать живі ноти рядка (0 — живих нот немає). */
+    let liveEnd = 0
+    if (opts.live && (opts.live === true || opts.live.includes(line.program)) && !line.kit && !line.chords && !line.notes && livePack(line.program)) {
+      const mine: (RouteNote & { pl: Played })[] = []
+      for (const pl of own) {
+        // Нота з прийомом гри (щипком, тремоло, із сурдиною) — запис прийому; нота поза записаним діапазоном живих
+        // виконань (бас-кларнет у партії кларнета, найнижчі ноти контрабаса) — банк окремих нот: зсунутий на октаву
+        // запис уже не той інструмент. Коротка нота (стакато) — жива: у виконаннях коротких нот вдосталь, а окремий
+        // запис стакато з банку серед живих нот звучав би іншим інструментом.
+        if ((pl.tech && pl.tech !== "short") || !liveCovers(line.program, pl.pitch)) continue
+        let end = pl.end
+        if (pl.tongue) {
+          const perMs = (tempoAt(tempos, pl.start) / 60) * (PPQ / 1000)
+          end = Math.max(end, Math.min(pl.due, end + Math.round(tongueGapMs((pl.due - pl.start) / perMs, line.program) * perMs)))
+        }
+        mine.push({ pl, t0: toSec(pl.start), t1: toSec(Math.max(end, pl.start + 1)), due: toSec(pl.due), p: pl.pitch, v: pl.velocity })
+      }
+      const split = voices(mine)
+      if (split.voices.length) {
+        const gone = new Set<Played>()
+        for (const v of split.voices) for (const n of v) gone.add(n.pl)
+        for (const pl of gone) liveEnd = Math.max(liveEnd, pl.end, pl.due)
+        played = own.filter((pl) => !gone.has(pl))
+        live.push({ line: lines.indexOf(line), label: line.label, channel: line.channel, program: line.program, volume: lineVolume(100), pan: linePan, voices: split.voices.map(targets) })
+      }
+    }
     // Тембр смичком словом (sul tasto — темніший звук): яскравість каналів рядка (CC 74) з миті вказівки.
     const bright = brightness.filter((b) => b.staff === line.staff)
     // Нота вступає, поки ще звучить сусідня іншої висоти, — всередині зв'язної фрази: її грає двійник.
     // Ноти з прийомом гри — на каналах прийомів (своя доріжка з портом); двійник і основний канал — решта.
     const byTech = new Map<Technique, Played[]>()
-    for (const pl of own) if (pl.tech) (byTech.get(pl.tech) ?? byTech.set(pl.tech, []).get(pl.tech)!).push(pl)
-    const plain = byTech.size ? own.filter((pl) => !pl.tech) : own
+    for (const pl of played) if (pl.tech) (byTech.get(pl.tech) ?? byTech.set(pl.tech, []).get(pl.tech)!).push(pl)
+    const plain = byTech.size ? played.filter((pl) => !pl.tech) : played
     const twinProgram = useTwins && !line.kit ? LEGATO_TWIN[line.program] : undefined
     const glide = new Set<Played>()
     if (twinProgram !== undefined) {
@@ -2973,9 +3038,9 @@ export function toMidi(input: NotaDoc, opts: MidiOptions = {}): {
       tev.push({ tick: 0, order: 3, bytes: [0xb0 | twinCh, 10, linePan] })
       tev.push({ tick: 0, order: 4, bytes: [0xb0 | twinCh, 91, 48] })
       for (const b of bright) tev.push({ tick: b.tick, order: 6, bytes: [0xb0 | twinCh, 74, b.value] })
-      if (opts.humanize !== false && breathes(line.program)) tev.push(...swells(own, twinCh, opts.legatoLine ?? CONNECTED_PLAY))
+      if (opts.humanize !== false && breathes(line.program)) tev.push(...swells(played, twinCh, opts.legatoLine ?? CONNECTED_PLAY))
       // Колесо модуляції — лише нотам, що лишились без записаного вібрато (де запис є, витримані ноти вже на його каналах).
-      if ((opts.vibrato ?? true) && opts.humanize !== false) tev.push(...vibratos(vibMin !== undefined ? sung : own, twinCh, line.program, tempos, toSec))
+      if ((opts.vibrato ?? true) && opts.humanize !== false) tev.push(...vibratos(vibMin !== undefined ? sung : played, twinCh, line.program, tempos, toSec))
       tev.push(...bends([...glide], twinCh, tempos))
       pushNotes(tev, [...glide], twinCh, twinProgram)
       twinTrack = trackChunk(tev)
@@ -2992,9 +3057,12 @@ export function toMidi(input: NotaDoc, opts: MidiOptions = {}): {
     evs.push({ tick: 0, order: 2, bytes: [0xb0 | ch, 7, lineVolume(line.chords ? (ensemble ? CHORD_VOLUME_ENSEMBLE : CHORD_VOLUME) : 100)] })
     evs.push({ tick: 0, order: 3, bytes: [0xb0 | ch, 10, linePan] })
     evs.push({ tick: 0, order: 4, bytes: [0xb0 | ch, 91, 48] }) // реверберація — простір зали
+    // Живі ноти рядка в MIDI не пишуться, а секвенсор грає до останньої події каналів (нота, контролер): щоб він не
+    // став раніше, ніж дограють живі партії, — там, де кінчається остання жива нота, та сама гучність каналу ще раз.
+    if (liveEnd > 0) evs.push({ tick: liveEnd, order: 9, bytes: [0xb0 | ch, 7, lineVolume(100)] })
     for (const b of bright) evs.push({ tick: b.tick, order: 6, bytes: [0xb0 | ch, 74, b.value] })
-    if (opts.humanize !== false && breathes(line.program)) evs.push(...swells(own, ch, opts.legatoLine ?? CONNECTED_PLAY))
-    if ((opts.vibrato ?? true) && opts.humanize !== false) evs.push(...vibratos(vibMin !== undefined ? sung : own, ch, line.program, tempos, toSec))
+    if (opts.humanize !== false && breathes(line.program)) evs.push(...swells(played, ch, opts.legatoLine ?? CONNECTED_PLAY))
+    if ((opts.vibrato ?? true) && opts.humanize !== false) evs.push(...vibratos(vibMin !== undefined ? sung : played, ch, line.program, tempos, toSec))
     evs.push(...bends(twinCh >= 0 ? sung.filter((pl) => !glide.has(pl)) : sung, ch, tempos))
     // Педаль фортепіано (CC 64) — для всієї партії, де вона позначена; «перебрати» — відпустити й
     // одразу (за 30 мс) натиснути знову.
@@ -3015,7 +3083,7 @@ export function toMidi(input: NotaDoc, opts: MidiOptions = {}): {
     }
     for (const pl of own) if (pl.lyric) evs.push({ tick: pl.start, order: 5, bytes: meta(0x05, textBytes(pl.lyric.replace(/[-_\u2010]$/, ""))) })
     // Нота двійника — на його каналі (слова лишаються тут: на основній доріжці рядка); нота з прийомом — на своєму.
-    pushNotes(evs, own.filter((pl) => !(twinCh >= 0 && glide.has(pl)) && !pl.tech), ch, line.kit ? -1 : line.program)
+    pushNotes(evs, played.filter((pl) => !(twinCh >= 0 && glide.has(pl)) && !pl.tech), ch, line.kit ? -1 : line.program)
     tracks.push(trackChunk(evs))
     if (twinTrack) tracks.push(twinTrack)
     for (const [tech, list] of byTech) {
@@ -3036,7 +3104,7 @@ export function toMidi(input: NotaDoc, opts: MidiOptions = {}): {
       // Дихання фрази — тягнутим прийомам (тремоло, сурдина); короткі й щипок звучать, як записані.
       if (opts.humanize !== false && breathes(line.program) && (tech === "trem" || tech === "mute")) tev.push(...swells(list, c, opts.legatoLine ?? CONNECTED_PLAY))
       // Записане вібрато — частина тієї самої фрази: дуга гучності всього рядка, щоб витримана нота не випадала з неї.
-      if (opts.humanize !== false && breathes(line.program) && (tech === "vib" || tech === "vibleg")) tev.push(...swells(own, c, opts.legatoLine ?? CONNECTED_PLAY))
+      if (opts.humanize !== false && breathes(line.program) && (tech === "vib" || tech === "vibleg")) tev.push(...swells(played, c, opts.legatoLine ?? CONNECTED_PLAY))
       pushNotes(tev, list, c, program)
       tracks.push(trackChunk(tev))
     }
@@ -3088,6 +3156,7 @@ export function toMidi(input: NotaDoc, opts: MidiOptions = {}): {
   return {
     bytes,
     sounding,
+    live,
     timeline: {
       events: timelineEvents,
       measures: measureTicks.map((m) => ({ index: m.index, start: toSec(m.start), end: toSec(m.end), pass: m.pass })),

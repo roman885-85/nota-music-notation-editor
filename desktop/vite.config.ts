@@ -30,7 +30,7 @@ export default defineConfig({
       { find: "@breezystack/lamejs", replacement: `${here}node_modules/@breezystack/lamejs` },
     ],
     // Код сайту лежить поза desktop/ — його бібліотеки беремо звідси, одну копію.
-    dedupe: ["react", "react-dom", "lucide-react", "spessasynth_lib", "spessasynth_core", "tailwind-merge", "clsx", "@moonwave99/fretboard.js", "svguitar", "@tombatossals/chords-db", "@coderline/alphatab"],
+    dedupe: ["react", "react-dom", "lucide-react", "spessasynth_lib", "spessasynth_core", "tailwind-merge", "clsx", "@moonwave99/fretboard.js", "svguitar", "@tombatossals/chords-db", "@coderline/alphatab", "opus-decoder", "@wasm-audio-decoders/common"],
   },
   build: {
     outDir: "dist/renderer",
@@ -39,5 +39,7 @@ export default defineConfig({
     chunkSizeWarningLimit: 4000,
     reportCompressedSize: false,
   },
+  // Потоки-робітники живих нот (lib/nota/live/worker.ts) — модулями, як і сторінка.
+  worker: { format: "es" },
   server: { fs: { allow: [repo] } },
 })

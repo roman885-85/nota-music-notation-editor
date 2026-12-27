@@ -47,3 +47,13 @@ Nota sources) it came closer to live playing than the re-amped EG-IPT recordings
 guitar. The palm-muted notes (banks 60-66),
 the harmonics (80-86) and the whole previous v4 sound (bank 5, string presets 47-52) are the EG-IPT recordings of
 the v4 files above, copied as is (tools/sound/rebank-guitars.sh).
+
+Clean and jazz v5, muted v3, overdrive and distortion v6 (nota-guitar-clean-v5.sf3, nota-guitar-jazz-v5.sf3,
+nota-guitar-muted-v3.sf3, nota-guitar-overdrive-v6.sf3, nota-guitar-distortion-v6.sf3; shipped inside the Nota
+program): the palm-muted notes (banks 60-66) and the whole muted guitar are the same EG-IPT recordings, now kept
+complete, exactly as played (0.3-0.65 s each) — the decaying loop that used to extend them was removed; their
+levels are as played (the loudest note of a string at a fixed level, the others as much quieter as the guitarist
+played them). The other presets of the clean and jazz guitars are those of v4, copied as is. The default sound of the
+overdrive and distortion guitars v6 comes from another dataset (EGFxSet, see nota-guitar-egfx.LICENSE.txt); their
+harmonics (80-86) and the previous v4 sound (bank 5, string presets 47-52) are the EG-IPT recordings of the v4 files.
+Build scripts: tools/sound/real/build-guitars.sh, mutes.py, guitar_map.py, bank.ts.

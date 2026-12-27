@@ -36,7 +36,12 @@ export function instrumentMenu(items: readonly MenuItem[] = INSTRUMENTS): MenuCa
   const alone: MenuFamily[] = []
   for (const item of items) {
     if (!item.label.includes(DASH)) continue
-    const main = mains.find((m) => baseProgram(m.program) === baseProgram(item.program))
+    // Варіант — під інструментом, чию назву несе перед тире («Рояль Kawai — попередній запис v2 (м'якший)» — під
+    // роялем Kawai, а не під першим роялем списку; «Хор жіночий — …» — під жіночим хором); інакше — під першим
+    // інструментом тієї самої програми.
+    const prefix = item.label.slice(0, item.label.indexOf(DASH))
+    const same = mains.filter((m) => baseProgram(m.program) === baseProgram(item.program))
+    const main = same.find((m) => m.label === prefix) ?? same[0]
     if (main) families.get(main.program)!.variants.push({ program: item.program, label: item.label })
     else alone.push({ program: item.program, label: item.label, variants: [] })
   }

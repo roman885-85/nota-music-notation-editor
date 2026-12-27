@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react"
 import { createPortal } from "react-dom"
 import { Check, ChevronDown, Volume2 } from "lucide-react"
 import { useT } from "@/components/i18n/lang-provider"
-import { INSTRUMENTS, instrumentLabel, instrumentOption, isLiveInstrument, kitOverlayProgram } from "@/lib/nota/instruments"
+import { INSTRUMENTS, LIVE_PLAY_WORD, instrumentLabel, instrumentOption, isLiveInstrument, isLivePlay, kitOverlayProgram } from "@/lib/nota/instruments"
 import { DRUM_KITS } from "@/lib/nota/drums"
 import { categoryOf, instrumentMenu, variantName, type MenuItem } from "@/lib/nota/instrument-menu"
 import { Dialog, cx } from "./ui"
@@ -49,7 +49,7 @@ export function InstrumentPicker({
     ? t(DRUM_KITS.find((k) => k.program === value)?.label ?? "Ударна установка")
     : value < 0
       ? t(own ?? "Як у файлі")
-      : instrumentOption(t(own ?? INSTRUMENTS.find((i) => i.program === value)?.label ?? instrumentLabel(value)), value)
+      : instrumentOption(t(own ?? INSTRUMENTS.find((i) => i.program === value)?.label ?? instrumentLabel(value)), value, t(LIVE_PLAY_WORD))
 
   return (
     <>
@@ -134,7 +134,7 @@ function Choices({
           <Check className={cx("h-4 w-4 shrink-0", !selected && "opacity-0")} aria-hidden="true" />
           <span className="min-w-0 break-words">
             {label}
-            {live && <span className="ml-1 text-xs text-muted-foreground">♪</span>}
+            {live && <span className="ml-1 text-xs text-muted-foreground">♪{!isKit && isLivePlay(program) ? ` ${t(LIVE_PLAY_WORD)}` : ""}</span>}
           </span>
         </button>
         {extra}

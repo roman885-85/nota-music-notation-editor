@@ -17,6 +17,7 @@
  * таблицю не йдуть. Запис: рядок символів, один на клавішу (0–9, a–p → 0–250 мс).
  */
 import { readFileSync, writeFileSync, statSync, existsSync } from "node:fs"
+import { spawn } from "node:child_process"
 // @ts-expect-error — без типів
 import { BasicSoundBank, SoundBankLoader, SpessaSynthProcessor } from "spessasynth_core"
 import { NOTA_OVERLAYS, DRUM_BANK } from "../lib/nota/instruments"
@@ -27,6 +28,8 @@ const print = process.argv.includes("--print") ? Number(process.argv[process.arg
 const all = process.argv.includes("--all")
 /** --file steel — виміряти наново файли, у назві яких є це слово (хоч розмір і не змінився); кілька слів — через кому. */
 const force = process.argv.includes("--file") ? process.argv[process.argv.indexOf("--file") + 1].split(",") : undefined
+/** --measure <файл> — виміряти один файл і надрукувати рядки (так головний запуск міряє кілька файлів разом, 26.12). */
+const only = process.argv.includes("--measure") ? process.argv[process.argv.indexOf("--measure") + 1] : undefined
 await BasicSoundBank.isSF3DecoderReady
 
 /** b — межі шарів сили удару пресета [останній тихий, останній середній], коли вони не 56 і 85 (записи Айови — 48 і 80). */
@@ -42,7 +45,8 @@ const code = (ms: number) => "0123456789abcdefghijklmnop"[Math.max(0, Math.min(2
  * випередження ближчі до них (0,142 → 0,133 і 0,158 → 0,137; ближче в 6 записах із 9 і в усіх 6). Віолончелі й
  * контрабасу v7 випередження допомагає (0,130 → 0,126; контрабас — нарівні, ближче в 3 записах із 4) — лишилось.
  */
-const NO_LEAD = new Set([40, 41])
+// 26.12: ці записи стали варіантами (7040, 7041); звичайні скрипка й альт (живі записи TinySOL) — з випередженням.
+const NO_LEAD = new Set([7040, 7041])
 
 // Попередня таблиця: рядки файлів, що не змінились, беремо з неї.
 let prev: { ONSET_FILES: Record<string, number>; ONSET_PRESETS: Record<string, number[]>; ONSET_TABLE: Record<number, Row> } | null = null
@@ -60,7 +64,9 @@ for (const o of NOTA_OVERLAYS) {
   if (!byUrl.has(o.url)) byUrl.set(o.url, o.bank ?? 0)
 }
 let measured = 0
+const todo: string[] = []
 for (const [url, offset] of byUrl) {
+  if (only !== undefined && url !== only) continue
   const size = statSync(`public${url}`).size
   files[url] = size
   // Рядки файлу з попередньої таблиці — лише якщо їхні ключі відповідають теперішньому банку файлу. Файл, що став
@@ -69,7 +75,7 @@ for (const [url, offset] of byUrl) {
   // туба v4 — з випередженням v3). Такий файл міряється наново.
   const ids = prev?.ONSET_PRESETS?.[url]
   const fresh = !!ids && ids.every((id) => Math.floor(id / 1000) >= offset)
-  if (prev && prev.ONSET_FILES[url] === size && ids && fresh && !force?.some((w) => url.includes(w))) {
+  if (only === undefined && prev && prev.ONSET_FILES[url] === size && ids && fresh && !force?.some((w) => url.includes(w))) {
     presetsOf[url] = ids
     // Рядок, уже знятий з іншого файлу (виміряного наново), не переписується.
     for (const id of ids) if (prev.ONSET_TABLE[id] && !table.has(id)) table.set(id, prev.ONSET_TABLE[id])
@@ -77,6 +83,10 @@ for (const [url, offset] of byUrl) {
   }
   measured++
   presetsOf[url] = []
+  if (only === undefined && print === undefined) {
+    todo.push(url)
+    continue
+  }
   const b = readFileSync(`public${url}`)
   const bank = SoundBankLoader.fromArrayBuffer(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength))
   const s = new SpessaSynthProcessor(SR, { enableEventSystem: false })
@@ -172,6 +182,30 @@ for (const [url, offset] of byUrl) {
   }
 }
 if (print !== undefined) process.exit(0)
+if (only !== undefined) {
+  writeFileSync(1, JSON.stringify(presetsOf[only].map((id) => [id, table.get(id)])))
+  process.exit(0)
+}
+// Змінені файли — разом, по одному процесу на файл (не більше восьми одночасно).
+const own = new Set<number>()
+const measureFile = (url: string) =>
+  new Promise<void>((ok, fail) => {
+    const p = spawn(process.execPath, [process.argv[1], "--measure", url], { stdio: ["ignore", "pipe", "inherit"] })
+    let text = ""
+    p.stdout.on("data", (c) => (text += c))
+    p.on("close", (c) => {
+      if (c !== 0) return fail(new Error(`${url}: код ${c}`))
+      for (const [id, row] of JSON.parse(text) as [number, Row][]) {
+        // Той самий пресет у двох змінених файлах — рядок того, що перший у NOTA_OVERLAYS.
+        if (!own.has(id) || !table.has(id)) table.set(id, row)
+        own.add(id)
+        presetsOf[url].push(id)
+      }
+      ok()
+    })
+  })
+const queue = [...todo]
+await Promise.all(Array.from({ length: 8 }, async () => { for (let u = queue.shift(); u; u = queue.shift()) await measureFile(u) }))
 
 const ids = [...table.keys()].sort((a, b) => a - b)
 const out = `// ЗГЕНЕРОВАНО scripts/nota-onset-table.mts — руками не правити. Опис — там само і в docs/nota/ЗАУВАЖЕННЯ.md (04.10).

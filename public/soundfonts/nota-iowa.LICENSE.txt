@@ -1,8 +1,13 @@
 nota-oboe-v5.sf3, nota-clarinet-v6.sf3, nota-trumpet-v4.sf3, nota-trombone-v4.sf3 —
 instruments for the Nota score player (preset 0 of bank 0 in each file);
-nota-violin-v7.sf3, nota-cello-v7.sf3, nota-contrabass-v9.sf3, nota-flute-v7.sf3 — the same Iowa recordings as a
-variant (bank 6; the strings' legato twin — bank 16; in earlier files nota-violin-v6, nota-cello-v6,
-nota-contrabass-v8, nota-flute-v6 they were bank 0)
+nota-bass-clarinet-v1.sf3 — bass clarinet (bank 2, program 71): every key from D-flat 2 to B-flat 5, three dynamics;
+nota-vibraphone-v2.sf3 — vibraphone (bank 0: every bar, sustain pedal down, motor off, mf and ff; bank 3: every bar
+bowed) and nota-glockenspiel-v2.sf3 — glockenspiel, "Bells", plastic mallets (bank 0: every bar, mf and ff);
+nota-contrabass-pizz-v4.sf3 — plucked double bass (bank 0: every key from C1 to F-sharp 4, pp, mf and ff), and the
+pizzicato (bank 22) of nota-violin-v8.sf3, nota-viola-v8.sf3 and nota-cello-v8.sf3 (every key, pp, mf and ff);
+nota-violin-v8.sf3, nota-cello-v8.sf3, nota-contrabass-v10.sf3, nota-flute-v7.sf3 — the same Iowa recordings as a
+variant (bank 6; the strings' legato twin — bank 16; so it was in nota-violin-v7, nota-cello-v7, nota-contrabass-v9;
+in earlier files nota-violin-v6, nota-cello-v6, nota-contrabass-v8, nota-flute-v6 they were bank 0)
 
 Source
 ------
@@ -22,6 +27,18 @@ Changes (made for the Nota score editor — not by the University of Iowa):
 - the three dynamics (pp, mf, ff) play at soft, medium and loud velocities; levels were matched between
   dynamics and evened between neighbouring notes; a sustain loop with a crossfade was added to each note;
 - the files are compressed with Ogg Vorbis (SF3).
+
+Vibraphone and glockenspiel (tools/sound/real/mallets.py): each strike was cut out of the scale recordings and is
+played whole, without loops, until it dies away; the rumble of the room below 60 Hz was removed, the level difference
+between the two microphones was reduced (one constant gain per channel), one gain per recording evens the keys, the
+pitch was corrected to equal temperament; a key whose strike was much brighter or duller than its neighbours plays the
+neighbouring bar's recording. Pizzicato (tools/sound/real/pizz.py): each pluck was cut out of the scale recordings
+and is played whole, without loops, until the string dies away; the rumble below the lowest note was removed, one gain
+per recording evens the keys, one tuning number per recording corrects the pitch to equal temperament; for each key the
+string that plays it in the first position was taken; a few missing notes play the neighbouring key's recording. The
+previous plucked bass (bank 7 of nota-contrabass-pizz-v4.sf3) is VSCO 2 Community Edition, CC0 1.0.
+The other presets of the mallet files (bank 2 — soft mallets; banks 7 and 8 — the previous recordings) are
+VCSL by Versilian Studios, CC0 1.0.
 
 The other presets of each file are earlier Nota sounds of the same instrument (bank 1: plain tone without
 vibrato; bank 5: the previous recording; bank 15: its legato twin; banks 20–23: playing techniques) —

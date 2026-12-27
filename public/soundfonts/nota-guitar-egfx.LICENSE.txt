@@ -1,0 +1,40 @@
+nota-guitar-overdrive-v6.sf3, nota-guitar-distortion-v6.sf3 — overdriven electric guitars for the Nota score player
+(the default sound of both: bank 0 and the string presets 41-46)
+
+Source
+------
+EGFxSet: Electric guitar tones processed through real effects of distortion, modulation, delay and reverb
+by Hegel Pedroza, Gerardo Meza and Iran R. Roman (2022).
+https://doi.org/10.5281/zenodo.7044411 — https://egfxset.github.io
+
+A 22-fret Stratocaster: every fret of every string was recorded as a separate 5-second note, in five pickup
+configurations, and played through real hardware effects. Nota uses two of them:
+- overdrive guitar — Boss BD-2 Blues Driver (level 0.5, tone 0.5, gain 1.0), bridge pickup;
+- distortion guitar — Pro Co Sound RAT2 Distortion (distortion 1.0, filter 0.5, volume 1.0), middle + neck pickups.
+
+License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+
+Changes (made for the Nota score editor — not by the dataset authors):
+- the pedal recordings were taken straight from the effect, without a loudspeaker; the response of a real guitar
+  cabinet with microphones was added: a linear response measured from the EG-IPT dataset (Fiorini, Brochec, Borg,
+  Pasini, 2025, CC BY 4.0, doi:10.5281/zenodo.15205644), where the same notes were recorded at once from the direct
+  output and through an EVH 5150 III amplifier, a Mesa 4x12 cabinet and SM57 / C414 microphones; one fixed tone curve
+  per pedal (like the tone controls of an amplifier) was added to that response so that the long-term spectrum
+  matches live recordings of distorted guitars;
+- nothing else was done to the first 3.65 seconds of a note. The recordings are 5 seconds long and an overdriven
+  note barely decays in that time, so a note held longer rings out on the last second of its own recording
+  (3.65-4.65 s, repeated, with a 40 ms crossfade at the seam) while the level falls at the rate the note was
+  decaying in the recording, but not slower than 3 dB per second; notes that had already died away within the
+  5 seconds are left as recorded;
+- each note was brought to the same loudness, tuning offsets of single notes were corrected by a few cents;
+- everything was converted to SoundFont 3 (Ogg Vorbis) banks with one preset per string.
+Build scripts in the Nota sources: tools/sound/real/build-guitars.sh, pedal.py, cab.py, tone.py, guitar_map.py,
+bank.ts.
+
+This derived work is distributed under the same license (CC BY 4.0). No endorsement by the dataset authors is implied.
+
+The same files also hold: palm-muted notes and harmonics (banks 60-66, 80-86) and the previous v4 sound (bank 5,
+string presets 47-52) — EG-IPT recordings, see nota-guitar-egipt.LICENSE.txt; the previous v5 sound (bank 7, string
+presets 53-58) — the overdrive guitar preset of GeneralUser GS 2.0.3 by S. Christian Collins
+(GeneralUser-GS-LICENSE.txt).

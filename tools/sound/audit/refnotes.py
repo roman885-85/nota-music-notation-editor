@@ -10,7 +10,7 @@
    Сила ноти — з гучності живого запису в цю мить (refmeasure.velocities: 90-й перцентиль — сила 110, кожні 40·lg —
    удвічі тихше), далі audit.py підганяє силу так, щоб і наш звук мав ту саму криву гучності.
    python refnotes.py <вихід.json> [набір …]   (набори: trios mdb musicdelta phenicx phenicxmore aalto guitarset csd mdpoly
-   commons freesound)"""
+   commons freesound kraisler bricks urmp)"""
 import sys, os, json, glob, re
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -643,8 +643,86 @@ def phenicx_more():
     return out
 
 
+# ---------------------------------------------------------------- KRAISLER, ChoraleBricks (26.12)
+KRAISLER = os.path.join(SRC, 'live/kraisler/KRAISLER')
+KR_TITLE = {1: 'Чайковський, романс ор. 51 № 6', 2: 'Крейслер, «Preghiera»', 9: 'Франк, соната ля мажор', 11: 'Шуман, «Любов поета»',
+            12: 'Шуман, «Любов поета» (2)', 13: 'Бетховен, соната № 5', 14: 'Понсе — Хейфец, «Естрельїта»', 15: 'Рахманінов, «Вокаліз»',
+            16: 'Чайковський, «Мелодія»', 17: 'Моцарт, концерт № 3', 18: 'Крейслер, «Муки кохання»', 19: 'Крейслер, «Радощі кохання»',
+            20: 'Мендельсон, концерт'}
+
+
+def kraisler():
+    """KRAISLER (KAIST, 2026; CC BY 4.0, але автори дописали «may not be used for commercial purposes» — лише для замірів
+    і власного прослуховування, у програму не йде): професійний скрипаль, доріжка без сторонніх звуків (окрема кімната), ноти розмітили
+    автори. Беремо «dry» — без залу. Зенодо 21082251 → ~/Documents/nota-omr/sound/src/live/kraisler."""
+    out = []
+    for i in range(1, 21):
+        f = f'{KRAISLER}/performance_wav/{i:02d}_VN_dry.wav'
+        rows = [l.split(',') for l in open(f'{KRAISLER}/annotation_csv/{i:02d}_notes_VN.csv').read().split()[1:]]
+        ns = [dict(t=float(a), d=float(b) - float(a), p=int(p)) for a, b, p, _ in rows if float(b) - float(a) > 0.03]
+        ns.sort(key=lambda n: n['t'])
+        out.append(item(f'kr-{i:02d}-violin', 'KRAISLER', f'{i:02d}', KR_TITLE.get(i, 'скрипка й фортепіано'), 'violin', f, set_vel(ns, mono_levels(load(f), ns)), programs=[40, 5040, 6040]))
+    return out
+
+
+BRICKS = os.path.join(SRC, 'live/bricks/01_AudioAndAnnotations')
+BR_INST = {'Alto Saxophone': 'sax-alto', 'Baritone Saxophone': 'sax-baritone', 'Clarinet': 'clarinet', 'Flute': 'flute', 'Oboe': 'oboe',
+           'English horn': 'english-horn', 'French horn': 'horn', 'Trombone': 'trombone', 'Trumpet': 'trumpet', 'Tuba': 'tuba',
+           'Bass Clarinet': 'bass-clarinet'}
+BR_PROG = {'english-horn': [69], 'bass-clarinet': [2071]}
+
+
+def bricks():
+    """ChoraleBricks (AudioLabs Erlangen, 2025–2026; CC BY 4.0): десять хоралів, кожен голос окремо зіграли живі духовики;
+    ноти — розмітка авторів. Зенодо 20849469 → ~/Documents/nota-omr/sound/src/live/bricks."""
+    out = []
+    rows = [l.split(';') for l in open(f'{BRICKS}/metadata_tracks.csv', encoding='utf8').read().splitlines()[1:]]
+    for song, part, inst, audio, _, notes, *_ in rows:
+        if inst not in BR_INST: continue
+        f, nf = f'{BRICKS}/{song}/tracks/{audio}', f'{BRICKS}/{song}/annotations/{notes}'
+        if not os.path.exists(f) or not os.path.exists(nf): continue
+        ns = []
+        for l in open(nf).read().splitlines()[1:]:
+            c = l.split(';')
+            ns.append(dict(t=float(c[0]), d=float(c[2]), p=int(c[3])))
+        ns = [n for n in ns if n['d'] > 0.05]
+        k = BR_INST[inst]
+        out.append(item(f'br-{song.split("_")[1][:18]}-{part}-{k}', 'BRICKS', song, 'хорал', k, f, set_vel(ns, mono_levels(load(f), ns)), programs=BR_PROG.get(k) or PROGRAMS[k][:2]))
+    return out
+
+
+URMP = os.path.join(SRC, 'live/urmp')
+# Саксофон URMP — альт: у назвах файлів стоїть лише «sax», але всі 11 партій лежать у клавішах 50–81 (ре малої — ля
+# другої): нижче 56 сопрано не грає, вище 76 не грає тенор, а альт (49–81) бере все (заміряно 26.12 за розміткою нот).
+UR_INST = {'vn': 'violin', 'va': 'viola', 'vc': 'cello', 'db': 'doublebass', 'fl': 'flute', 'ob': 'oboe', 'cl': 'clarinet', 'bn': 'bassoon',
+           'hn': 'horn', 'tpt': 'trumpet', 'tbn': 'trombone', 'tba': 'tuba', 'sax': 'sax-alto'}
+
+
+def _urmp_one(job):
+    d, f = job
+    k, i, num, title = re.match(r'AuSep_(\d+)_([a-z]+)_(\d+)_(.+)\.wav$', f).groups()
+    ns = []
+    for l in open(f'{URMP}/{d}/{f.replace("AuSep", "Notes")[:-4]}.txt').read().splitlines():
+        c = l.split()
+        if len(c) == 3 and float(c[1]) > 0 and float(c[2]) > 0.05:
+            ns.append(dict(t=float(c[0]), d=float(c[2]), p=int(round(69 + 12 * np.log2(float(c[1]) / 440)))))
+    ns.sort(key=lambda n: n['t'])
+    path = f'{URMP}/{d}/{f}'
+    return item(f'ur-{num}-{k}-{UR_INST[i]}', 'URMP', num, title, UR_INST[i], path, set_vel(ns, mono_levels(load(path), ns)))
+
+
+def urmp():
+    """URMP (Рочестерський університет; CC0 1.0): 44 камерні п'єси, кожну партію живий музикант зіграв окремо, ноти розмітили й
+    перевірили автори. Dryad 10.5061/dryad.ng3r749 → ~/Documents/nota-omr/sound/src/live/urmp. Саксофон — альт (UR_INST)."""
+    from concurrent.futures import ProcessPoolExecutor
+    jobs = [(d, f) for d in sorted(os.listdir(URMP)) if os.path.isdir(f'{URMP}/{d}') for f in sorted(os.listdir(f'{URMP}/{d}'))
+            if f.startswith('AuSep_') and f.split('_')[2] in UR_INST]
+    with ProcessPoolExecutor(6) as ex:
+        return list(ex.map(_urmp_one, jobs))
+
+
 SETS = {'trios': trios, 'mdb': mdb, 'musicdelta': musicdelta, 'phenicx': phenicx, 'aalto': aalto, 'guitarset': guitarset, 'csd': csd, 'mdpoly': mdpoly, 'commons': commons,
-        'freesound': freesound, 'phenicxmore': phenicx_more}
+        'freesound': freesound, 'phenicxmore': phenicx_more, 'kraisler': kraisler, 'bricks': bricks, 'urmp': urmp}
 
 if __name__ == '__main__':
     outp = sys.argv[1]

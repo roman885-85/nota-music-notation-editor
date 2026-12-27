@@ -191,7 +191,7 @@ async function render(job: Job) {
   // Події: натискання (з випередженням) і відпускання; та сама клавіша на тому ж каналі відпускається до нового удару.
   type Ev = { at: number; on: boolean; ch: number; key: number; vel: number }
   const evs: Ev[] = []
-  const lastOff = new Map<string, Ev>()
+  const lastOff = new Map<string, { on: number; off: Ev }>()
   notes.forEach((n, i) => {
     const preset = presetOf[i]
     const ch = channelOf(preset)
@@ -200,7 +200,10 @@ async function render(job: Job) {
     const on = Math.max(0, n.t - lead)
     const k = `${ch}:${n.p}`
     const prev = lastOff.get(k)
-    if (prev && prev.at >= on) prev.at = Math.max(on - 0.001, 0)
+    // Відпускання — завжди після свого натискання (як pushNotes у midi.ts): синтезатор рахує їх парами по черзі, і без пари
+    // нота гула б до кінця. Унісон (та сама клавіша в ту саму мить) — лишається як був. До 26.12 тут цього не було:
+    // у записі з унісоном нота зависала, і «вухо» занижувало оцінку нашого звуку.
+    if (prev && prev.on < on && prev.off.at >= on) prev.off.at = Math.max(prev.on + 0.001, on - 0.001)
     evs.push({ at: on, on: true, ch, key: n.p, vel: v })
     let endAt = n.t + n.d
     if (job.x?.gapMs) {
@@ -217,7 +220,7 @@ async function render(job: Job) {
     }
     const off: Ev = { at: Math.max(on + 0.005, endAt), on: false, ch, key: n.p, vel: 0 }
     evs.push(off)
-    lastOff.set(k, off)
+    lastOff.set(k, { on, off })
   })
   // Дихання фрази й вібрато програвача — на всіх каналах інструмента (основний, двійник, прийоми), як у toMidi.
   type Cc = { at: number; ch: number; cc: number; value: number }

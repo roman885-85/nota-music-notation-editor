@@ -19,8 +19,49 @@ node_modules/
 !/public/soundfonts/nota-oboe-v5.sf3
 !/public/soundfonts/nota-clarinet-v6.sf3
 !/public/soundfonts/nota-flute-v6.sf3
+# Смичкові з довгих окремих нот TinySOL, бас-кларнет, англійський ріжок v2 (26.12) — у самій програмі.
+!/public/soundfonts/nota-violin-v8.sf3
+!/public/soundfonts/nota-viola-v8.sf3
+!/public/soundfonts/nota-cello-v8.sf3
+!/public/soundfonts/nota-contrabass-v10.sf3
+!/public/soundfonts/nota-contrabass-pizz-v4.sf3
+!/public/soundfonts/nota-bass-clarinet-v1.sf3
+!/public/soundfonts/nota-english-horn-v2.sf3
+# Ударні v2, литаври v4, дерев'яна коробочка (26.12; tools/sound/drums) — у самій програмі.
+!/public/soundfonts/nota-drums-pearl-v2.sf3
+!/public/soundfonts/nota-drums-zeppelin-v2.sf3
+!/public/soundfonts/nota-drums-muldjord-v2.sf3
+!/public/soundfonts/nota-drums-bop-v2.sf3
+!/public/soundfonts/nota-drums-rods-v2.sf3
+!/public/soundfonts/nota-drums-hand-v2.sf3
+!/public/soundfonts/nota-drums-orchestra-v2.sf3
+!/public/soundfonts/nota-drums-legacy-v1.sf3
+!/public/soundfonts/nota-drums-legacy-orch-v1.sf3
+!/public/soundfonts/nota-timpani-v4.sf3
+!/public/soundfonts/nota-woodblock-v1.sf3
+!/public/soundfonts/nota-legacy-perc-v1.sf3
+# Електрогітари (26.12; tools/sound/real/build-guitars.sh) — у самій програмі.
+!/public/soundfonts/nota-guitar-overdrive-v6.sf3
+!/public/soundfonts/nota-guitar-distortion-v6.sf3
+!/public/soundfonts/nota-guitar-clean-v5.sf3
+!/public/soundfonts/nota-guitar-jazz-v5.sf3
+!/public/soundfonts/nota-guitar-muted-v3.sf3
+# Роялі, піаніно й арфа (26.12; tools/sound/real/build-keys.sh) — у самій програмі.
+!/public/soundfonts/nota-piano-v3.sf3
+!/public/soundfonts/nota-piano-upright-v3.sf3
+!/public/soundfonts/nota-piano-kawai-v3.sf3
+!/public/soundfonts/nota-harp-v3.sf3
+!/public/soundfonts/nota-vibraphone-v2.sf3
+!/public/soundfonts/nota-glockenspiel-v2.sf3
+!/public/soundfonts/nota-bells-v2.sf3
 # Сольний голос VocalSet (15.12) — у самій програмі.
 !/public/soundfonts/nota-voice-v1.sf3
 # Хор жіночий і чоловічий v3 (SSO + Choral Singing Dataset, 15.12) — у самій програмі.
 !/public/soundfonts/nota-choir-female-v3.sf3
 !/public/soundfonts/nota-choir-male-v3.sf3
+
+# Пакети живих нот (lib/nota/live, 313 МБ): записи живих виконань, збираються з джерел tools/sound/live/pack.py;
+# у репозиторії — лише звуковий модуль і перелік пакетів (public/live/index.json).
+/public/live/*.nlp
+# Проміжні файли Python
+__pycache__/
