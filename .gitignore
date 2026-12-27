@@ -63,5 +63,6 @@ node_modules/
 # Пакети живих нот (lib/nota/live, 313 МБ): записи живих виконань, збираються з джерел tools/sound/live/pack.py;
 # у репозиторії — лише звуковий модуль і перелік пакетів (public/live/index.json).
 /public/live/*.nlp
+/public/live/*.part
 # Проміжні файли Python
 __pycache__/
