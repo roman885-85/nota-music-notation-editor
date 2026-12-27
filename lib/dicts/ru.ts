@@ -477,15 +477,15 @@ const dict: Dict = {
   "Якщо не зберегти, зміни пропадуть.": "Если не сохранить, изменения пропадут.",
   "файл завеликий": "файл слишком большой",
   "Концертний рояль": "Концертный рояль",
-  "Salamander Grand + GeneralUser GS · 11 МБ": "Salamander Grand + GeneralUser GS · 11 МБ",
+  "Salamander Grand + GeneralUser GS": "Salamander Grand + GeneralUser GS",
   "рояль Salamander Grand Piano (Alexander Holm, CC BY 3.0), інструменти GeneralUser GS (S. Christian Collins)": "рояль Salamander Grand Piano (Alexander Holm, CC BY 3.0), инструменты GeneralUser GS (S. Christian Collins)",
   "MuseScore General": "MuseScore General",
-  "м'якший рояль Steinway · 19 МБ": "более мягкий рояль Steinway · 19 МБ",
+  "м'якший рояль Steinway": "более мягкий рояль Steinway",
   "Повний набір інструментів": "Полный набор инструментов",
-  "усі інструменти General MIDI; орган, струнні й духові — записи справжніх · від 8,5 МБ": "все инструменты General MIDI; орган, струнные и духовые — записи настоящих · от 8,5 МБ",
+  "усі інструменти General MIDI; рояль, орган, струнні й духові — записи справжніх": "все инструменты General MIDI; рояль, орган, струнные и духовые — записи настоящих",
   "MuseScore General (S. Christian Collins, MIT)": "MuseScore General (S. Christian Collins, MIT)",
   "Легкий": "Лёгкий",
-  "GeneralUser GS · 2 МБ — для повільного інтернету": "GeneralUser GS · 2 МБ — для медленного интернета",
+  "GeneralUser GS — для повільного інтернету": "GeneralUser GS — для медленного интернета",
   "GeneralUser GS (S. Christian Collins)": "GeneralUser GS (S. Christian Collins)",
   "Рояль (як у файлі)": "Рояль (как в файле)",
   "Орган": "Орган",
@@ -1666,6 +1666,7 @@ const dict: Dict = {
   "Вібрафон — смичком, попередній запис v1": "Вибрафон — смычком, прежняя запись v1",
   "Вібрафон, дзвіночки й дзвони": "Вибрафон, колокольчики и колокола",
   "Кожна пластина вібрафона й дзвіночків — своїм записом (University of Iowa), дзвони — записи Versilian Community Sample Library; дві сили удару, нота тане сама, як на справжньому інструменті. Уже в самій програмі — встановлювати не треба. Попередній звук лишився вибором у списку («попередній запис v1»).": "Каждая пластина вибрафона и колокольчиков — своей записью (University of Iowa), колокола — записи Versilian Community Sample Library; две силы удара, нота тает сама, как на настоящем инструменте. Уже в самой программе — устанавливать не нужно. Прежний звук остался выбором в списке («прежняя запись v1»).",
+  "GeneralUser GS 2.0.3 (S. Christian Collins, GeneralUser GS License v2.0), живі інструменти — Versilian Studios (VSCO 2, VCSL; CC0), University of Iowa MIS, TinySOL (Ircam; CC BY 4.0), Salamander Grand Piano (Alexander Holm; CC BY 3.0)": "GeneralUser GS 2.0.3 (S. Christian Collins, GeneralUser GS License v2.0), живые инструменты — Versilian Studios (VSCO 2, VCSL; CC0), University of Iowa MIS, TinySOL (Ircam; CC BY 4.0), Salamander Grand Piano (Alexander Holm; CC BY 3.0)",
 }
 
 export default dict

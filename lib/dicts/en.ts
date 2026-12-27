@@ -476,15 +476,15 @@ const dict: Dict = {
   "Якщо не зберегти, зміни пропадуть.": "If you don't save, your changes will be lost.",
   "файл завеликий": "the file is too large",
   "Концертний рояль": "Concert grand",
-  "Salamander Grand + GeneralUser GS · 11 МБ": "Salamander Grand + GeneralUser GS · 11 MB",
+  "Salamander Grand + GeneralUser GS": "Salamander Grand + GeneralUser GS",
   "рояль Salamander Grand Piano (Alexander Holm, CC BY 3.0), інструменти GeneralUser GS (S. Christian Collins)": "Salamander Grand Piano (Alexander Holm, CC BY 3.0), instruments from GeneralUser GS (S. Christian Collins)",
   "MuseScore General": "MuseScore General",
-  "м'якший рояль Steinway · 19 МБ": "softer Steinway grand · 19 MB",
+  "м'якший рояль Steinway": "softer Steinway grand",
   "Повний набір інструментів": "Full instrument set",
-  "усі інструменти General MIDI; орган, струнні й духові — записи справжніх · від 8,5 МБ": "all General MIDI instruments; organ, strings and winds are recordings of real ones · from 8.5 MB",
+  "усі інструменти General MIDI; рояль, орган, струнні й духові — записи справжніх": "all General MIDI instruments; piano, organ, strings and winds are recordings of real ones",
   "MuseScore General (S. Christian Collins, MIT)": "MuseScore General (S. Christian Collins, MIT)",
   "Легкий": "Light",
-  "GeneralUser GS · 2 МБ — для повільного інтернету": "GeneralUser GS · 2 MB — for slow connections",
+  "GeneralUser GS — для повільного інтернету": "GeneralUser GS — for slow connections",
   "GeneralUser GS (S. Christian Collins)": "GeneralUser GS (S. Christian Collins)",
   "Рояль (як у файлі)": "Piano (as in the file)",
   "Орган": "Organ",
@@ -1665,6 +1665,7 @@ const dict: Dict = {
   "Вібрафон — смичком, попередній запис v1": "Vibraphone — bowed, previous recording v1",
   "Вібрафон, дзвіночки й дзвони": "Vibraphone, glockenspiel and tubular bells",
   "Кожна пластина вібрафона й дзвіночків — своїм записом (University of Iowa), дзвони — записи Versilian Community Sample Library; дві сили удару, нота тане сама, як на справжньому інструменті. Уже в самій програмі — встановлювати не треба. Попередній звук лишився вибором у списку («попередній запис v1»).": "Every bar of the vibraphone and glockenspiel has its own recording (University of Iowa); the tubular bells are Versilian Community Sample Library recordings. Two dynamics, and each note dies away by itself, as on the real instrument. Already built into the program — nothing to install. The previous sound is still in the list (“previous recording v1”).",
+  "GeneralUser GS 2.0.3 (S. Christian Collins, GeneralUser GS License v2.0), живі інструменти — Versilian Studios (VSCO 2, VCSL; CC0), University of Iowa MIS, TinySOL (Ircam; CC BY 4.0), Salamander Grand Piano (Alexander Holm; CC BY 3.0)": "GeneralUser GS 2.0.3 (S. Christian Collins, GeneralUser GS License v2.0), live instruments by Versilian Studios (VSCO 2, VCSL; CC0), University of Iowa MIS, TinySOL (Ircam; CC BY 4.0), Salamander Grand Piano (Alexander Holm; CC BY 3.0)",
 }
 
 export default dict

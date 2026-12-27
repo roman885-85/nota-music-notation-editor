@@ -3,9 +3,9 @@
 import type { BasicMIDI, MIDIMessage } from "spessasynth_core"
 import type { Sequencer, WorkletSynthesizer } from "spessasynth_lib"
 import { CHOIR_SECTIONS, CHOIR_SECTION_SOUNDS, DRUM_BANK, NOTA_OVERLAYS, bankOfProgram, baseProgram, selectProgram } from "@/lib/nota/instruments"
-import { presetKey, type SoundNotes } from "@/lib/nota/bank-part"
+import { notesInTracks, presetKey, type SoundNotes } from "@/lib/nota/bank-part"
 import { LIVE_PROCESSOR } from "@/lib/nota/live/packs"
-import { MAIN, SoundBanks, type BankFile, type LoadOptions, type Progress } from "@/lib/nota/sound-banks"
+import { MAIN, SoundBanks, type BankFile, type LoadOptions } from "@/lib/nota/sound-banks"
 import { honestClock } from "@/lib/nota/seq-clock"
 
 /**
@@ -26,35 +26,35 @@ export const MELODY_CHANNEL = 1
 export const ACCOMPANIMENT_CHANNEL = 0
 
 /**
- * Звучання на вибір слухача — однакові пісні різними банками. Усі три зібрані
- * лише з потрібних інструментів (tools/soundfont/README.md).
+ * Звучання на вибір слухача — однакові пісні різними банками (tools/soundfont/README.md). З кожного качаються лише записи
+ * нот самої пісні (songNotes, loadSounds) — 1–3 МБ, тож розміру банку в описі немає.
  */
 export const SOUNDS = [
   {
     id: "sgp",
     label: "Концертний рояль",
-    hint: "Salamander Grand + GeneralUser GS · 11 МБ",
+    hint: "Salamander Grand + GeneralUser GS",
     url: DEFAULT_SOUNDFONT,
     credit: "рояль Salamander Grand Piano (Alexander Holm, CC BY 3.0), інструменти GeneralUser GS (S. Christian Collins)",
   },
   {
     id: "msg",
     label: "MuseScore General",
-    hint: "м'якший рояль Steinway · 19 МБ",
+    hint: "м'якший рояль Steinway",
     url: "/uploads/soundfonts/hymns-msg-v1.sf3",
     credit: "MuseScore General (S. Christian Collins, MIT)",
   },
   {
     id: "gm",
     label: "Повний набір інструментів",
-    hint: "усі інструменти General MIDI; орган, струнні й духові — записи справжніх · від 8,5 МБ",
+    hint: "усі інструменти General MIDI; рояль, орган, струнні й духові — записи справжніх",
     url: "/soundfonts/nota-gm-v1.sf3",
-    credit: "GeneralUser GS 2.0.3 (S. Christian Collins, GeneralUser GS License v2.0), живі інструменти — Versilian Studios (VSCO 2, VCSL; CC0)",
+    credit: "GeneralUser GS 2.0.3 (S. Christian Collins, GeneralUser GS License v2.0), живі інструменти — Versilian Studios (VSCO 2, VCSL; CC0), University of Iowa MIS, TinySOL (Ircam; CC BY 4.0), Salamander Grand Piano (Alexander Holm; CC BY 3.0)",
   },
   {
     id: "gu",
     label: "Легкий",
-    hint: "GeneralUser GS · 2 МБ — для повільного інтернету",
+    hint: "GeneralUser GS — для повільного інтернету",
     url: "/uploads/soundfonts/hymns-gu-v1.sf3",
     credit: "GeneralUser GS (S. Christian Collins)",
   },
@@ -202,29 +202,6 @@ export async function markSong(eng: Engine, key: string, load: () => void): Prom
 }
 
 let engine: Promise<Engine> | null = null
-
-async function fetchWithProgress(url: string, onProgress?: Progress): Promise<ArrayBuffer> {
-  const res = await fetch(url)
-  if (!res.ok || !res.body) throw new Error(`звуковий банк недоступний (${res.status})`)
-  const total = Number(res.headers.get("content-length")) || 0
-  const reader = res.body.getReader()
-  const chunks: Uint8Array[] = []
-  let loaded = 0
-  for (;;) {
-    const { done, value } = await reader.read()
-    if (done) break
-    chunks.push(value)
-    loaded += value.byteLength
-    onProgress?.(loaded, total)
-  }
-  const out = new Uint8Array(loaded)
-  let at = 0
-  for (const c of chunks) {
-    out.set(c, at)
-    at += c.byteLength
-  }
-  return out.buffer
-}
 
 /**
  * Зал: відлуння робиться на місці, без зайвих файлів. Відгук — шум, що
@@ -440,15 +417,6 @@ function filesFor(programs: Iterable<number>, extra: readonly { program: number;
 }
 
 /**
- * Додати банки справжніх інструментів для програм, що звучать (NOTA_OVERLAYS): програвач MIDI пісенника. Раз додані —
- * грають і далі (двигун один). `extra` — банки для програм, яких бракує саме в цьому основному банку (fillFor). Банки
- * беруться цілими; лише потрібні записи — loadSounds.
- */
-export async function loadOverlays(eng: Engine, programs: Iterable<number>, extra: readonly { program: number; url: string }[] = []): Promise<void> {
-  await eng.sounds.instruments(filesFor(programs, extra), null)
-}
-
-/**
  * Усе звучання цих нот: записи справжніх інструментів (programs — номери NOTA_OVERLAYS) і основний банк — перший із
  * mains, який є. На сайті качаються лише записи нот notes (lib/nota/bank-part.ts) — кілька мегабайтів замість сотні;
  * програма на комп'ютері читає банки з диска цілими. extra — банки для програм, яких бракує в основному (fillFor).
@@ -470,43 +438,6 @@ export async function loadSounds(
 export function soundReady(eng: Engine, program: number, notes: () => SoundNotes): boolean {
   const files = filesFor([program])
   return files.length ? files.every((f) => eng.sounds.ready(f, notes)) : eng.sounds.mainReady(presetKey(bankOfProgram(program), baseProgram(program), bankOfProgram(program) === DRUM_BANK))
-}
-
-/**
- * Завантажує звуковий банк (замінює попередній). Якщо стиснений банк не
- * розпакувався (старий телефон) — запасний без стиснення. Повертає адресу того,
- * що справді завантажилось.
- */
-const bankLoads = new WeakMap<Engine, Map<string, Promise<string>>>()
-
-export function loadBank(eng: Engine, url: string, onProgress?: Progress): Promise<string> {
-  const wanted = url || DEFAULT_SOUNDFONT
-  if (eng.bank === wanted && eng.sounds.mainWhole) return Promise.resolve(wanted)
-  // Той самий банк уже вантажиться (кілька нот набрано поспіль, «Грати» під час проби) —
-  // чекаємо на нього, а не качаємо ще раз ті самі мегабайти.
-  const loads = bankLoads.get(eng) ?? new Map<string, Promise<string>>()
-  bankLoads.set(eng, loads)
-  const pending = loads.get(wanted)
-  if (pending) return pending
-  const job = loadBankNow(eng, wanted, onProgress).finally(() => loads.delete(wanted))
-  loads.set(wanted, job)
-  return job
-}
-
-async function loadBankNow(eng: Engine, wanted: string, onProgress?: Progress): Promise<string> {
-  const lowMemory = ((navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 8) <= 2
-  const order = lowMemory && wanted !== SOUNDS[2].url ? [SOUNDS[2].url, FALLBACK_SOUNDFONT] : [wanted, FALLBACK_SOUNDFONT]
-  let lastError: unknown = null
-  for (const candidate of [...new Set(order)]) {
-    if (eng.bank === candidate && eng.sounds.mainWhole) return candidate
-    try {
-      await eng.sounds.wholeMain(candidate, await fetchWithProgress(candidate, onProgress))
-      return candidate
-    } catch (err) {
-      lastError = err
-    }
-  }
-  throw lastError ?? new Error("звуковий банк не завантажився")
 }
 
 const midiCache = new Map<string, ArrayBuffer>()
@@ -556,12 +487,9 @@ export async function loadSong(
   const dec = new TextDecoder("windows-1251")
   const syllables: Syllable[] = []
   // Інструмент кожного каналу за файлом — щоб «як у файлі» повертало саме його.
-  const programs = new Map<number, number>()
+  const programs = filePrograms(midi)
   for (const track of midi.tracks) {
     for (const event of track.events) {
-      if ((event.statusByte & 0xf0) === 0xc0 && !programs.has(event.statusByte & 0x0f)) {
-        programs.set(event.statusByte & 0x0f, event.data[0] ?? 0)
-      }
       if (event.statusByte !== 0x01) continue
       // Після складу в цих файлах лежить сміття з буфера програми, що їх робила:
       // «/Вот \0\0\0\x16\0\0\0\x01/С в». Склад — лише до першого нульового байта;
@@ -594,6 +522,33 @@ export async function loadSong(
   // ніколи (у програвачі пісенника після цього назавжди «готувалась пісня»).
   await markSong(eng, key, () => eng.seq.loadNewSongList([midi]))
   return { lines: lines.filter((l) => l.syllables.length), duration: eng.seq.duration, programs }
+}
+
+/** Інструмент кожного каналу за самим файлом — перша зміна програми на ньому. */
+function filePrograms(midi: BasicMIDI): Map<number, number> {
+  const out = new Map<number, number>()
+  for (const track of midi.tracks) for (const e of track.events) if ((e.statusByte & 0xf0) === 0xc0 && !out.has(e.statusByte & 0x0f)) out.set(e.statusByte & 0x0f, e.data[0] ?? 0)
+  return out
+}
+
+/**
+ * Які ноти якими інструментами прозвучать у пісні: завантажуються лише їхні записи (loadSounds). Перетворення — ті самі,
+ * що в loadSong; chosen — вибрані інструменти каналів, silent — вимкнені партії: їхніх записів не треба, доки не ввімкнуть.
+ * programs — інструменти за самим файлом (overlayPrograms).
+ */
+export async function songNotes(
+  url: string,
+  transpose: number,
+  layout: Pick<ReturnType<typeof songLayout>, "channelShift" | "lowestOnly">,
+  chosen: Map<number, number>,
+  silent: ReadonlySet<number>,
+): Promise<{ notes: SoundNotes; programs: Map<number, number> }> {
+  const { BasicMIDI, MIDIMessage } = await import("spessasynth_core")
+  const midi = BasicMIDI.fromArrayBuffer((await fetchMidi(url)).slice(0), "song.kar")
+  const programs = filePrograms(midi)
+  shapeSong(midi, transpose, layout.channelShift, layout.lowestOnly)
+  if (chosen.size) setChannelPrograms(midi, chosen, MIDIMessage)
+  return { notes: notesInTracks(midi.tracks, silent), programs }
 }
 
 /**

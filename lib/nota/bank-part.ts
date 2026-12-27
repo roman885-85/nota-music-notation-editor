@@ -28,10 +28,25 @@ export function notesInMidi(bytes: Uint8Array): SoundNotes {
   return notes
 }
 
+/** Подія ноти, зміни інструмента чи банку: kind — старші чотири біти байта стану. */
+type SoundEvent = { tick: number; n: number; ch: number; kind: number; a: number; b: number }
+
+/** Те саме для вже розібраного MIDI (BasicMIDI синтезатора); silent — канали, яких не чути. */
+export function notesInTracks(tracks: readonly { events: readonly { ticks: number; statusByte: number; data: ArrayLike<number> }[] }[], silent: ReadonlySet<number> = new Set()): SoundNotes {
+  const events: SoundEvent[] = []
+  for (const t of tracks)
+    for (const e of t.events) {
+      const kind = e.statusByte >> 4
+      const ch = e.statusByte & 15
+      const [a, b] = [e.data[0] ?? 0, e.data[1] ?? 0]
+      if (!silent.has(ch) && (kind === 9 ? b > 0 : kind === 12 || (kind === 11 && a === 0))) events.push({ tick: e.ticks, n: events.length, ch, kind, a, b })
+    }
+  return presetNotes(events)
+}
+
 function scan(bytes: Uint8Array): SoundNotes {
-  const out: SoundNotes = new Map()
   const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-  const events: { tick: number; n: number; ch: number; kind: number; a: number; b: number }[] = []
+  const events: SoundEvent[] = []
   let at = 8 + dv.getUint32(4)
   let n = 0
   while (at + 8 <= bytes.length) {
@@ -76,6 +91,12 @@ function scan(bytes: Uint8Array): SoundNotes {
       if (kind === 9 ? b > 0 : kind === 12 || (kind === 11 && a === 0)) events.push({ tick, n: n++, ch: port * 16 + (s & 15), kind, a, b })
     }
   }
+  return presetNotes(events)
+}
+
+/** Ноти за пресетами: у кожного каналу — той, що стоїть на ту мить. */
+function presetNotes(events: SoundEvent[]): SoundNotes {
+  const out: SoundNotes = new Map()
   events.sort((x, y) => x.tick - y.tick || x.n - y.n)
   const bank = new Map<number, number>()
   const program = new Map<number, number>()
