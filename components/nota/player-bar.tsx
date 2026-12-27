@@ -13,8 +13,11 @@ function clock(sec: number): string {
 }
 
 const FRAME = "inline-flex items-center justify-center gap-1.5 rounded-lg border border-border bg-background px-2.5 text-sm font-medium text-foreground transition-colors hover:border-primary/50 disabled:opacity-50"
-/** Кнопка налаштувань; side — у колонці: трохи менша, щоб партій було видно більше, а на «Сенсорному екрані» — під палець. */
-const buttonClass = (side: boolean) => `${FRAME} ${side ? "h-9 min-w-9 in-[.nota-touch]:h-11 in-[.nota-touch]:min-w-11" : "h-10 min-w-10"}`
+/**
+ * Кнопка налаштувань; side — у колонці: трохи менша, щоб партій було видно більше, а на «Сенсорному екрані» — під палець.
+ * Висота — найменша, а не рівна: з великим шрифтом телефона напис переноситься, і кнопка росте, а не обрізає його.
+ */
+const buttonClass = (side: boolean) => `${FRAME} ${side ? "min-h-9 min-w-9 in-[.nota-touch]:min-h-11 in-[.nota-touch]:min-w-11" : "min-h-10 min-w-10"}`
 
 type PieceProps = {
   player: NotaPlayer
@@ -25,7 +28,7 @@ type PieceProps = {
 /** Вимикач налаштування: у вузькій панелі вони стоять рівною сіткою у два стовпці. */
 export function PlayerToggle({ side = false, on, onClick, title, icon: Icon, children }: { side?: boolean; on: boolean; onClick: () => void; title?: string; icon: LucideIcon; children: ReactNode }) {
   return (
-    <button type="button" className={`${buttonClass(side)} @max-md/sound:justify-start @max-md/sound:text-left @max-md/sound:leading-4 ${on ? "border-primary text-primary" : ""}`} onClick={onClick} aria-pressed={on} title={title}>
+    <button type="button" className={`${buttonClass(side)} @max-md/sound:justify-start @max-md/sound:text-left @max-md/sound:leading-[1.15] ${on ? "border-primary text-primary" : ""}`} onClick={onClick} aria-pressed={on} title={title}>
       <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
       {children}
     </button>
@@ -105,9 +108,9 @@ export function PlayerSettings({
   const t = useT()
   const btn = buttonClass(side)
   return (
-    <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm @max-md/sound:grid @max-md/sound:grid-cols-2 @max-md/sound:gap-2">
+    <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm @max-md/sound:grid @max-md/sound:grid-cols-2 @max-md/sound:items-stretch @max-md/sound:gap-2">
       <span role="group" aria-label={t("Темп")} className="flex items-center gap-2 @max-md/sound:col-span-2">
-        <span className="text-muted-foreground @max-md/sound:w-[5.25rem]">{t("Темп")}</span>
+        <span className="text-muted-foreground @max-md/sound:min-w-[5.25rem]">{t("Темп")}</span>
         <button type="button" className={btn} onClick={() => p.setTempo(p.tempo - 10)} aria-label={t("Повільніше")}>
           <Minus className="h-4 w-4" aria-hidden="true" />
         </button>
@@ -118,7 +121,7 @@ export function PlayerSettings({
       </span>
       {onTranspose && (
         <span role="group" aria-label={t("Тональність")} className="flex items-center gap-2 @max-md/sound:col-span-2">
-          <span className="text-muted-foreground @max-md/sound:w-[5.25rem]">{t("Тональність")}</span>
+          <span className="text-muted-foreground @max-md/sound:min-w-[5.25rem]">{t("Тональність")}</span>
           <button type="button" className={btn} onClick={() => onTranspose(-1)} aria-label={t("На півтон нижче")}>
             <Minus className="h-4 w-4" aria-hidden="true" />
           </button>
