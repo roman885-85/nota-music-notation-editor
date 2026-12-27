@@ -86,6 +86,28 @@ for (const place of only) {
   })
   // Замість динаміків — німий вихід (Safari без вікна сам звук не глушить) і вимірювач: чути, чи справді грає.
   await context.addInitScript(() => {
+    // iPhone дозволяє звук лише просто в обробнику натискання: у цю мить window.event є, після першого ж завантаження — ні.
+    // Браузери без вікна цього правила не мають, тож питаємо саме про мить (28.12: на iPhone програвач лишався на «Готуємо…»).
+    const Real = window.AudioContext
+    window.AudioContext = class extends Real {
+      constructor(...options) {
+        super(...options)
+        window.__born = window.event?.type ?? "після завантаження"
+        window.__sound = this
+      }
+    }
+    // Екран телефона: скільки прохань не гасити його зараз діє.
+    window.__awake = 0
+    Object.defineProperty(navigator, "wakeLock", {
+      configurable: true,
+      value: {
+        request: async () => {
+          window.__awake++
+          const lock = { released: false, release: async () => void (lock.released || ((lock.released = true), window.__awake--)) }
+          return lock
+        },
+      },
+    })
     const connect = AudioNode.prototype.connect
     AudioNode.prototype.connect = function (dest, ...rest) {
       if (!(dest instanceof AudioDestinationNode) || !(dest.context instanceof AudioContext)) return connect.call(this, dest, ...rest)
@@ -229,6 +251,9 @@ for (const place of only) {
     await page.waitForTimeout(1500)
     const loud = await heard(1500)
     check("звук справді є", loud.rms > 1e-3, `${(20 * Math.log10(loud.rms + 1e-9)).toFixed(1)} дБ, найдовша тиша ${loud.gap} мс`)
+    const born = await page.evaluate(() => window.__born)
+    check("звук вмикає сам дотик (інакше iPhone мовчить)", born === "click", born)
+    check("екран не гасне, поки грає", (await page.evaluate(() => window.__awake)) === 1)
     const home = g.page
     await page.evaluate(() => {
       const f = (window.__gaps = [])
@@ -382,6 +407,22 @@ for (const place of only) {
     const total = gaps.reduce((x, y) => x + y, 0)
     console.log(`  ${place}: ${((gaps.length / total) * 1000).toFixed(0)} кадрів/с, найдовший кадр ${Math.max(...gaps).toFixed(0)} мс`)
     await shot("-play")
+    // Дзвінок чи інша програма забирає звук. Віддали — музика сама йде далі; не віддають — пауза на тому ж місці (а не «Пауза»
+    // посеред тиші), і «Грати» вмикає звук знову.
+    await page.evaluate(() => window.__sound.suspend())
+    await alive("звук забрали й віддали")
+    await page.evaluate(() => {
+      window.__sound.resume = () => new Promise(() => {})
+      return window.__sound.suspend()
+    })
+    const play = region.locator('button[aria-label="Грати"], button[aria-label="Играть"]').first()
+    const paused = await play.waitFor({ timeout: 6000 }).then(() => true, () => false)
+    const held = (await look()).at
+    check("звук забрали зовсім — пауза", paused, `${held.toFixed(1)} с`)
+    await page.evaluate(() => void delete window.__sound.resume)
+    if (paused) await press(play)
+    g = await alive("«Грати» повертає звук", 15_000)
+    check("…і з того самого місця", g.at >= held - 0.3 && g.at < held + 4, `${held.toFixed(1)} → ${g.at.toFixed(1)} с`)
     // Ноти дочитано до кінця — далі гортається сторінка (з нот на весь екран має бути вихід).
     await page.evaluate((R) => {
       const b = document.querySelector(R).querySelector(".nota-view-score")
@@ -389,6 +430,7 @@ for (const place of only) {
     }, REGION)
     await press(region.locator('button[aria-label="Пауза"]').first())
     await page.waitForTimeout(500)
+    check("на паузі екран гасне, як завжди", (await page.evaluate(() => window.__awake)) === 0)
     await page.evaluate((R) => {
       const b = document.querySelector(R).querySelector(".nota-view-score")
       b.scrollTop = b.scrollHeight

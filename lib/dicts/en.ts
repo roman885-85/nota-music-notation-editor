@@ -946,6 +946,7 @@ const dict: Dict = {
   "відмінити / повторити. Ctrl + C, Ctrl + V — копіювати й вставити, Ctrl + A — виділити всі такти.": "undo / redo. Ctrl + C, Ctrl + V — copy and paste, Ctrl + A — select all measures.",
   "Немає нот для звуку": "There are no notes to play",
   "Звуковий банк не завантажився": "The sound bank did not load",
+  "браузер його не ввімкнув — натисніть «Грати» ще раз": "the browser did not turn it on — press Play again",
   "Інструменти й налаштування": "Instruments and settings",
   "Сховати колонку з інструментами й налаштуваннями": "Hide the instruments and settings column",
   "Показати колонку з інструментами й налаштуваннями": "Show the instruments and settings column",

@@ -314,18 +314,75 @@ export function setPresence(eng: Engine, db: number) {
   if (eng.presence) eng.presence.gain.value = Math.max(-12, Math.min(12, db))
 }
 
+/** Звук сторінки — один на всі програвачі; створює й вмикає його дотик (wakeSound). */
+let sound: AudioContext | null = null
+
 /**
- * Двигун. Викликати з натиску кнопки: iPhone дозволяє звук лише після дотику.
- * Банк — окремо, loadBank: слухач може перемикати звучання, не створюючи двигун заново.
+ * Увімкнути звук — одразу в обробнику натискання, до першого await. iPhone дозволяє звук лише з дотику, і дозвіл не
+ * чекає, поки щось завантажиться: звук, створений після модуля синтезатора, лишався вимкненим, а програвач нот —
+ * назавжди на «Готуємо…» (знайдено 28.12 у WebKit із правилом iPhone; desktop/scripts/viewer-check.mjs). Так само після
+ * дзвінка чи іншої програми, що забрала звук (стан «interrupted»): наступне натискання вмикає його знову.
  */
-export function getEngine(): Promise<Engine> {
-  if (engine) return engine
-  engine = (async () => {
-    const { WorkletSynthesizer, Sequencer } = await import("spessasynth_lib")
+export function wakeSound(): AudioContext {
+  if (!sound || sound.state === "closed") {
     // Safari 16.4+: грати й тоді, коли на iPhone ввімкнено беззвучний режим.
     const nav = navigator as Navigator & { audioSession?: { type: string } }
     if (nav.audioSession) nav.audioSession.type = "playback"
-    const ctx = new AudioContext({ latencyHint: "playback" })
+    sound = new AudioContext({ latencyHint: "playback" })
+  }
+  if (sound.state !== "running") sound.resume().catch(() => {})
+  return sound
+}
+
+/** Скільки чекати, поки звук увімкнеться, мс (звичайно — соті частки секунди). */
+const SOUND_WAIT = 5000
+
+/** Дочекатися, поки звук справді увімкнеться. Браузер не вмикає — сказати про це, а не висіти на «Готуємо…». */
+export async function soundOn(): Promise<void> {
+  const ctx = wakeSound()
+  if (ctx.state === "running") return
+  await new Promise<void>((resolve, reject) => {
+    const over = (done: () => void) => {
+      clearTimeout(timer)
+      ctx.removeEventListener("statechange", look)
+      done()
+    }
+    const look = () => {
+      if (ctx.state === "running") over(resolve)
+    }
+    const timer = setTimeout(() => over(() => reject(new Error("браузер його не ввімкнув — натисніть «Грати» ще раз"))), SOUND_WAIT)
+    ctx.addEventListener("statechange", look)
+  })
+}
+
+/** Скільки кадрів чекати на звук, який забрала система, перш ніж стати на паузу (~1,5 с). */
+const LOST_FRAMES = 90
+
+/**
+ * Раз на кадр під час гри: чи звук іще йде. Забрала система (дзвінок, інша програма, телефон заснув) — час стоїть: просимо
+ * його назад, і музика йде далі звідти ж. true — не віддає: пора на чесну паузу, щоб кнопка казала «Грати», а не «Пауза»
+ * посеред тиші. lost — лічильник програвача: скільки кадрів поспіль звуку немає.
+ */
+export function soundGone(lost: { current: number }): boolean {
+  if (!sound || sound.state === "running") {
+    lost.current = 0
+    return false
+  }
+  if (++lost.current === 1) wakeSound()
+  if (lost.current <= LOST_FRAMES) return false
+  lost.current = 0
+  return true
+}
+
+/**
+ * Двигун. Викликати просто з натискання кнопки, до першого await: звук вмикає дотик (wakeSound).
+ * Банк — окремо, loadBank: слухач може перемикати звучання, не створюючи двигун заново.
+ */
+export function getEngine(): Promise<Engine> {
+  const ctx = wakeSound()
+  if (engine) return engine
+  engine = (async () => {
+    const { WorkletSynthesizer, Sequencer } = await import("spessasynth_lib")
     // Модуль живих нот — першим: він запам'ятовує синтезатор, щойно той з'являється (public/live/…processor…js).
     // Не завантажився — не біда: ті партії гратимуть банки.
     let liveModule = false
@@ -364,6 +421,9 @@ export function getEngine(): Promise<Engine> {
   })()
   engine.catch(() => {
     engine = null
+    // Не завантажилось — наступна спроба з чистого звуку: модуль синтезатора на старому міг стати наполовину.
+    if (sound === ctx) sound = null
+    ctx.close().catch(() => {})
   })
   return engine
 }

@@ -89,6 +89,8 @@
   внизу з'являється кнопка «До місця гри».
 - **«Грати» після паузи й перемотування — з місця, де стоїть полоска.** Виділили іншу ноту — грає з неї. Перемотати
   можна й до «Грати», і поки звук готується.
+- **Звук забрала система** (комп'ютер заснув, його зайняла інша програма) — гра повертається сама або стає на паузу на
+  тому ж місці, і «Грати» продовжує звідти. Екран, поки грає музика, не гасне.
 - Проба інструмента на великій партитурі — за півтори секунди замість восьми.
 
 ### Великі партитури з PDF
@@ -235,6 +237,8 @@ Measured on an orchestral score with 34 mixer lines and 120 bars (Mac with an In
   (it used to be out of sight 94 % of the time on such a score). If you scroll away yourself, a “Back to playback”
   button appears instead of the score jumping back.
 - After a pause or seeking, Play continues from the strip; you can seek before the first Play.
+- If the system takes the sound away (the computer slept, another program took it over), playback comes back by itself or
+  pauses in place, and Play continues from there. The screen stays on while the music plays.
 
 #### Large scores from PDF
 

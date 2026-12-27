@@ -9,7 +9,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { getEngine, HALL_AMOUNT, loadSounds, markSong, setHall, setPresence, songReady, soundReady, wantLive, type Engine } from "@/lib/songbook-synth"
+import { getEngine, HALL_AMOUNT, loadSounds, markSong, setHall, setPresence, songReady, soundGone, soundOn, soundReady, wantLive, type Engine } from "@/lib/songbook-synth"
 import { addNote, notesInMidi, presetKey, type SoundNotes } from "@/lib/nota/bank-part"
 import { ensembleMix } from "@/lib/nota/mix"
 import { toMidi, soundLines, chosenProgram, phraseHint, pedalChoice, versePlan, type SoundLine, type Timeline } from "@/lib/nota/midi"
@@ -25,6 +25,7 @@ import type { Target } from "@/lib/nota/live/engine"
 import { playClock, type PlayClock } from "@/lib/nota/seq-clock"
 import { LINGER, occurrenceAt, soundingAt } from "./play-cursor"
 import { SoundingStore } from "./sounding"
+import { useScreenOn } from "./use-screen-on"
 
 /** base — інструмент партії в самих нотах; якщо його змінили там, змінюється й звук (якщо в мікшері не вибрано інший). */
 export type LineState = { on: boolean; solo: boolean; volume: number; program: number; base: number }
@@ -335,6 +336,8 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
   const busyRef = useRef(0)
   /** Нерухомість двигуна на паузі: кадрів поспіль без руху (кінець п'єси — лише після ~0,4 с). */
   const stillRef = useRef({ time: -1, frames: 0 })
+  /** Скільки кадрів поспіль звуку немає, бо його забрала система (soundGone). */
+  const lostRef = useRef(0)
   /** Перезавантаження нот посеред гри — по черзі, одне за одним. */
   const reloadChain = useRef<Promise<void>>(Promise.resolve())
 
@@ -591,6 +594,12 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
       rafRef.current = requestAnimationFrame(tick)
       return
     }
+    if (soundGone(lostRef)) {
+      liveDebug("tick-lost", { state: eng.ctx.state })
+      sounding.clear()
+      pauseRef.current()
+      return
+    }
     const t = eng.seq.currentTime
     // Що світиться — за тим, що чути (звук іще йде до динаміків), а кінець п'єси — за двигуном. Перші миті після
     // «Грати» чути ще тишу — світиться те, з чого почнеться.
@@ -647,7 +656,7 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
     if (!built) return null
     const eng = await getEngine()
     engRef.current = eng
-    if (eng.ctx.state === "suspended") await eng.ctx.resume()
+    await soundOn()
     // Зал за складом: хор і орган — церква (HALL_AMOUNT), поп-оркестр з ударною установкою — студійніше й яскравіше
     // (lib/nota/mix.ts).
     const mix = doc ? ensembleMix(doc, HALL_AMOUNT) : null
@@ -920,7 +929,7 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
     try {
       const eng = await getEngine()
       engRef.current = eng
-      if (eng.ctx.state === "suspended") await eng.ctx.resume()
+      await soundOn()
       // Під час гри кнопка «послухати» мовчала — тепер гра стає на паузу, і звучить
       // проба інструмента (накладати її на музику в іншій тональності — какофонія).
       if (!eng.seq.paused) pauseRef.current()
@@ -966,7 +975,7 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
     try {
       const eng = await getEngine()
       engRef.current = eng
-      if (eng.ctx.state === "suspended") await eng.ctx.resume()
+      await soundOn()
       // Під час гри кнопка «послухати» мовчала — тепер гра стає на паузу, і звучить
       // проба інструмента (накладати її на музику в іншій тональності — какофонія).
       if (!eng.seq.paused) pauseRef.current()
@@ -1002,7 +1011,7 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
     try {
       const eng = await getEngine()
       engRef.current = eng
-      if (eng.ctx.state === "suspended") await eng.ctx.resume()
+      await soundOn()
       if (!eng.seq.paused) pauseRef.current()
       const notes = kitNotes()
       await loadSounds(eng, NOTA_BANKS, [kitOverlayProgram(kitProgram)], () => notesOf(kitProgram, notes.map((n) => [n.key, n.vel]), true), { soon: true })
@@ -1033,7 +1042,7 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
     try {
       const eng = await getEngine()
       engRef.current = eng
-      if (eng.ctx.state === "suspended") await eng.ctx.resume()
+      await soundOn()
       if (!eng.seq.paused) return
       // Голоси розкладаються за самими інструментами («окремі ноти» — та сама програма банку).
       const voices = demoVoices(list.map(notesProgram))
@@ -1129,6 +1138,8 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
     }
     return [lo, hi]
   }, [built])
+
+  useScreenOn(state.status === "loading" || state.status === "playing")
 
   // Котрий куплет звучить: за тактом, у якому зараз позиція.
   const chordLine = lines.find((l) => l.chords)
