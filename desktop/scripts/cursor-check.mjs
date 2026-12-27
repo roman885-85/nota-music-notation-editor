@@ -516,20 +516,23 @@ try {
     if (m.total < 10) return
     // Синтезатор каже свій час раз на секунду: коротший відрізок звіряти нема з чим.
     if (part.rate && !m.err.length && until - part.at < 2600) return
-    const first = measure(part.at, part.at + 1500)
-    /** За скільки після дії людини риска стала на місце (поки сторінка не відповіла, вона ще на старому). */
-    const settled = first.errAt.reduce((ms, [p, e]) => (Math.abs(e) > 0.1 ? p - part.at + 17 : ms), 0)
+    const first = measure(part.at, Math.min(part.at + 1500, until))
+    /** За скільки після дії людини риска стала на місце (поки сторінка не відповіла, вона ще на старому); один кадр на стику рядків — не затримка. */
+    const settled = first.errAt.reduce((ms, [p, e], i, all) => (Math.abs(e) > 0.1 && Math.abs(all[i + 1]?.[1] ?? 0) > 0.1 ? p - part.at + 34 : ms), 0)
     // Людина натиснула — риска має бути на новому місці до першого звуку звідти (чи за чверть секунди, якщо звук раніше).
     const prompt = settled <= Math.max(250, (part.silence ?? 0) * 1000)
+    if (has("--trace") && part.rate) console.log(`  ${part.name}: ${first.errAt.filter((_, i) => i % 3 === 0).map(([p, e]) => `${Math.round(p - part.at)}:${Math.round(e * 1000)}`).join(" ")}`)
     const say = part.rate ? `звук за ${part.silence?.toFixed(1)} с, риска на місці за ${settled.toFixed(0)} мс, далі 90 % — у межах ${(m.q(0.9) * 1000).toFixed(0)} мс` : `стоїть`
     let still = true
     if (!part.rate) {
       const xs = frames.filter((f) => f[1] > part.at + 700 && f[1] < until).map((f) => `${f[5].toFixed(1)} ${f[6].toFixed(1)}`)
       still = new Set(xs).size <= 1
+      if (!still) console.log(`  ${part.name}: риска стояла в кількох місцях — ${[...new Set(xs)].slice(0, 6).join(" | ")}`)
       if (part.from !== null) {
         const f = frames[frameOf(until - 1)]
         const t = shownTime(f[5], f[6], f[7], part.from)
         still &&= t !== null && Math.abs(t - part.from) < 0.05
+        if (!still) console.log(`  ${part.name}: риска показує ${t?.toFixed(3)} с, синтезатор стоїть на ${part.from.toFixed(3)} с`)
       }
     }
     check(`  ${part.name}`, still && (!part.rate || m.err.length > 0) && m.hidden + m.away <= m.total * 0.02 && m.over(0.1) + m.lost <= m.total * 0.05 && prompt, `${say}; не видно ${m.share(m.hidden + m.away)}`)
