@@ -519,6 +519,8 @@ try {
     const first = measure(part.at, part.at + 1500)
     /** За скільки після дії людини риска стала на місце (поки сторінка не відповіла, вона ще на старому). */
     const settled = first.errAt.reduce((ms, [p, e]) => (Math.abs(e) > 0.1 ? p - part.at + 17 : ms), 0)
+    // Людина натиснула — риска має бути на новому місці до першого звуку звідти (чи за чверть секунди, якщо звук раніше).
+    const prompt = settled <= Math.max(250, (part.silence ?? 0) * 1000)
     const say = part.rate ? `звук за ${part.silence?.toFixed(1)} с, риска на місці за ${settled.toFixed(0)} мс, далі 90 % — у межах ${(m.q(0.9) * 1000).toFixed(0)} мс` : `стоїть`
     let still = true
     if (!part.rate) {
@@ -530,7 +532,7 @@ try {
         still &&= t !== null && Math.abs(t - part.from) < 0.05
       }
     }
-    check(`  ${part.name}`, still && (!part.rate || m.err.length > 0) && m.hidden + m.away <= m.total * 0.02 && m.over(0.1) + m.lost <= m.total * 0.05 && first.over(0.15) <= first.total * 0.1, `${say}; не видно ${m.share(m.hidden + m.away)}`)
+    check(`  ${part.name}`, still && (!part.rate || m.err.length > 0) && m.hidden + m.away <= m.total * 0.02 && m.over(0.1) + m.lost <= m.total * 0.05 && prompt, `${say}; не видно ${m.share(m.hidden + m.away)}`)
   })
   if (scrolled) {
     const after = frames.filter((f) => f[1] > scrolled + 300 && f[1] < steadyTo)
