@@ -23,3 +23,15 @@ export function mergeOverlays(installed: { program: number; url: string }[], bun
   const keep = installed.filter((i) => !bundled.some((b) => b.program === i.program && newer(b, i)))
   return [...keep, ...bundled.filter((b) => !keep.some((i) => i.program === b.program))]
 }
+
+/**
+ * Файли набору доповнень, які справді щось додають до програми: без тих, що вже їдуть у ній самій, і без тих, чиї
+ * інструменти однаково звучатимуть вбудованим новішим записом (mergeOverlays). Набір на сайті — для всіх версій
+ * програми, тож у ньому є й записи, які ця версія вже має: пропонувати їх завантажити (сотні МБ удруге) не можна.
+ */
+export function filesBesideBundled(pack: { program: number; file: string }[], bundled: { program: number; url: string }[], renamed: Record<string, string> = {}): Set<string> {
+  const name = (url: string) => url.split("/").pop() ?? ""
+  const own = new Set(bundled.map((b) => name(b.url)))
+  const rest = pack.filter((o) => !own.has(o.file)).map((o) => ({ program: o.program, url: `/soundfonts/${o.file}` }))
+  return new Set(mergeOverlays(rest, bundled, renamed).map((o) => name(o.url)).filter((f) => !own.has(f)))
+}

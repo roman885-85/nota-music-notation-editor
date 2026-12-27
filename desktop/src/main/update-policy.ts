@@ -44,3 +44,27 @@ export function shouldAsk(m: UpdateMemory, version: string, now: number, manual:
 export function addonsDue(m: UpdateMemory, now: number): boolean {
   return now - (m.lastAddonCheck ?? m.lastUpdateCheck ?? 0) >= ADDONS_EVERY_MS
 }
+
+/** Скільки тексту про нову версію вміщає системне вікно-питання: довше — і кнопки внизу з'їжджають за край екрана. */
+export const NOTES_MAX = 900
+
+/**
+ * Опис випуску для вікна «Вийшла нова версія»: коротка частина — до першого підзаголовка («### …»), цілими абзацами й не
+ * довша за NOTES_MAX. Повний опис буває на кілька екранів (сторінка /notes/desktop і GitHub), а системне вікно не
+ * гортається. Позначки розмітки (**, `) прибираються: вікно показує простий текст.
+ */
+export function briefNotes(notes: string, max = NOTES_MAX): string {
+  const plain = notes
+    .split(/^#{2,6}\s/m)[0]
+    .replace(/\*\*|`/g, "")
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .trim()
+  if (plain.length <= max) return plain
+  let out = ""
+  // Абзаци й пункти переліку — цілими, поки вміщаються.
+  for (const part of plain.split(/\n(?=\s*\n|\s*[-•] )/)) {
+    if (out.length + part.length + 1 > max) break
+    out += `${out ? "\n" : ""}${part}`
+  }
+  return `${(out || plain.slice(0, max)).trimEnd()}\n…`
+}

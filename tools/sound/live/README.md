@@ -199,6 +199,14 @@ $PY tools/sound/live/units.py '^vs-' $U/vs-voicefemale.json --refs refs-vs.json 
 $PY tools/sound/live/pack.py voicefemale $U/pool-voicefemale.json public/live/nota-live-voicefemale-v1.nlp --sets vs --first vs
 ```
 
+### Де лежать готові пакети
+
+`public/live/*.nlp` (19 файлів, 313 МБ) у git не входять. Назви, розміри й sha256 — `packs.json` тут, самі файли — у
+випуску даних цього ж репозиторію на GitHub (тег `live-notes-v1`, не випуск програми). Збирання програми
+(`desktop/scripts/assets.mjs`) саме завантажує звідти те, чого бракує в `public/live`, і звіряє суми; окремо —
+`node desktop/scripts/live-packs.mjs` (`--check` — звірити всі, `--write` — записати новий перелік після збирання пакетів).
+Змінився пакет — нова назва файла (`-v2`) і новий випуск даних: старі програми й сайт далі беруть той, який знають.
+
 ### Перевірки
 
 | що | чим |

@@ -22,7 +22,7 @@ import { mergeOverlays } from "./overlays"
 import { cancelLocal, localOmrSupported, pdfTextLayer, recognizeLocal } from "./omr"
 import { exactReady, readExact, stopExact } from "./scan"
 import { canSelfInstall, cleanPartial, download, fetchLatest, hasPending, installedByPkg, installOnQuit, newer, type UpdateInfo } from "./updater"
-import { UPDATE_EVERY_MS, addonsDue, shouldAsk, updateDue } from "./update-policy"
+import { UPDATE_EVERY_MS, addonsDue, briefNotes, shouldAsk, updateDue } from "./update-policy"
 
 // NOTA_SITE — лише для перевірки незібраної програми (npm start) з пробним сайтом.
 const SITE = (!app.isPackaged && process.env.NOTA_SITE) || "https://baptist.com.ua"
@@ -1430,7 +1430,7 @@ async function checkUpdates(manual = false) {
     return
   }
   const page = info.page && /^https:\/\//.test(info.page) ? info.page : sitePage("/notes/desktop")
-  const notes = [t("У вас версія {a}.", { a: app.getVersion() }), info.notes ?? ""].filter(Boolean).join("\n\n")
+  const notes = [t("У вас версія {a}.", { a: app.getVersion() }), briefNotes(info.notes ?? "")].filter(Boolean).join("\n\n")
 
   const viaPkg = isMac && !!info.pkg && (!info.file || !(await canSelfInstall())) && (await installedByPkg())
   if (viaPkg) return updateWithPkg(info, notes, page, manual, box)
@@ -1687,7 +1687,7 @@ void app.whenReady().then(async () => {
   if (await useSoftwareInVirtualMachine()) return
   lang = settings.lang ?? systemLang()
   t = translator(lang)
-  await initAddons()
+  await initAddons({ overlays: BUNDLED_OVERLAYS, renamed: RENAMED_FILES })
   registerProtocol()
   registerIpc()
   buildMenu()

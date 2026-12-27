@@ -1,0 +1,82 @@
+{
+ "release": "live-notes-v1",
+ "url": "https://github.com/roman885-85/nota-music-notation-editor/releases/download/live-notes-v1",
+ "files": {
+  "nota-live-bassclarinet-v1.nlp": {
+   "size": 6762884,
+   "sha256": "e32a73be59dcb7631624166048b960995d029fe35deb33c51883cf2f31cb507c"
+  },
+  "nota-live-bassoon-v1.nlp": {
+   "size": 2992972,
+   "sha256": "5eedf93e3eb2d8e8335a5ce3eaa4e01fc1d03d6a58bf5a06d8652540a807166e"
+  },
+  "nota-live-cello-v1.nlp": {
+   "size": 15315623,
+   "sha256": "6e0cd48565431b09a5f0f4636e0243f2428437ce9a0e02641745e8bcd2ee410d"
+  },
+  "nota-live-choir-v1.nlp": {
+   "size": 17293779,
+   "sha256": "c000c1a522ab08b790a1b0a92e4aefa9fc05d19c57b02fb3962349d947bbb103"
+  },
+  "nota-live-clarinet-v1.nlp": {
+   "size": 25573756,
+   "sha256": "cce69fe91b1970c772023b2d7cf6305e562c29ac24c49fe8bec531eb573073d1"
+  },
+  "nota-live-doublebass-v1.nlp": {
+   "size": 4492267,
+   "sha256": "38d075e1cc3c33a483066ca78abde2352224495b9c05f03f55f0270f5d65f265"
+  },
+  "nota-live-englishhorn-v1.nlp": {
+   "size": 5832275,
+   "sha256": "1f9191ad2b5ddfc0b4df37cfb6e872b06c1de120d68ed3b5fef0c41257797e45"
+  },
+  "nota-live-flute-v1.nlp": {
+   "size": 29835838,
+   "sha256": "aff9f718c981d1100459c29d072e0139eb51fb4f71c2a33eeaa0762394822c03"
+  },
+  "nota-live-horn-v1.nlp": {
+   "size": 13705655,
+   "sha256": "66525c78b5a8cea97a57d19af290484703f378c7b06df692666eb32cd8827ad9"
+  },
+  "nota-live-oboe-v1.nlp": {
+   "size": 15126063,
+   "sha256": "4acf0ad4f5d9ec9084ef988918b3ff16b20992e866e792c12aec190889188432"
+  },
+  "nota-live-saxalto-v1.nlp": {
+   "size": 23395963,
+   "sha256": "83529a168ec1adb08a4b2a903c2aee80f7efa6dfe1794f101bdba1ce3f79f5a5"
+  },
+  "nota-live-saxbaritone-v1.nlp": {
+   "size": 9868625,
+   "sha256": "7af2820876b76c03dc868fbc3f2b3a8b279276ecf6334dbf3c6b33d0f617c6c3"
+  },
+  "nota-live-trombone-v1.nlp": {
+   "size": 16621567,
+   "sha256": "6e9f21065faaceea504efe4bf55bfcc12f40b244150616f9fe38c5f585798765"
+  },
+  "nota-live-trumpet-v1.nlp": {
+   "size": 43437424,
+   "sha256": "86209fce85544f1f46ceaf9cadc054c61d6f7b194f5dae99ff05d0a537edb322"
+  },
+  "nota-live-tuba-v1.nlp": {
+   "size": 10720579,
+   "sha256": "207144ff8e89d512b1c94bf13169db0253df7dcb1d141692711a446c11d6ebf9"
+  },
+  "nota-live-viola-v1.nlp": {
+   "size": 18123007,
+   "sha256": "b2a4dc8d1196a486fe3906227cae5d8dece58714b2f0e39bb982145be94f6a7e"
+  },
+  "nota-live-violin-v1.nlp": {
+   "size": 49091974,
+   "sha256": "fdd294721b2dc9ce70533a69fd2fa398e0c46f169dcdf9846334c6aa2bc72deb"
+  },
+  "nota-live-voicefemale-v1.nlp": {
+   "size": 2450241,
+   "sha256": "e75047c61bce101287fd1beaf555fb8b2129ee21259efe4b734394ccf3358e4d"
+  },
+  "nota-live-voicemale-v1.nlp": {
+   "size": 2574933,
+   "sha256": "9e7c69bfddeb73fb9aa5015bc2624d2a421cec74a1580dbb9097d033b0678162"
+  }
+ }
+}

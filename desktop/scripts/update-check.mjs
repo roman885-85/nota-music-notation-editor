@@ -2,10 +2,13 @@
 // «nota не обновилась в программах» (до 1.0.21 — лише під час запуску й раз на 20 год). Перевіряє: під час запуску
 // програма питає сайт і показує нову версію; поки відкрита — питає знову (тут — кожні 3 с замість 3 год); після
 // «Пізніше» сама про ту саму версію не питає, з меню «Перевірити оновлення…» — питає; «Пропустити цю версію» — теж.
+// Довгий опис випуску (кілька екранів) у вікні-питанні — лише коротка частина. Доповнення після оновлення програми:
+// записи, які тепер їдуть у ній самій, не пропонуються вдруге, а завантажені колись старі — прибираються.
 //   npm run build && node scripts/update-check.mjs
 import { _electron as electron } from "playwright-core"
+import { createHash } from "node:crypto"
 import { createServer } from "node:http"
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -17,13 +20,38 @@ mkdirSync(userData, { recursive: true })
 // Минула перевірка — дві години тому: під час запуску програма має спитати сайт.
 writeFileSync(join(userData, "settings.json"), JSON.stringify({ lang: "uk", recent: [], addonsOffered: true, lastUpdateCheck: Date.now() - 2 * 3600_000, lastAddonCheck: Date.now() }))
 
+// Набір «Струнні», встановлений ще в 1.0.32: скрипка v5 (у програмі тепер новіша) і струнний оркестр (його в програмі нема).
+const sha = (text) => createHash("sha256").update(text).digest("hex")
+const sounds = join(userData, "addons", "sounds")
+mkdirSync(sounds, { recursive: true })
+for (const f of ["nota-violin-v5.sf3", "nota-strings-v3.sf3"]) writeFileSync(join(sounds, f), f)
+writeFileSync(
+  join(userData, "addons", "state.json"),
+  JSON.stringify({
+    sounds: { strings: { files: { "nota-violin-v5.sf3": sha("nota-violin-v5.sf3"), "nota-strings-v3.sf3": sha("nota-strings-v3.sf3") }, overlays: [{ program: 40, file: "nota-violin-v5.sf3" }, { program: 48, file: "nota-strings-v3.sf3" }] } },
+    known: ["sounds:strings"],
+  }),
+)
+const file = (name, size = name.length) => ({ name, size, sha256: sha(name) })
+const PACKS = [
+  { id: "strings", title: "Струнні", purpose: "", files: [file("nota-violin-v8.sf3", 27e6), file("nota-strings-v3.sf3")], overlays: [{ program: 48, file: "nota-strings-v3.sf3" }, { program: 40, file: "nota-violin-v8.sf3" }, { program: 5040, file: "nota-violin-v8.sf3" }] },
+  { id: "bells", title: "Дзвони", purpose: "", files: [file("nota-bells-v2.sf3", 4e6)], overlays: [{ program: 14, file: "nota-bells-v2.sf3" }] },
+  { id: "organ", title: "Орган", purpose: "", files: [file("nota-organ-v2.sf3", 5e6), file("nota-piano-v2.sf3", 9e6)], overlays: [{ program: 19, file: "nota-organ-v2.sf3" }, { program: 0, file: "nota-piano-v2.sf3" }] },
+]
+const NOTES = `Коротко: пробна **версія**.\n\n- перший пункт\n\n### Докладно\n\n${"- дуже довгий опис\n".repeat(400)}`
+
 // Пробний сайт: нова версія без файлів (незібрана програма сама себе не ставить — питання «Завантажити / Пізніше / Пропустити»).
 let hits = 0
 const server = createServer((req, res) => {
   if (req.url?.startsWith("/api/nota-desktop/latest")) {
     hits++
     res.writeHead(200, { "Content-Type": "application/json" })
-    res.end(JSON.stringify({ version: "9.9.9", notes: "- пробна версія", page: "https://baptist.com.ua/notes/desktop" }))
+    res.end(JSON.stringify({ version: "9.9.9", notes: NOTES, page: "https://baptist.com.ua/notes/desktop" }))
+    return
+  }
+  if (req.url === "/api/nota/sounds") {
+    res.writeHead(200, { "Content-Type": "application/json" })
+    res.end(JSON.stringify({ packs: PACKS }))
     return
   }
   res.writeHead(404)
@@ -56,6 +84,7 @@ await app.evaluate(({ dialog }) => {
   const fake = async (...args) => {
     const o = args.find((a) => a && typeof a === "object" && "message" in a)
     globalThis.__asked.push(String(o?.message ?? ""))
+    globalThis.__detail = String(o?.detail ?? "")
     return { response: globalThis.__answer, checkboxChecked: false }
   }
   dialog.showMessageBox = fake
@@ -81,6 +110,8 @@ await win.waitForSelector(".nota-score svg", { timeout: 120_000 })
 // Перевірка — за 8 с після запуску.
 for (let k = 0; k < 40 && (await asked()) === 0; k++) await wait(500)
 check("під час запуску програма спитала сайт і показала нову версію", (await asked()) === 1, `питань ${await asked()}, звернень ${hits}`)
+const detail = await app.evaluate(() => globalThis.__detail)
+check("у питанні — коротка частина опису, без розмітки", detail.includes("Коротко: пробна версія.") && detail.includes("- перший пункт") && !detail.includes("Докладно") && detail.length < 400, `${detail.length} знаків`)
 const s1 = settings()
 check("«Пізніше» запам'ятовано (версія й час)", s1.laterVersion === "9.9.9" && s1.laterAt > Date.now() - 60_000, JSON.stringify({ laterVersion: s1.laterVersion, laterAt: s1.laterAt }))
 const before = hits
@@ -99,6 +130,14 @@ await answer(1)
 await wait(7000)
 check("пропущену версію сама більше не пропонує", (await asked()) === 2, `питань ${await asked()}`)
 check("остання перевірка записана", Date.now() - (settings().lastUpdateCheck ?? 0) < 10_000)
+
+// Доповнення: записи самої програми.
+const { addons } = await win.evaluate(() => window.nota.addons.list())
+const pack = (id) => addons.find((a) => a.id === `sounds:${id}`)
+check("завантажену колись скрипку v5 прибрано (у програмі новіша), струнний оркестр лишився", !existsSync(join(sounds, "nota-violin-v5.sf3")) && existsSync(join(sounds, "nota-strings-v3.sf3")))
+check("«Струнні» — встановлено, оновлювати нічого (скрипка v8 вже в програмі)", pack("strings")?.installed && !pack("strings")?.update, JSON.stringify(pack("strings")))
+check("набір, у якому все вже є в програмі, не пропонується", !pack("bells"))
+check("«Орган» пропонується без рояля v2: у програмі новіший", pack("organ")?.download === 5e6, String(pack("organ")?.download))
 
 await app.close()
 server.close()

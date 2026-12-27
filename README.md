@@ -88,7 +88,7 @@ SHA-256 і ставить, коли програму закривають. Од�
 ```sh
 cd desktop
 npm ci
-npm run build        # вікно й головний процес → dist/
+npm run build        # вікно й головний процес → dist/ (вперше ще й завантажить пакети живих нот, 313 МБ)
 npm start            # запустити зібране
 npm run typecheck
 npm run smoke        # самоперевірка: набір, збереження, вивантаження, збій, закриття (Linux — xvfb-run -a npm run smoke)

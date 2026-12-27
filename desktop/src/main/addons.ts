@@ -19,6 +19,7 @@ import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/p
 import { join } from "node:path"
 import { findSystemJava, javaInfo, MIN_JAVA } from "./java"
 import { localOmrSupported, MAC_OMR_MIN, omrReady, type OmrModule } from "./omr"
+import { filesBesideBundled } from "./overlays"
 import { untarGz } from "./untar"
 import { downloadFile, fetchLatest, userAgent, type UpdateFile } from "./updater"
 
@@ -79,6 +80,22 @@ function localJava(): Promise<string | null> {
 
 let state: State | null = null
 
+/** Записи, що їдуть у самій програмі (main.ts BUNDLED_OVERLAYS), і файли, що переїхали, — їх у наборах не пропонуємо. */
+let bundled: { overlays: { program: number; url: string }[]; renamed: Record<string, string> } = { overlays: [], renamed: {} }
+
+/** Набір без записів, які ця програма вже має (null — нічого нового в ньому немає). */
+function besideBundled(p: SoundsPack): SoundsPack | null {
+  const keep = filesBesideBundled(p.overlays, bundled.overlays, bundled.renamed)
+  const files = p.files.filter((f) => keep.has(f.name))
+  return files.length ? { ...p, files, overlays: p.overlays.filter((o) => keep.has(o.file)) } : null
+}
+
+/** Ті самі інструменти тими самими файлами — у якому б порядку сайт їх не назвав. */
+const sameOverlays = (a: SoundsPack["overlays"], b: SoundsPack["overlays"]) => {
+  const key = (l: SoundsPack["overlays"]) => l.map((o) => `${o.program} ${o.file}`).sort().join("\n")
+  return key(a) === key(b)
+}
+
 async function load(): Promise<State> {
   if (state) return state
   try {
@@ -138,7 +155,7 @@ async function fetchOffer(site: string): Promise<Offer> {
     s.cache = { packs: offer.packs, recognition: offer.recognition, java: offer.java }
     await save()
   }
-  return offer
+  return { ...offer, packs: offer.packs.map(besideBundled).filter((p): p is SoundsPack => !!p) }
 }
 
 function packUrl(site: string, name: string) {
@@ -163,7 +180,7 @@ export async function listAddons(site: string): Promise<{ addons: Addon[]; onlin
       disk: p.files.reduce((n, f) => n + f.size, 0),
       installed: !!mine,
       installedDisk,
-      update: !!mine && (changed.length > 0 || JSON.stringify(mine.overlays) !== JSON.stringify(p.overlays)),
+      update: !!mine && (changed.length > 0 || !sameOverlays(mine.overlays, p.overlays)),
       available: offer.soundsOnline,
     })
   }
@@ -350,9 +367,35 @@ export async function markKnown(ids: string[]) {
   await save()
 }
 
-/** Прочитати стан на старті (щоб recognitionDir і installedOverlays працювали одразу). */
-export async function initAddons() {
+/**
+ * Програму оновили, і запис, який людина колись завантажила набором, тепер їде в ній самій (або новіший за завантажений):
+ * грає вже він, тож старий файл — лише зайве місце на диску. Прибрати його з набору; решта набору лишається як була.
+ */
+async function dropBundled() {
+  const s = await load()
+  const gone = new Set<string>()
+  for (const [id, pack] of Object.entries(s.sounds)) {
+    const keep = filesBesideBundled(pack.overlays, bundled.overlays, bundled.renamed)
+    const old = Object.keys(pack.files).filter((n) => !keep.has(n))
+    if (!old.length) continue
+    for (const n of old) {
+      gone.add(n)
+      delete pack.files[n]
+    }
+    pack.overlays = pack.overlays.filter((o) => keep.has(o.file))
+    if (!Object.keys(pack.files).length) delete s.sounds[id]
+  }
+  if (!gone.size) return
+  await save()
+  const used = new Set(Object.values(s.sounds).flatMap((p) => Object.keys(p.files)))
+  for (const n of gone) if (!used.has(n)) await rm(join(soundsDir(), n), { force: true }).catch(() => {})
+}
+
+/** Прочитати стан на старті (щоб recognitionDir і installedOverlays працювали одразу). own — записи самої програми. */
+export async function initAddons(own: typeof bundled) {
+  bundled = own
   await load()
+  await dropBundled()
   await rm(join(root(), "tmp"), { recursive: true, force: true }).catch(() => {})
   for (const name of await readdir(soundsDir()).catch(() => [] as string[])) {
     if (name.endsWith(".part")) await rm(join(soundsDir(), name), { force: true }).catch(() => {})

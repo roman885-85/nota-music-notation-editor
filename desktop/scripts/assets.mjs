@@ -7,6 +7,7 @@ import { cp, mkdir, readdir, rm, writeFile } from "node:fs/promises"
 import { existsSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
+import { ensurePacks } from "./live-packs.mjs"
 
 const here = dirname(dirname(fileURLToPath(import.meta.url)))
 const pub = join(here, "..", "public")
@@ -82,6 +83,8 @@ for (const [from, to] of copies) {
 // інструмент, чийого пакета немає, грає банком, як раніше (lib/nota/live/player.ts liveAvailable).
 {
   const live = join(pub, "live")
+  // У щойно клонованому репозиторії (і на GitHub) пакетів немає — вони у випуску даних (scripts/live-packs.mjs).
+  await ensurePacks()
   await mkdir(join(out, "live"), { recursive: true })
   const packs = (await readdir(live)).filter((f) => /^nota-live-[a-z]+-v\d+\.nlp$/.test(f)).sort()
   if (!packs.length) throw new Error(`немає пакетів живих нот у ${live} (tools/sound/live/README.md)`)
