@@ -2,7 +2,7 @@
 
 import { withGuitarTab } from "@/lib/nota/guitar"
 import { useEffect, useMemo, useState } from "react"
-import { AlertTriangle, Download, Loader2, Music4, Pencil, Printer, WrapText } from "lucide-react"
+import { AlertTriangle, Download, Pencil, Printer, WrapText } from "lucide-react"
 import Link from "@/components/i18n/link"
 import { useT } from "@/components/i18n/lang-provider"
 import { transposeBySemitones, docKey } from "@/lib/nota/transpose"
@@ -11,13 +11,13 @@ import { eventId, parseEventId } from "@/lib/nota/score"
 import type { NotaDoc } from "@/lib/nota/types"
 import { songMelodyPart } from "@/lib/nota/auto-instruments"
 import { ScoreView } from "./score-view"
+import { AudioButtons } from "./audio-buttons"
 import { PlayerToggle } from "./player-bar"
-import { playCursor } from "./player-panel"
+import { playCursor } from "./play-cursor"
 import { ScorePlayer } from "./score-player"
 import { useNotaPlayer } from "./use-nota-player"
 import { hasLineBreaks, useLinesPref } from "./view-prefs"
-import { downloadAudio, exportDoc, type ExportKind } from "./file-io"
-import type { AudioFormat } from "@/lib/nota/audio-export"
+import { exportDoc, type ExportKind } from "./file-io"
 
 /**
  * Інтерактивні ноти для відвідувачів (сторінка твору «Нот», пісня
@@ -86,22 +86,7 @@ export function NotaScore({
       setMessage((err as Error).message)
     }
   }
-  // Просчёт звуку триває секунди — показуємо хід і не даємо натиснути вдруге.
-  const [audio, setAudio] = useState<{ format: AudioFormat; part: number } | null>(null)
-  const dlAudio = async (format: AudioFormat) => {
-    if (audio) return
-    setMessage("")
-    setAudio({ format, part: 0 })
-    try {
-      const data = await player.exportAudio(format, (part) => setAudio({ format, part }))
-      downloadAudio(doc, data, format)
-    } catch (err) {
-      setMessage(t("Не вдалося порахувати звук: {a}", { a: (err as Error).message }))
-    } finally {
-      setAudio(null)
-    }
-  }
-  const btn = "inline-flex h-10 items-center gap-1.5 rounded-lg border border-border bg-background px-3 text-sm font-medium text-foreground hover:border-primary/50"
+  const btn = "inline-flex h-10 items-center gap-1.5 rounded-lg border border-border bg-background px-3 text-sm font-medium text-foreground hover:border-primary/50 disabled:opacity-60"
 
   return (
     <div role="region" aria-label={t("Інтерактивні ноти")} className="space-y-3">
@@ -157,19 +142,7 @@ export function NotaScore({
           <Printer className="h-4 w-4" aria-hidden="true" />
           {t("Друк / PDF")}
         </button>
-        {(["wav", "mp3"] as AudioFormat[]).map((format) => (
-          <button
-            key={format}
-            type="button"
-            className={btn}
-            onClick={() => void dlAudio(format)}
-            disabled={!!audio}
-            title={t("Записати звук так, як він зараз звучить")}
-          >
-            {audio?.format === format ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Music4 className="h-4 w-4" aria-hidden="true" />}
-            {audio?.format === format ? t("Звук… {a}%", { a: Math.round(audio.part * 100) }) : format.toUpperCase()}
-          </button>
-        ))}
+        <AudioButtons player={player} doc={doc} className={btn} onMessage={setMessage} />
         <Link prefetch={false} href={`/notes/editor?score=${scoreId}`} className={btn}>
           <Pencil className="h-4 w-4" aria-hidden="true" />
           {t("Відкрити в редакторі")}

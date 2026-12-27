@@ -6,6 +6,7 @@
 import type { Timeline, TimelineEvent } from "@/lib/nota/midi"
 import type { PlayClock } from "@/lib/nota/seq-clock"
 import type { ScoreIndex } from "./score-index"
+import type { NotaPlayer } from "./use-nota-player"
 
 /** Що треба курсору від програвача. */
 export type PlayCursor = {
@@ -18,6 +19,12 @@ export type PlayCursor = {
   loading: boolean
   /** Скільки разів перемотували: після кожного — до курсора. */
   seeks: number
+}
+
+/** Курсор програвача: є, коли ввімкнено «Місце гри» й ноти грають, вантажать звук чи стоять на паузі. */
+export function playCursor(p: NotaPlayer): PlayCursor | null {
+  if (!p.cursor || !p.timeline || p.status === "idle") return null
+  return { timeline: p.timeline, clock: p.clock, playing: p.status === "playing", loading: p.status === "loading", seeks: p.seeks }
 }
 
 /** Ключ, ключові знаки й розмір на початку рядка: Verovio малює їх просто в нотоносці, поза голосами. */

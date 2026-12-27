@@ -151,7 +151,6 @@ const dict: Dict = {
   "До місця гри": "Back to playback",
   "Місце гри": "Play position",
   "Місце гри: курсор іде нотами, такт, що звучить, підсвічено, сторінка гортається за рядками. Вимкнено — ноти стоять спокійно, нічого не світиться й не гортається": "Play position: a cursor moves through the notes, the bar being played is highlighted and the page turns line by line. Off — the score stays still: nothing lights up or scrolls",
-  "Записати звук:": "Record the sound:",
   "Педаль": "Pedal",
   "Педаль фортепіано: міняється з гармонією, а в паузах тримає останній акорд. Вимкнено — педаль лише там, де її позначено в нотах": "Piano pedal: changes with the harmony and holds the last chord through rests. Off — the pedal sounds only where it is marked in the score",
   "Натиснути педаль": "Press the pedal",
