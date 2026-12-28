@@ -11,7 +11,11 @@ const STD = 0.1738;
 
 /** The image in [0, 1], normalised, as homr's ConvertToArray: in double precision, then float32. */
 export function transform(image: Image): Float32Array {
-  return Float32Array.from(image.data, (v) => (v / 255 - MEAN) / STD);
+  // Nota: Float32Array.from collects all values in a list first, 30 MB for a staff.
+  const { data } = image;
+  const out = new Float32Array(data.length);
+  for (let i = 0; i < out.length; i++) out[i] = (data[i] / 255 - MEAN) / STD;
+  return out;
 }
 
 export class Staff2Score {

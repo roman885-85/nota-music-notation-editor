@@ -30,17 +30,20 @@ function extractPatch(image: Image, y: number, x: number, size: number): Uint8Ar
 function argmax(output: Tensor, tile: number, size: number): Uint8Array {
   const classes = output.dims[1];
   const plane = size * size;
-  const value =
-    output.type === 'float16'
-      ? (i: number) => fromFloat16((output.data as Uint16Array)[i])
-      : (i: number) => (output.data as Float32Array)[i];
   const result = new Uint8Array(plane);
   const base = tile * classes * plane;
+  // Nota: read as an array rather than through a function, which made a number object for each value in V8.
+  let values = output.data.subarray(base, base + classes * plane) as Float32Array;
+  if (output.type === 'float16') {
+    const half = output.data as Uint16Array;
+    values = new Float32Array(classes * plane);
+    for (let i = 0; i < values.length; i++) values[i] = fromFloat16(half[base + i]);
+  }
   for (let p = 0; p < plane; p++) {
     let best = 0;
-    let bestValue = value(base + p);
+    let bestValue = values[p];
     for (let c = 1; c < classes; c++) {
-      const v = value(base + c * plane + p);
+      const v = values[c * plane + p];
       if (v > bestValue) {
         bestValue = v;
         best = c;

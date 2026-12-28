@@ -17,8 +17,12 @@ export type Direction = { x: number; text: string; under: boolean }
 const width = (r: TextRow) => r.size
 const plain = (s: string) => s.replace(/[“”„"«»]/g, "").trim()
 
-/** Число ударів: «100», «.150», «66.» після «♩ =» (прочитаного як «J –», «d-», «=»). */
-function bpmIn(list: Syllable[]): { at: number; bpm: number } | null {
+/**
+ * Число ударів: «100», «.150», «66.» після «♩ =» (прочитаного як «J –», «d-», «=»). style — номер слова темпу в рядку
+ * (−1 — немає), size — кегль: сам знак ноти модель часом не бачить зовсім, і від нього лишається тільки дірка між
+ * словом темпу й числом — утричі-вчетверо ширша за пробіл («Bright shuffle      150»).
+ */
+function bpmIn(list: Syllable[], style: number, size: number): { at: number; bpm: number } | null {
   for (const [i, s] of list.entries()) {
     const m = /^([^\p{L}\d]*|[^\d]{0,5}[=~–-]+\s*)(\d{2,3})[.,)\]]*$/u.exec(s.text.trim())
     if (!m || (s.text.match(/\d+/g) ?? []).length !== 1) continue
@@ -27,6 +31,8 @@ function bpmIn(list: Syllable[]): { at: number; bpm: number } | null {
     // Перед числом — знак ноти, який модель читає як «J», «d», «o» з рискою чи крапкою; «p. 57» — номер сторінки.
     const before = m[1].trim() || (list[i - 1]?.text.trim() ?? "")
     if (/^[^\p{L}\d]*[=.~–-]+$/u.test(before) || /^[^\p{L}\d]*[JjdoOоО♩♪𝅗𝅥]{1,2}[\s.()]*[=~–-]*$/u.test(before)) return { at: m[1].trim() || !i ? i : i - 1, bpm }
+    const hole = i ? s.x0 - list[i - 1].x1 : 0
+    if (!m[1].trim() && style >= 0 && style < i && hole > 2 * size && hole < 6 * size && bpm >= 40 && bpm <= 240) return { at: i, bpm }
   }
   return null
 }
@@ -40,7 +46,7 @@ export function tempoIn(r: TextRow, strict: boolean): { mark: TempoMark; rest: S
   const word = (s: Syllable) => fixTempoWords(plain(s.text).replace(/[-–]+$/, ""))
   const near = (a: Syllable, b: Syllable) => b.x0 - a.x1 < 3 * width(r)
   const first = list.findIndex((s) => /\p{L}{3,}/u.test(s.text) && styleText(word(s)))
-  const beats = bpmIn(list)
+  const beats = bpmIn(list, first, width(r))
   let [from, to] = [first, first]
   if (first >= 0) {
     while (from > 0 && near(list[from - 1], list[from]) && /\p{L}{2,}/u.test(list[from - 1].text)) from--

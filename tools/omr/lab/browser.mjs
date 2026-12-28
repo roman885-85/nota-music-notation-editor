@@ -1,6 +1,6 @@
 /**
  * Розпізнавання у справжньому Chrome — час, пам'ять і самі ноти:
- *   node lab/browser.mjs <тека виходу> [--helpers 4] [--no-gpu] [--head] [--each] [--heaps] <файл>…
+ *   node lab/browser.mjs <тека виходу> [--helpers 4] [--no-gpu] [--head] [--each] [--heaps] [--bad-gpu wrong|lost|silent] <файл>…
  * Файли — один твір; --each — кожен окремо (воркер щоразу новий, моделі — з браузера).
  */
 import { createServer } from "node:http"
@@ -24,12 +24,16 @@ const flag = (name) => {
   const i = args.indexOf(name)
   return i >= 0 && !!args.splice(i, 1)
 }
-const helpers = Number(opt("--helpers") ?? 0)
-const gpu = !flag("--no-gpu")
+const asked = opt("--helpers")
+const helpers = asked === null ? undefined : Number(asked)
+const gpu = flag("--no-gpu") ? false : undefined
 const head = flag("--head")
 const each = flag("--each")
 /** Пам'ять кожного воркера окремо (lab/heaps.js). */
 const heaps = flag("--heaps")
+/** Зіпсована відеокарта (lab/bad-gpu.js). */
+const bad = opt("--bad-gpu")
+const script = heaps ? "/heaps.js" : bad ? `/bad-gpu.js?how=${bad}` : "/omr/worker.js"
 const [out, ...files] = args
 mkdirSync(out, { recursive: true })
 
@@ -37,7 +41,7 @@ const TYPES = { ".js": "text/javascript", ".mjs": "text/javascript", ".html": "t
 const server = createServer((q, r) => {
   const path = decodeURIComponent(new URL(q.url, "http://x").pathname)
   if (path === "/") return r.setHeader("Content-Type", "text/html").end("<!doctype html><title>omr</title>")
-  const file = path === "/heaps.js" ? join(HERE, "heaps.js") : path.startsWith("/file/") ? files[Number(path.slice(6))] : join(ROOT, "public", path)
+  const file = ["/heaps.js", "/bad-gpu.js"].includes(path) ? join(HERE, path) : path.startsWith("/file/") ? files[Number(path.slice(6))] : join(ROOT, "public", path)
   try {
     r.setHeader("Content-Length", statSync(file).size)
     r.setHeader("Content-Type", TYPES[extname(file)] ?? "application/octet-stream")
@@ -80,9 +84,9 @@ const read = async (indexes) => {
     }
   })()
   const answer = await page.evaluate(
-    async ({ indexes, helpers, gpu, heaps }) => {
+    async ({ indexes, helpers, gpu, script }) => {
       const blobs = await Promise.all(indexes.map(async (i) => (await fetch(`/file/${i}`)).blob()))
-      const w = new Worker(heaps ? "/heaps.js" : "/omr/worker.js", { type: "module" })
+      const w = new Worker(script, { type: "module" })
       const t0 = performance.now()
       const wall = Date.now()
       const grown = []
@@ -108,9 +112,23 @@ const read = async (indexes) => {
         w.postMessage({ type: "read", base: `${location.origin}/omr/`, files: blobs, helpers, gpu })
       })
     },
-    { indexes, helpers, gpu, heaps },
+    { indexes, helpers, gpu, script },
   )
   const seconds = ((Date.now() - t0) / 1000).toFixed(1)
+  /** Скільки сторінка просила б завантажити наступного разу: має бути нічого. */
+  const missing = await page.evaluate(
+    ({ gpu, script }) =>
+      new Promise((done) => {
+        const w = new Worker(script, { type: "module" })
+        w.onmessage = ({ data }) => {
+          if (data.type !== "size" && data.type !== "error") return
+          w.terminate()
+          done(data.missing ?? -1)
+        }
+        w.postMessage({ type: "size", base: `${location.origin}/omr/`, gpu })
+      }),
+    { gpu, script },
+  )
   going = false
   await watching
   const name = basename(files[indexes[0]]).replace(/\.[^.]+$/, "")
@@ -121,6 +139,7 @@ const read = async (indexes) => {
   }
   const r = answer.result
   r.xml.forEach((x, i) => writeFileSync(join(out, `${name}${r.xml.length > 1 ? `-${i + 1}` : ""}.musicxml`), x))
+  if (missing) console.log(`${name}: ✗ після читання бракує ще ${(missing / 1e6).toFixed(1)} МБ`)
   const first = answer.marks[0]?.[0] ?? 0
   console.log(`${name}: ${seconds} с (завантаження ${(answer.load / 1000).toFixed(1)}, підготовка ${((first - answer.load) / 1000).toFixed(1)}), помічників ${r.helpers}, відеокарта ${r.gpu ? "так" : "ні"}, пам'ять сторінки ${peak.page} МБ, відеопроцесу ${peak.gpu} МБ, усього Chrome ${peak.all} МБ`)
   if (r.large || r.skipped.length || r.original) console.log(`   ${[r.large ? "велика партитура" : "", r.skipped.length ? `без нот: с. ${r.skipped.join(", ")}` : "", r.original ? `текст PDF: літер ${r.original.letters}, голівок ${r.original.noteHeads}` : ""].filter(Boolean).join("; ")}`)

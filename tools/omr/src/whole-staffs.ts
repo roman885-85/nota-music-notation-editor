@@ -22,7 +22,8 @@ function seen(page: Image, x: number, width: number, ys: number[], unit: number)
   let hits = 0
   let all = 0
   for (let xx = Math.max(0, Math.round(x)); xx < Math.min(page.width, x + width); xx++)
-    for (const y of ys) {
+    for (let k = 0; k < ys.length; k++) {
+      const y = ys[k]
       all++
       const line = Math.min(at(xx, y - 0.7), at(xx, y), at(xx, y + 0.7))
       if (Math.max(at(xx, y - unit / 2), at(xx, y + unit / 2)) - line >= CONTRAST) hits++

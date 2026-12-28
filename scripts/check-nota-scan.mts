@@ -9,7 +9,7 @@ import { fixScoreName } from "@/lib/nota/score-names"
 import { fixTempoWords } from "@/lib/nota/tempo-words"
 import type { NotaDoc, NotaEvent } from "@/lib/nota/types"
 import { Staff, StaffPoint } from "../tools/omr/homr-web/homr/model.ts"
-import { directionsIn } from "../tools/omr/src/marks.ts"
+import { directionsIn, tempoIn } from "../tools/omr/src/marks.ts"
 import { wholeStaffs } from "../tools/omr/src/whole-staffs.ts"
 
 let bad = 0
@@ -41,6 +41,19 @@ check("слова темпу", ["Brlght shuffle", "Allegro vivace", "Amdante"].m
 // ── Написи над нотами й самі нотоносці (tools/omr) ──
 const said = (text: string) => directionsIn([{ text, x0: 0, x1: 40 }] as Parameters<typeof directionsIn>[0], 20, false).found.map((d) => d.text)
 check("вказівки — і з помилкою на літеру, але «ALL» над голосами — не «rall.»", ["rall.", "Ra11.", "ctysc.", "izz.", "ALL", "Angel", "Tempo"].map(said), [["rall."], [], ["cresc."], ["pizz."], [], [], []])
+/** Рядок над нотами кеглем 20: слова й відстань (у кеглях) перед кожним. */
+const above = (...words: [string, number][]) => {
+  let x = 100
+  const syllables = words.map(([text, gap]) => {
+    const x0 = x + gap * 20
+    x = x0 + text.length * 10
+    return { text, x0, x1: x, at: [], sure: 1, hyphen: false, line: false }
+  })
+  const mark = tempoIn({ base: 0, size: 20, y: 0, syllables, sure: 1, lead: false } as Parameters<typeof tempoIn>[0], false)?.mark
+  return mark ? [mark.text ?? "", mark.bpm ?? 0] : null
+}
+check("темп: число — і тоді, коли самого «♩ =» не прочитано", [above(["Bright", 0], ["shuffle", 0.4], ["150", 3.6]), above(["Moderate", 0], ["disco", 0.4], ["J", 1], ["=", 0.3], ["100", 0.3])], [["Bright shuffle", 150], ["Moderate disco", 100]])
+check("темп: число поруч зі словом чи далеко від нього — не темп", [above(["Andante", 0], ["57", 0.4]), above(["Andante", 0], ["57", 20])], [["Andante", 0], ["Andante", 0]])
 /** Сторінка з нотоносцями: [верхня лінія, від, до], проміжок — 10 точок. */
 const ruled = (...lines: [number, number, number][]) => {
   const page = { width: 1920, height: 600, channels: 1, data: new Uint8Array(1920 * 600).fill(255) }

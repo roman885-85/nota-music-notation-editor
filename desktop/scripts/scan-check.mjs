@@ -137,7 +137,7 @@ lib.how.speed = 0
 lib.how.break = 0
 const names = [...reader.files, reader.code].map((f) => f.name)
 check("обрив посередині — докачано", asked().length > names.length, `звернень ${asked().length}, файлів ${names.length}`)
-await wait(4000)
+await card().getByText(/Сторінка \d+ з \d+/).waitFor({ timeout: 60_000 }).catch(() => {})
 await shot("читає")
 const running = (await card().innerText()).replace(/\s+/g, " ")
 check("видно хід читання", /Сторінка \d+ з \d+/.test(running), running)

@@ -1,6 +1,6 @@
 {
  "format": 1,
- "date": "2026-12-28",
+ "date": "2026-12-29",
  "groups": [
   {
    "id": "base",
@@ -2993,12 +2993,12 @@
  "reader": {
   "protocol": 1,
   "version": "1.0.0",
-  "date": "2026-12-28",
+  "date": "2026-12-29",
   "credit": "Uses homr (https://github.com/liebharc/homr), licensed under AGPL-3.0; homr model weights by the homr contributors, CC BY-SA 4.0; PP-OCRv5 (PaddlePaddle), Apache-2.0. Code: github.com/roman885-85/nota-music-notation-editor, tools/omr",
   "code": {
    "name": "nota-omr-code-1.0.0.tar.gz",
-   "size": 6465482,
-   "sha256": "12fece8ef86fe015e208c2ff5db43f9860b00f90e160581ece3bd0985422ead5"
+   "size": 6467100,
+   "sha256": "8ec8c6cbfcb2a720863ebfaba4910433f97189d213e320b0787fcd6bef2b2902"
   },
   "files": [
    {

@@ -14,7 +14,7 @@ export const OMR_PROTOCOL = 1
 export type OmrAsk =
   /** Скільки байтів ще треба завантажити. base — адреса теки з файлами, з «/» наприкінці. */
   | { type: "size"; base: string; gpu?: boolean }
-  /** Прочитати файли як один твір. helpers — скільки помічників (без нього — за можливостями комп'ютера). */
+  /** Прочитати файли як один твір. helpers — скільки помічників (без нього — за можливостями пристрою; 0 — усе по черзі, без них). */
   | { type: "read"; base: string; files: Blob[]; helpers?: number; gpu?: boolean }
 
 export type OmrAnswer =

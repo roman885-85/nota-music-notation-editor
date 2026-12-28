@@ -31,11 +31,12 @@ export class DelaunayTriangulation {
 
   /** The first point within 1e-3, by NumPy's single-precision norm. */
   private findPointIndex(point: Point): number | null {
+    // Nota: plain loops here and in the lookups below. Iterators and copies of triangles made 140 MB of garbage a page.
     let best = -1;
     let bestDistance = Infinity;
-    for (const [i, [x, y]] of this.points.entries()) {
-      const dx = f(x - point[0]);
-      const dy = f(y - point[1]);
+    for (let i = 0; i < this.points.length; i++) {
+      const dx = f(this.points[i][0] - point[0]);
+      const dy = f(this.points[i][1] - point[1]);
       const distance = f(Math.sqrt(f(f(dx * dx) + f(dy * dy))));
       if (distance < bestDistance) {
         bestDistance = distance;
@@ -47,13 +48,24 @@ export class DelaunayTriangulation {
 
   /** The first triangle containing the point, by barycentric coordinates. */
   findSimplex(point: Point): number {
-    for (const [j, simplex] of this.simplices.entries())
-      if (pointInTriangle(point, simplex.map((i) => this.points[i]) as Triangle)) return j;
+    const { points, simplices } = this;
+    for (let j = 0; j < simplices.length; j++) {
+      const s = simplices[j];
+      if (pointInTriangle(point, points[s[0]], points[s[1]], points[s[2]])) return j;
+    }
     return -1;
   }
 }
 
-function pointInTriangle([x, y]: Point, [[x0, y0], [x1, y1], [x2, y2]]: Triangle): boolean {
+function pointInTriangle(point: Point, p0: Point, p1: Point, p2: Point): boolean {
+  const x = point[0];
+  const y = point[1];
+  const x0 = p0[0];
+  const y0 = p0[1];
+  const x1 = p1[0];
+  const y1 = p1[1];
+  const x2 = p2[0];
+  const y2 = p2[1];
   const denom = f(f(f(y1 - y2) * f(x0 - x2)) + f(f(x2 - x1) * f(y0 - y2)));
   if (Math.abs(denom) < 1e-10) return false;
   const a = f(f(f(f(y1 - y2) * f(x - x2)) + f(f(x2 - x1) * f(y - y2))) / denom);
@@ -63,10 +75,12 @@ function pointInTriangle([x, y]: Point, [[x0, y0], [x1, y1], [x2, y2]]: Triangle
 }
 
 /** homr's _is_point_in_triangle, in single precision against float32 corners. */
-function isPointInTriangle(point: Point, [a, b, c]: Triangle): boolean {
+function isPointInTriangle(point: Point, a: Point, b: Point, c: Point): boolean {
   const cross = (p: Point, q: Point) =>
     f(f(f(q[0] - p[0]) * f(point[1] - p[1])) - f(f(q[1] - p[1]) * f(point[0] - p[0])));
-  const [d1, d2, d3] = [cross(a, b), cross(b, c), cross(c, a)];
+  const d1 = cross(a, b);
+  const d2 = cross(b, c);
+  const d3 = cross(c, a);
   const negative = d1 < 0 || d2 < 0 || d3 < 0;
   const positive = d1 > 0 || d2 > 0 || d3 > 0;
   return !(negative && positive);
@@ -137,9 +151,11 @@ export class PiecewiseAffineTransform {
   /** Maps a point of the warped image back, by the same triangles, looked up by their destination corners. */
   inverseTransformPoint(point: Point): Point {
     if (this.triangulation === null) return point;
-    for (const [j, simplex] of this.triangulation.simplices.entries()) {
+    const { simplices } = this.triangulation;
+    for (let j = 0; j < simplices.length; j++) {
       const m = this.affineMatrices[j];
-      if (m === null || !isPointInTriangle(point, simplex.map((i) => this.dstPoints[i]) as Triangle)) continue;
+      const s = simplices[j];
+      if (m === null || !isPointInTriangle(point, this.dstPoints[s[0]], this.dstPoints[s[1]], this.dstPoints[s[2]])) continue;
       return apply(invertAffineTransform(m), point);
     }
     return point;

@@ -95,12 +95,24 @@ export class Store {
     }
   }
 
+  private markUrl = (name: string) => `${this.base}mark-${name}`
+
+  /** Запам'ятати щось про цей пристрій на місяць: за цей час оновляться і браузер, і драйвери. */
+  async mark(name: string): Promise<void> {
+    await (await this.cache)?.put(this.markUrl(name), new Response(String(Date.now()))).catch(() => undefined)
+  }
+
+  async marked(name: string): Promise<boolean> {
+    const at = Number(await (await (await this.cache)?.match(this.markUrl(name)))?.text())
+    return at > Date.now() - 30 * 24 * 3600_000
+  }
+
   /** Файли попередніх версій — геть. */
   async tidy(files: readonly OmrFile[]): Promise<void> {
     const cache = await this.cache
     if (!cache) return
     const mine = new Set(files.map((f) => new URL(this.url(f), self.location.href).href))
-    for (const key of await cache.keys()) if (!mine.has(key.url)) await cache.delete(key)
+    for (const key of await cache.keys()) if (!mine.has(key.url) && !key.url.includes("/mark-")) await cache.delete(key)
   }
 }
 

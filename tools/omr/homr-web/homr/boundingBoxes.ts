@@ -178,7 +178,7 @@ export abstract class AngledBoundingBox extends AnyPolygon {
     else if (other instanceof AngledBoundingBox) [center2, axes2] = other.box;
     else throw new Error(`Unknown type ${other.constructor.name}`);
     const distance = ((center1[0] - center2[0]) ** 2 + (center1[1] - center2[1]) ** 2) ** 0.5;
-    return !(distance > Math.max(...axes1) + Math.max(...axes2));
+    return !(distance > Math.max(axes1[0], axes1[1]) + Math.max(axes2[0], axes2[1]));
   }
 
   /** The key of Python's hash and ==: the box. */
@@ -439,12 +439,14 @@ export class UnionFind {
 /** The boxes from `start` on that might touch a box; the exact check follows. */
 export function touchCandidates(boxes: readonly AngledBoundingBox[], box: AngledBoundingBox, start: number): number[] {
   const result: number[] = [];
-  const major = Math.max(...box.box[1]);
+  const [center, size] = box.box;
+  const major = Math.max(size[0], size[1]);
   for (let j = start; j < boxes.length; j++) {
     const other = boxes[j].box;
-    const distance = Math.hypot(other[0][0] - box.box[0][0], other[0][1] - box.box[0][1]);
+    const dx = other[0][0] - center[0];
+    const dy = other[0][1] - center[1];
     // +1 as margin for rounding.
-    if (distance <= Math.max(...other[1]) + major + 1) result.push(j);
+    if (Math.sqrt(dx * dx + dy * dy) <= Math.max(other[1][0], other[1][1]) + major + 1) result.push(j);
   }
   return result;
 }
