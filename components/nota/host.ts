@@ -87,22 +87,40 @@ export type EditorHost = {
   onOpenFile?: (handler: (file: OpenedFile | { error: string }) => void, steps: Preparing) => () => void
 }
 
+let picker: HTMLInputElement | null = null
+
+/**
+ * Вікно вибору файлу; null — передумали. Поле стоїть у сторінці, доки людина вибирає: поле, якого в ній немає, Safari
+ * міг прибрати з пам'яті разом з обробником — файл вибрано, а не відбувається нічого.
+ */
+function pickFile(accept: string): Promise<File | null> {
+  // Старі браузери не кажуть, що вікно закрили без вибору, — тоді поле лишилось.
+  picker?.remove()
+  const input = document.createElement("input")
+  picker = input
+  input.type = "file"
+  input.accept = accept
+  input.hidden = true
+  document.body.append(input)
+  return new Promise((resolve) => {
+    const done = () => {
+      input.remove()
+      resolve(input.files?.[0] ?? null)
+    }
+    input.addEventListener("change", done)
+    input.addEventListener("cancel", done)
+    input.click()
+  })
+}
+
 /** Сайт: вибір файлу через браузер, збереження — завантаженням. */
 export const webHost: EditorHost = {
   kind: "web",
-  open: (steps) =>
-    new Promise((resolve, reject) => {
-      const input = document.createElement("input")
-      input.type = "file"
-      input.accept = OPEN_ACCEPT
-      input.onchange = async () => {
-        const file = input.files?.[0]
-        if (!file) return resolve(null)
-        // Помилку (не той файл) показує редактор.
-        openFile(file, steps).then((doc) => resolve({ doc, name: file.name }), reject)
-      }
-      input.click()
-    }),
+  open: async (steps) => {
+    const file = await pickFile(OPEN_ACCEPT)
+    // Помилку (не той файл) показує редактор.
+    return file && { doc: await openFile(file, steps), name: file.name }
+  },
   openDropped: async (file, steps) => ({ doc: await openFile(file, steps), name: file.name }),
   save: async (doc) => {
     await exportDoc(doc, "nota")
