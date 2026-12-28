@@ -1087,6 +1087,7 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
    * (повтори, метроном, відлік такту, інструменти партій), той самий темп і
    * той самий мікшер — тональність уже в самих нотах.
    */
+  const [recording, setRecording] = useState(0)
   const exportAudio = useCallback(
     async (format: AudioFormat, onProgress?: (part: number) => void) => {
       if (!built) throw new Error("Немає нот для звуку")
@@ -1104,6 +1105,7 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
       // Банк, який уже звучав, — першим: його не доведеться качати вдруге.
       const loaded = engRef.current?.bank
       const bankUrls = loaded ? [loaded, ...NOTA_BANKS.filter((u) => u !== loaded)] : [...NOTA_BANKS]
+      setRecording((n) => n + 1)
       return renderFile(
         {
           midi: built.bytes,
@@ -1121,7 +1123,7 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
           }),
         },
         format,
-      )
+      ).finally(() => setRecording((n) => n - 1))
     },
     [built, lines, doc],
   )
@@ -1139,7 +1141,8 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
     return [lo, hi]
   }, [built])
 
-  useScreenOn(state.status === "loading" || state.status === "playing")
+  // Файл зі звуком телефон рахує хвилину й більше: екран гасне за пів хвилини без дотиків, і на iPhone робота завмирає.
+  useScreenOn(state.status === "loading" || state.status === "playing" || recording > 0)
 
   // Котрий куплет звучить: за тактом, у якому зараз позиція.
   const chordLine = lines.find((l) => l.chords)

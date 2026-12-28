@@ -479,6 +479,16 @@ for (const place of only) {
       const got = await page.evaluate(() => window.__files)
       const good = (ext, head) => got.some((f) => f.name.endsWith(ext) && f.head.startsWith(head) && f.size > 200)
       check("…і віддає їх застосункові", got.length === 3 && good(".musicxml", "<?xml") && good(".mid", "MThd") && good(".nota", "{"), got.map((f) => `${f.name} (${f.type}, ${f.size} Б)`).join("; "))
+      // MP3 на телефоні готується хвилину й більше, а без дотиків екран гасне за пів хвилини — і на iPhone робота завмирає.
+      const t0 = Date.now()
+      await press(files.getByRole("button", { name: "MP3", exact: true }))
+      await page.waitForFunction(() => /Звук… ([1-9]|\d\d)%/.test(document.body.innerText), null, { timeout: 60_000 }).catch(() => {})
+      check("екран не гасне, поки готується MP3", (await page.evaluate(() => window.__awake)) === 1)
+      await page.waitForFunction(() => window.__files.length >= 4, null, { timeout: 150_000 }).catch(() => {})
+      const mp3 = await page.evaluate(() => window.__files[3])
+      check("MP3 віддано застосункові", !!mp3 && mp3.name.endsWith(".mp3") && mp3.size > 100_000, mp3 ? `${mp3.name} (${mp3.type}, ${(mp3.size / 1e6).toFixed(1)} МБ) за ${((Date.now() - t0) / 1000).toFixed(0)} с` : "файлу немає")
+      await page.waitForTimeout(300)
+      check("файл готовий — екран гасне, як завжди", (await page.evaluate(() => window.__awake)) === 0)
     }
     // Друк: лише ноти.
     await page.emulateMedia({ media: "print" })
