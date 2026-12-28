@@ -17,10 +17,13 @@ export const CATALOG = join(repo, "tools", "library", "library.json")
 export const catalog = () => JSON.parse(readFileSync(CATALOG, "utf8"))
 
 /** Де файл лежить у репозиторії. */
-export const place = (name) => join(repo, "public", name.endsWith(".nlp") ? "live" : "soundfonts", name)
+export const place = (name) => join(repo, "public", name.endsWith(".nlp") ? "live" : name.startsWith("nota-omr-") ? "omr" : "soundfonts", name)
 
-/** Усі файли каталогу: назва → { size, sha256 }. */
-export const libraryFiles = () => new Map(catalog().items.flatMap((i) => i.files.map((f) => [f.name, { size: f.size, sha256: f.sha256 }])))
+const byName = (files) => new Map(files.map((f) => [f.name, { size: f.size, sha256: f.sha256 }]))
+/** Усі записи інструментів: назва → { size, sha256 }. */
+export const libraryFiles = () => byName(catalog().items.flatMap((i) => i.files))
+/** Файли розпізнавання сканів: моделі й рушій, а з ними й код (архівом). */
+export const readerFiles = () => byName([catalog().reader.code, ...catalog().reader.files])
 
 export async function sha256(file) {
   const hash = createHash("sha256")
@@ -56,13 +59,12 @@ async function fetchOne(base, name, { size, sha256: want }) {
 }
 
 /** Чого бракує (усього чи з переліку names) — завантажити, по чотири разом, і звірити. Повертає, скільки завантажено. */
-export async function ensureFiles({ names, base = process.env.NOTA_LIBRARY || URL_BASE, log = console.log } = {}) {
-  const files = libraryFiles()
+export async function ensureFiles({ files = libraryFiles(), names, base = process.env.NOTA_LIBRARY || URL_BASE, log = console.log } = {}) {
   const unknown = (names ?? []).filter((n) => !files.has(n))
   if (unknown.length) throw new Error(`немає в каталозі: ${unknown.join(", ")}`)
   const todo = [...files].filter(([name, f]) => (!names || names.includes(name)) && !here(name, f))
   if (!todo.length) return 0
-  for (const dir of ["live", "soundfonts"]) await mkdir(join(repo, "public", dir), { recursive: true })
+  for (const dir of ["live", "soundfonts", "omr"]) await mkdir(join(repo, "public", dir), { recursive: true })
   log(`бібліотека: бракує файлів ${todo.length} (${Math.round(todo.reduce((n, [, f]) => n + f.size, 0) / 1e6)} МБ) — качаю з ${base}`)
   const queue = [...todo]
   await Promise.all(

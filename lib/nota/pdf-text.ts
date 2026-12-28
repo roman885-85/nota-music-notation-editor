@@ -162,7 +162,10 @@ export async function pdfOriginal(data: ArrayBuffer | Uint8Array, opts: { maxPag
     return EMPTY
   }
   const bytes = data instanceof Uint8Array ? new Uint8Array(data) : new Uint8Array(data.slice(0))
-  const doc = await pdfjs.getDocument({ data: bytes, isEvalSupported: false, useSystemFonts: false, disableFontFace: true, verbosity: 0 }).promise
+  // isEvalSupported знають лише версії pdf.js до 6-ї (далі eval у ній немає взагалі).
+  const options = { data: bytes, isEvalSupported: false, useSystemFonts: false, disableFontFace: true, verbosity: 0 }
+  const task = pdfjs.getDocument(options)
+  const doc = await task.promise
   const glyphs: Glyph[] = []
   const pages = Math.min(doc.numPages, opts.maxPages ?? 40)
   try {
@@ -180,7 +183,7 @@ export async function pdfOriginal(data: ArrayBuffer | Uint8Array, opts: { maxPag
       }
     }
   } finally {
-    await doc.destroy()
+    await task.destroy()
   }
   decodeCp1251(glyphs)
   const letters = glyphs.filter((g) => LETTER.test(g.ch)).length

@@ -28,38 +28,41 @@ const stem = (alt: string) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${alt})`, "u")
 
 /** Підпис партії → програма General MIDI. Порядок важливий: перше, що впізнали. */
 const NAME_RULES: [RegExp, number][] = [
-  [stem("віолонч|виолонч|cello|violoncel"), 42],
+  // Партитури друкують назви італійською, німецькою й французькою («Fagotti», «Posaunen», «Hautbois») — теж упізнаємо.
+  [stem("віолонч|виолонч|cello|celli|violoncel"), 42],
   [word("vc|vlc"), 42],
-  [stem("контрабас|contrabass|double ?bass"), 43],
+  [stem("контрафагот|contrafagot|kontrafagot|contrabassoon|double bassoon"), 70],
+  [stem("контрабас|contrabass|contrabb|kontrabas|kontrabaß|kontrabäss|contrebass|double ?bass"), 43],
   [word("cb"), 43],
   [stem("скрип|violin"), 40],
-  [word("vl|vn|vni"), 40],
-  [stem("viola"), 41],
-  [word("vla|va"), 41],
-  [stem("арф|harp"), 46],
+  [word("vl|vn|vni|violons?"), 40],
+  [stem("viola|bratsch"), 41],
+  [word("vla|va|viole|violen"), 41],
+  [stem("арф|harp|harfe"), 46],
+  [word("arpa|arpe"), 46],
   // Партія самої пікколо («Piccolo», «Picc.», «Flauto piccolo», «Флейта-пікколо»); «Fl. 3 (Picc.)» — флейта, що
   // бере пікколо лише місцями (instruments.ts DOUBLINGS).
   [/^(?:flauto )?picc|^ottavino|^(?:флейта[- ]?)?п[іи]кк?оло/u, 72],
-  [stem("флейт|flute|flauto|piccolo"), 73],
+  [stem("флейт|flute|flûte|flaut|flöte|piccolo"), 73],
   [word("fl"), 73],
-  [stem("гобо|oboe"), 68],
+  [stem("гобо|oboe|oboi|hautbois"), 68],
   [word("ob"), 68],
-  [stem("кларнет|clarinet"), 71],
+  [stem("кларнет|clarinet|klarinet|bassklarinet"), 71],
   [word("cl"), 71],
-  [stem("фагот|bassoon"), 70],
+  [stem("фагот|bassoon|basson|fagott"), 70],
   [word("fg|bsn"), 70],
-  [stem("тромбон|trombone"), 57],
+  [stem("тромбон|trombon|posaun"), 57],
   [word("tbn|trb"), 57],
-  [stem("труб[аиы]|trumpet|tromba|корнет|cornet"), 56],
+  [stem("труб[аиы]|trumpet|tromba|trombe|trompet|корнет|cornet"), 56],
   [word("tpt|tr"), 56],
   [word("туб[аиы]|tuba"), 58],
-  [stem("english horn|cor anglais|corno inglese|англійський ріжок|английский рожок"), 69],
-  [stem("валторн|french horn|corno"), 60],
-  [word("horn|hn"), 60],
+  [stem("english horn|englischhorn|cor anglais|corno inglese|англійський ріжок|английский рожок"), 69],
+  [stem("валторн|french horn|corno|corni|hörner"), 60],
+  [word("horns?|hn|cors?"), 60],
   [stem("саксоф|sax"), 65],
   [stem("орган|organ"), 19],
   [word("org"), 19],
-  [stem("литавр|timpani"), 47],
+  [stem("литавр|timpani|timbales|pauken"), 47],
   // Ударні, прочитані звичайним нотоносцем: коротким стукотом, а не голосом.
   [stem("ударн|percussion|drum|tambourine|бубон"), 115],
   [stem("фортеп|піаніно|пианино|рояль|piano|клавір|клавир|ф-но|ф-п"), 0],
@@ -79,7 +82,7 @@ const NAME_RULES: [RegExp, number][] = [
 /** «Альт» — і голос, і смичковий: у творі зі словами — голос, без слів — альт (41). */
 const ALTO = word("альт|alto|a")
 /** «Бас» — і голос, і контрабас/бас-гітара: зі словами — голос; без слів — не вгадуємо. */
-const BASS_VOICE = word("бас|bass|basso|b")
+const BASS_VOICE = word("бас|баси|басы|bass|basso|bassi|b")
 
 /** Підказка з назви твору — для партій без підпису. */
 const TITLE_RULES: { re: RegExp; hint: "piano" | "organ" | "violin" | "flute" | "choir" }[] = [
@@ -129,6 +132,8 @@ export function programByName(name: string, vocal: boolean): number | null {
   for (const [re, program] of NAME_RULES) if (re.test(n)) return program
   if (ALTO.test(n)) return vocal ? 53 : 41
   if (vocal && BASS_VOICE.test(n)) return 53
+  // «Bassi» окремою партією без співу — контрабаси.
+  if (!vocal && word("bassi").test(n)) return 43
   return null
 }
 

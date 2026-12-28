@@ -156,7 +156,6 @@ export function AddonsDialog({ bridge, onClose }: { bridge: NotaBridge; onClose:
               {a.date && ` · ${t("запис від {a}", { a: day(a.date) })}`}
               {a.credit && <span className="mt-0.5 block opacity-80">{a.credit}</span>}
             </span>
-            {a.note && can && <span className="mt-0.5 block text-xs text-muted-foreground">{t(a.note, a.noteVars)}</span>}
             {share !== undefined && busy && <DownloadBar share={share} label={title} className="mt-2" />}
             {errors[a.id] && (
               <span role="alert" className={cx(small, "mt-1 text-destructive")}>

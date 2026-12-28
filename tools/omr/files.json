@@ -1,0 +1,11 @@
+{
+  "runtime": { "name": "nota-omr-ort-1.31.1.wasm.gz", "bytes": 3827372, "sha256": "16f307caceb4625d3a014ab1e35cf88fcabb2d92a05e66009ba3837288de475b", "size": 14848852 },
+  "runtimeGpu": { "name": "nota-omr-ort-1.31.1-gpu.wasm.gz", "bytes": 7131690, "sha256": "04282534572557d3f6ca2c2754f89fc46bb918096aa335a0cee097bbdd63898a", "size": 28747738 },
+  "segmentation": { "name": "nota-omr-segmentation-v1.onnx.gz", "bytes": 12437911, "sha256": "5a6a7e9aad97ed6330f44c559b368bb1174822b15f0f22c33b2bdfaae4f7d366", "size": 14395654 },
+  "encoder": { "name": "nota-omr-encoder-v1.onnx.gz", "bytes": 12060366, "sha256": "b37d3dc5cf308b4221dbab95f783fb87c3d2016feadd14a50bdae2f015916fca", "size": 13527398 },
+  "decoder": { "name": "nota-omr-decoder-v1.onnx.gz", "bytes": 38402875, "sha256": "3d0a0d01ce71da14653c705daf369d5b80835f682bbcb846f95b9aec2ea8d3a7", "size": 47311857 },
+  "staffRelations": { "name": "nota-omr-staff-relations-v1.onnx.gz", "bytes": 376700, "sha256": "4e7024aefed6a41b2f1512bda3fb4e122209639d6107ca2b89fc432988a05933", "size": 409842 },
+  "staffPieces": { "name": "nota-omr-staff-pieces-v1.onnx.gz", "bytes": 334493, "sha256": "f1534a1efc937b964cd3a7a5d6889b28ec9017331cf4618195ea22e749294a1e", "size": 359412 },
+  "numbers": { "name": "nota-omr-numbers-v1.onnx.gz", "bytes": 3110383, "sha256": "4a5801dfb176062b491b83356ca85290e809dbaa2b99e327518b90bd892df4d1", "size": 3605504 },
+  "text": { "name": "nota-omr-text-eslav-v1.onnx.gz", "bytes": 1821903, "sha256": "c4c72e91bce14b77a3834e537cb3c9b13a057b329927c60fc5aaf221be551b95", "size": 2165185 }
+}

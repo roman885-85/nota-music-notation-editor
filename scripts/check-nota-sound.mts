@@ -1932,7 +1932,7 @@ check("введення: ударні — клавіша ударного", prev
   check("клавесин (8′, 8′+4′, 4′), вібрафон (тверді, м'які палички, смичком), блокфлейта, англійський ріжок — у переліку й записами", fresh.map((p) => [INSTRUMENTS.some((i) => i.program === p), isLiveInstrument(p)]), fresh.map(() => [true, true]))
   check("варіанти грають своїм банком тієї самої програми", [2006, 3006, 2011, 3011].map((p) => [bankOfProgram(p), baseProgram(p)]), [[2, 6], [3, 6], [2, 11], [3, 11]])
   check("попередні звуки (загальний банк) лишились вибором, без ♪, у наборі «Попередні звуки»", [1006, 1011, 1074, 1069].map((p) => [INSTRUMENTS.some((i) => i.program === p), isLiveInstrument(p), soundPackOf(p)]), [1006, 1011, 1074, 1069].map(() => [true, false, "legacy"]))
-  check("набори доповнень: клавесин і вібрафон — «Дзвони й інше», блокфлейта — «Духові»", [soundPackOf(6), soundPackOf(2006), soundPackOf(3011), soundPackOf(74)], ["bells", "bells", "bells", "winds"])
+  check("набори доповнень: клавесин і вібрафон — «Клавішні, дзвони й інше», блокфлейта — «Духові»", [soundPackOf(6), soundPackOf(2006), soundPackOf(3011), soundPackOf(74)], ["bells", "bells", "bells", "winds"])
 }
 
 // ── Прийоми гри записами: стакато/спікато, тремоло, піцикато, сурдина (власник 03.10) ──

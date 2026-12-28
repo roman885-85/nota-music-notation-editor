@@ -8,7 +8,7 @@
  * Словники й шрифти URW — з /api/nota/scan-data. Сервер при цьому не береться до роботи.
  *
  * Повертає null, коли точно прочитати не вийшло (скан чи фото, PDF з іншим нотним шрифтом, застарілий браузер,
- * потік не запрацював): тоді файл іде на сервер, як і раніше. Прочитане із зауваженнями сканера (ритм такту, знаки без
+ * потік не запрацював, людина скасувала): скан далі розпізнає scan-here.ts, теж тут. Прочитане із зауваженнями сканера (ритм такту, знаки без
  * місця) — повертається теж, із переліком зауважень: людина бачить, що перевірити, а не отримує розпізнане за
  * картинкою, яке гірше.
  */
@@ -55,12 +55,11 @@ export function withBarNumber(remark: string, doc: NotaDoc): string {
   return remark.replace(m[0], `${m[0]} (такт ${shown} у редакторі)`)
 }
 
-let current: Worker | null = null
+let stop: (() => void) | null = null
 
 /** Перервати читання (людина скасувала). */
 export function cancelExact() {
-  current?.terminate()
-  current = null
+  stop?.()
 }
 
 export async function readExactInBrowser(file: File): Promise<ExactRead | null> {
@@ -75,9 +74,9 @@ export async function readExactInBrowser(file: File): Promise<ExactRead | null> 
   const head = new Uint8Array(data, 0, Math.min(5, data.byteLength))
   if (!(head[0] === 0x25 && head[1] === 0x50 && head[2] === 0x44 && head[3] === 0x46)) return null
   const worker = new Worker(WORKER)
-  current = worker
   try {
     const reply = await new Promise<Reply>((resolve, reject) => {
+      stop = () => reject(new Error("скасовано"))
       const timer = setTimeout(() => reject(new Error("читання за набором тривало задовго")), TIMEOUT_MS)
       worker.onmessage = (e: MessageEvent<Reply>) => {
         clearTimeout(timer)
@@ -99,6 +98,6 @@ export async function readExactInBrowser(file: File): Promise<ExactRead | null> 
     return null
   } finally {
     worker.terminate()
-    if (current === worker) current = null
+    stop = null
   }
 }

@@ -23,8 +23,7 @@
     "dist:mac-x64": "npm run build && electron-builder --mac --x64 --publish never",
     "dist:win": "npm run build && electron-builder --win --x64 --publish never",
     "dist:linux": "npm run build && electron-builder --linux dir --publish never",
-    "smoke": "node scripts/smoke.mjs",
-    "recognition-module": "node scripts/recognition-module.mjs"
+    "smoke": "node scripts/smoke.mjs"
   },
   "devDependencies": {
     "@coderline/alphatab": "1.8.4",

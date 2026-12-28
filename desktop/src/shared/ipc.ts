@@ -29,7 +29,7 @@ export type Boot = {
 
 /** Доповнення (desktop/src/main/addons.ts) — як їх бачить вікно «Доповнення». */
 export type AddonView = {
-  /** sounds:<набір бібліотеки>, old:<набір попередньої версії програми>, recognition. */
+  /** sounds:<набір бібліотеки>, old:<набір попередньої версії програми>, reader (скани й фото), recognition (попереднє розпізнавання, Audiveris). */
   id: string
   kind: "sounds" | "recognition"
   /** Тексти каталогу — всіма мовами; порожня мова — перекласти словником програми. */
@@ -50,10 +50,6 @@ export type AddonView = {
   available: boolean
   /** З'явилося після того, як людина бачила список. */
   fresh?: boolean
-  /** Пояснення до розміру (наприклад, що Java вже є на комп'ютері). */
-  note?: string
-  /** Числа для пояснення: {v}. */
-  noteVars?: { v: number }
   /** Які інструменти в наборі (номери lib/nota/instruments.ts). */
   programs?: number[]
   /** Грає нотами живих виконань. */
@@ -81,23 +77,25 @@ export type SoundsState = {
   instruments: LibraryInstrument[]
 }
 
-/**
- * Розпізнавання PDF чи фото: готові .mxl (і текстовий шар набраного PDF — для звірки, як на сайті),
- * або «через сайт» (доповнення немає й людина так вибрала), або скасовано.
- */
-/** nota — PDF прочитано точно, за набором (src/main/scan.ts): готовий документ Nota (JSON). */
-/**
- * nota — PDF прочитано точно, за набором. remarks — места в нотах и их виде, которые просят проверить (приоритеты 1–2);
- * skipped — надписи и знаки игры, которые не вошли (приоритет 3): показываются после открытия.
- */
-/**
- * Відповідь на «розпізнати». mxl — файли MusicXML (рухи; chunks — шматки однієї партитури підряд, коли велику партитуру
- * читали кілька процесів разом); tempos — позначки темпу з книги розпізнавання (Audiveris не виводить їх у MusicXML),
- * words — слова зміни інструмента над нотоносцями («Piccolo»).
- */
+/** Відповідь на «розпізнати». */
 export type RecognizeReply =
+  /**
+   * Прочитав Audiveris. mxl — файли MusicXML (рухи; chunks — шматки однієї партитури підряд, коли велику партитуру читали
+   * кілька процесів разом); original — текстовий шар набраного PDF, для звірки; tempos — позначки темпу з книги
+   * розпізнавання (Audiveris не виводить їх у MusicXML), words — слова зміни інструмента над нотоносцями («Piccolo»).
+   */
   | { mxl: Uint8Array[]; original?: PdfOriginal | null; skippedPages?: number[]; large?: boolean; chunks?: boolean; tempos?: BookTempo[]; words?: BookWord[] }
-  | { nota: string; remarks?: string[]; skipped?: string[] } | { via: "site" } | { cancelled: true }
+  /**
+   * PDF прочитано точно, за набором (src/main/scan.ts): готовий документ Nota (JSON). remarks — місця в нотах і їхньому
+   * вигляді, які просять перевірити (пріоритети 1–2); skipped — надписи й знаки гри, які не ввійшли (пріоритет 3).
+   */
+  | { nota: string; remarks?: string[]; skipped?: string[] }
+  /**
+   * Читає сама сторінка (components/nota/scan-here.ts). missing — скільки байтів розпізнавання ще завантажити (доповнення
+   * reader); old — на комп'ютері ще є попереднє, Audiveris: можна прочитати й ним.
+   */
+  | { via: "here"; missing: number; old: boolean }
+  | { cancelled: true }
 
 /** touch — режим «Сенсорний екран» у цьому вікні (позначка в меню «Перегляд»). */
 export type DocStatePayload = { dirty: boolean; title: string; empty: boolean; touch?: boolean }
@@ -178,8 +176,11 @@ export type NotaBridge = {
     /** Набори звуків змінилися — прочитати sounds() наново. */
     onChanged: (cb: () => void) => () => void
   }
-  /** Розпізнати PDF чи фото на комп'ютері (доповнення) або сказати, що через сайт; lang — мова сторінки (програми): якими мовами читати слова. */
-  recognize: (req: { name: string; data: Uint8Array; lang?: string; dpi?: number }) => Promise<RecognizeReply>
+  /**
+   * Прочитати PDF чи фото або сказати, що читатиме сторінка. lang — мова сторінки (програми): якими мовами читати слова;
+   * old — людина вибрала попереднє розпізнавання: читати Audiveris.
+   */
+  recognize: (req: { name: string; data: Uint8Array; lang?: string; dpi?: number; old?: boolean }) => Promise<RecognizeReply>
   recognizeCancel: () => void
   /** Яку сторінку читають зараз. */
   onRecognizeProgress: (cb: (p: { sheet: number; total: number; eta?: number }) => void) => () => void

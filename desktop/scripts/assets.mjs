@@ -73,9 +73,18 @@ const notes = `Nota — нотний редактор церкви «Відро�
 
 Завантажується окремо, за бажанням (вікно «Доповнення»):
 
-- Доповнення «Розпізнавання без інтернету» (завантажується окремо, за бажанням): Audiveris 5.11,
-  AGPL-3.0, https://github.com/Audiveris/audiveris (код — там само), зі своєю Java (Eclipse Temurin,
-  GPL-2.0 with Classpath Exception) і мовними даними Tesseract (Apache-2.0).
+- Розпізнавання сканів і фото нот — окрема програма, яку Nota запускає у фоновому потоці вікна. Код з усіма змінами:
+  https://github.com/roman885-85/nota-music-notation-editor, тека tools/omr; повний перелік частин і ліцензій — у
+  NOTICE.md поруч із нею.
+  Uses homr (https://github.com/liebharc/homr), licensed under AGPL-3.0 (переклад на TypeScript — homr-web, Claudia
+  Matosa, https://github.com/claudiamatosa/homr-web).
+  homr model weights by the homr contributors, https://github.com/liebharc/homr, licensed under CC BY-SA 4.0 (змінено:
+  ваги цілими числами; цикл читання — всередині моделі).
+  Слова — eslav_PP-OCRv5_rec_mobile (PaddlePaddle Authors, https://github.com/PaddlePaddle/PaddleOCR), Apache-2.0;
+  ONNX Runtime Web (Microsoft), MIT; OpenCV.js і PDF.js, Apache-2.0; UTIF.js, MIT.
+- Попереднє розпізнавання, якщо воно лишилося від Nota до 1.0.36: Audiveris 5.11, AGPL-3.0,
+  https://github.com/Audiveris/audiveris (код — там само), зі своєю Java (Eclipse Temurin, GPL-2.0 with Classpath
+  Exception) і мовними даними Tesseract (Apache-2.0).
 
 Бібліотека інструментів — звуків у самій програмі немає, записи справжніх інструментів завантажує людина; у вікні
 «Доповнення» біля кожного інструмента теж написано, чиї це записи:

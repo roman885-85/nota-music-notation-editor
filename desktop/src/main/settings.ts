@@ -32,12 +32,8 @@ export type Settings = {
   libraryOffered?: boolean
   /** Про які новини бібліотеки вже питали й коли: про ті самі вдруге — не раніше, ніж за тиждень. */
   addonNews?: { key: string; at: number }
-  /** PDF і фото — завжди через сайт, не питати про доповнення розпізнавання. */
-  recognizeViaSite?: boolean
-  /** PDF спершу читати точно, за набором (scan.ts); false — одразу звичайним розпізнаванням. Типово — так. */
+  /** PDF спершу читати точно, за набором (scan.ts); false — одразу розпізнаванням. Типово — так. */
   exactPdf?: boolean
-  /** Mac до macOS 15: уже пояснили, що PDF і фото розпізнає сайт. */
-  oldMacOmrNotice?: boolean
 }
 
 const file = () => join(app.getPath("userData"), "settings.json")

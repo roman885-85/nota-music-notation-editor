@@ -8,7 +8,8 @@
 завантажує окремо й лише ті, що потрібні вашим нотам, а нові та поліпшені інструменти приходять просто у вікно
 «Доповнення» — без нової версії програми.
 
-Велика партитура більше не «вішає» вікно: видно, що ноти готуються, і скільки ще чекати.
+Велика партитура більше не «вішає» вікно: видно, що ноти готуються, і скільки ще чекати. А скани й фото нот читає сам
+ваш комп'ютер — файл нікуди не надсилається.
 
 ### Інструменти — бібліотекою
 
@@ -22,6 +23,20 @@
 - **Обірвалось завантаження** — продовжиться з того самого місця. Кожен файл звіряється; не відповідає GitHub — береться з
   сайту церкви.
 - Завантажене грає без інтернету.
+
+### Скани й фото нот
+
+- **Ноти й слова розпізнає ваш комп'ютер**, а не сайт церкви: працює і без інтернету, на Windows і на Mac. Перед першим
+  сканом Nota запропонує завантажити доповнення «Розпізнавання сканів і фото нот» (80 МБ). Далі сторінка — це приблизно
+  10 секунд, а без придатної відеокарти — 20.
+- **Слова під нотами — точніші**: у 52 піснях, які досі читав і сайт, хибних літер 0,4 % замість 5 %, а складів на своїй
+  ноті — 98 % замість 90 %.
+- **Видно хід** — скільки сторінок прочитано і скільки ще чекати; читання можна скасувати.
+- Багатосторінковий PDF чи TIFF стає одними нотами; фото з телефона повертати не треба.
+- **Партитури оркестру читаються так само**, на багато сторінок: кожен інструмент — своєю партією, з назвою, звуком і
+  строєм; назви Nota розуміє й італійською, німецькою та французькою. Сторінка на 30 рядків — близько пів хвилини.
+- Попереднє доповнення «Розпізнавання без інтернету» (Audiveris) більше не потрібне: його можна видалити у вікні
+  «Доповнення» і звільнити місце. Доки нового не завантажено, Nota запитає, чим прочитати файл.
 
 ### Великі партитури
 
@@ -54,6 +69,11 @@ the Add-ons window, without a new version of the program.
 - **Play tells you what is missing** and how large it is; nothing is downloaded without your consent. A missing
   instrument is no longer silently replaced by an artificial sound.
 - An interrupted download continues from the same place; every file is verified.
+- **Scans and photos of music are read on your computer**, not on the website: notes and lyrics, on Windows and Mac, also
+  offline. Before the first scan Nota offers to download the add-on (80 MB). A page takes about 10 seconds, 20 without a
+  suitable graphics card. Lyrics are more accurate: 0.4 % wrong letters instead of 5 % on 52 songs. Orchestral scores of
+  many pages are read the same way, each instrument as its own part (about half a minute for a page with 30 staves). The
+  previous “Offline recognition” add-on (Audiveris) is no longer needed and can be deleted in Add-ons.
 - **Large scores no longer freeze the window**: a card says that the notes are being prepared and shows the progress. A
   34-staff orchestral score used to block the window for up to a second at a time, now for 0.12 s at most; the first
   systems appear in 3 seconds.

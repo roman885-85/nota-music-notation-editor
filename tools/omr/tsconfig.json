@@ -1,0 +1,16 @@
+{
+  "compilerOptions": {
+    "target": "ES2024",
+    "lib": ["dom", "dom.iterable", "dom.asynciterable", "webworker.importscripts", "esnext"],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "types": ["node"],
+    "paths": { "pdfjs-dist/legacy/build/pdf.mjs": ["./node_modules/pdfjs-dist/types/src/pdf.d.ts"] }
+  },
+  "include": ["src/**/*.ts", "homr-web/pdfjsWorker.d.ts"]
+}

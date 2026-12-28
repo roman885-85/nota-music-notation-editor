@@ -11,5 +11,7 @@ node_modules/
 /public/soundfonts/*.part
 /public/live/*.nlp
 /public/live/*.part
+# Розпізнавання сканів для браузера (~100 МБ): код збирає node tools/omr/build.mjs, моделі — у тому ж випуску «library».
+/public/omr/
 # Проміжні файли Python
 __pycache__/

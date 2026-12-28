@@ -1,7 +1,7 @@
 /**
  * Каталог бібліотеки інструментів: tools/library/library.json — з описів (items.ts), таблиць звучання
  * (lib/nota/instruments.ts NOTA_OVERLAYS, lib/nota/live/packs.ts LIVE_PACKS) і самих файлів (public/soundfonts,
- * public/live). Програма бере його з випуску «library» на GitHub.
+ * public/live), і розпізнавання сканів (tools/omr → public/omr). Програма бере його з випуску «library» на GitHub.
  *
  *   node tools/library/build.mjs           записати library.json
  *   node tools/library/build.mjs --check   лише звірити
@@ -10,7 +10,8 @@ import { createHash } from "node:crypto"
 import { existsSync, readFileSync, writeFileSync } from "node:fs"
 import { NOTA_OVERLAYS } from "@/lib/nota/instruments"
 import { LIVE_PACKS } from "@/lib/nota/live/packs"
-import { itemPrograms, itemSize, parseLibrary, type Library, type LibraryItem } from "@/lib/nota/sound-library"
+import { OMR_PROTOCOL } from "@/lib/nota/omr-protocol"
+import { itemPrograms, itemSize, parseLibrary, type Library, type LibraryFile, type LibraryItem, type LibraryReader } from "@/lib/nota/sound-library"
 import { GROUPS, ITEMS } from "./items"
 
 const OUT = "tools/library/library.json"
@@ -19,10 +20,10 @@ const errors: string[] = []
 const name = (url: string) => url.split("/").pop()!
 
 const was: Library | null = existsSync(OUT) ? parseLibrary(JSON.parse(readFileSync(OUT, "utf8")), ["pluck"]) : null
-const known = new Map((was?.items ?? []).flatMap((i) => i.files.map((f) => [f.name, f] as const)))
+const known = new Map([...(was?.items ?? []).flatMap((i) => i.files), ...(was?.reader ? [was.reader.code, ...was.reader.files] : [])].map((f) => [f.name, f] as const))
 
-const path = (file: string) => (file.endsWith(".nlp") ? `public/live/${file}` : `public/soundfonts/${file}`)
-const file = (n: string) => {
+const path = (file: string) => (file.endsWith(".nlp") ? `public/live/${file}` : file.startsWith("nota-omr-") ? `public/omr/${file}` : `public/soundfonts/${file}`)
+const file = (n: string): LibraryFile => {
   const p = path(n)
   if (!existsSync(p)) {
     // На іншому комп'ютері записів може не бути — тоді звіряємо решту, а розмір і суму беремо з минулого каталогу.
@@ -35,7 +36,7 @@ const file = (n: string) => {
   const f = { name: n, size: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") }
   const old = known.get(n)
   // Назва файла — з версією: програми, що вже мають цей файл, інакше не дізнались би, що запис інший.
-  if (old && old.sha256 !== f.sha256) errors.push(`${n} змінився, а назва та сама — новому запису потрібна нова версія (-vN)`)
+  if (old && old.sha256 !== f.sha256) errors.push(`${n} змінився, а назва та сама — новому файлу потрібна нова версія`)
   return f
 }
 
@@ -79,7 +80,28 @@ const names = items.flatMap((i) => i.files.map((f) => f.name))
 for (const n of new Set(names)) if (names.filter((x) => x === n).length > 1) errors.push(`файл ${n} — у кількох наборах`)
 if (items.filter((i) => i.base).length !== 1) errors.push("основний набір має бути рівно один")
 
-const body = { format: 1 as const, date: was?.date ?? "", groups: GROUPS, items }
+const now = new Date()
+const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`
+
+// Розпізнавання сканів: код — архівом зі своєю версією (tools/omr/package.json), моделі — з tools/omr/files.json.
+const version: string = JSON.parse(readFileSync("tools/omr/package.json", "utf8")).version
+const models = Object.values(JSON.parse(readFileSync("tools/omr/files.json", "utf8")) as Record<string, { name: string; bytes: number; sha256: string }>)
+const reader: LibraryReader = {
+  protocol: OMR_PROTOCOL,
+  version,
+  date: was?.reader?.version === version ? was.reader.date : day,
+  credit:
+    "Uses homr (https://github.com/liebharc/homr), licensed under AGPL-3.0; homr model weights by the homr contributors, CC BY-SA 4.0; PP-OCRv5 (PaddlePaddle), Apache-2.0. Code: github.com/roman885-85/nota-music-notation-editor, tools/omr",
+  code: file(`nota-omr-code-${version}.tar.gz`),
+  files: models.map((m) => {
+    const f = file(m.name)
+    if (f.size !== m.bytes || f.sha256 !== m.sha256) errors.push(`${m.name}: файл не той, що в tools/omr/files.json`)
+    return f
+  }),
+}
+
+const body = { format: 1 as const, date: was?.date ?? "", groups: GROUPS, items, reader }
+if (!parseLibrary(body)?.reader) errors.push("розпізнавання не проходить перевірку, з якою його читає програма")
 if (!parseLibrary(body, ["pluck"]) || parseLibrary(body, ["pluck"])!.items.length !== items.length) errors.push("каталог не проходить перевірку, з якою його читає програма")
 if (errors.length) {
   console.error(errors.map((e) => `✗ ${e}`).join("\n"))
@@ -91,12 +113,10 @@ if (check) {
     console.error("✗ library.json застарів — node tools/library/build.mjs")
     process.exit(1)
   }
-  console.log(`✓ каталог бібліотеки: наборів ${items.length}, файлів ${names.length}`)
+  console.log(`✓ каталог бібліотеки: наборів ${items.length}, файлів ${names.length}, розпізнавання ${version}`)
 } else {
-  const now = new Date()
-  const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`
   if (!same) writeFileSync(OUT, `${JSON.stringify({ ...body, date: day }, null, 1)}\n`)
   const mb = (n: number) => (n / 1e6).toFixed(0)
   const now_ = items.filter((i) => !i.previous)
-  console.log(`${same ? "без змін" : "записано"}: наборів ${items.length}, файлів ${names.length}; інструменти — ${mb(now_.reduce((n, i) => n + itemSize(i), 0))} МБ, попередні записи — ${mb(items.filter((i) => i.previous).reduce((n, i) => n + itemSize(i), 0))} МБ`)
+  console.log(`${same ? "без змін" : "записано"}: наборів ${items.length}, файлів ${names.length}; інструменти — ${mb(now_.reduce((n, i) => n + itemSize(i), 0))} МБ, попередні записи — ${mb(items.filter((i) => i.previous).reduce((n, i) => n + itemSize(i), 0))} МБ; розпізнавання ${version} — ${mb([reader.code, ...reader.files].reduce((n, f) => n + f.size, 0))} МБ`)
 }

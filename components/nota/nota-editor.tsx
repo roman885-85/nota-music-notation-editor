@@ -39,7 +39,7 @@ import { InstrumentDemo } from "./instrument-demo"
 import { MissingSounds } from "./missing-sounds"
 import { ScanProgress } from "./scan-progress"
 import { Preparing } from "./preparing"
-import { SCAN_RE, onScanStatus, openedNotice, type ScanStatus } from "./recognize"
+import { SCAN_CANCELLED, SCAN_RE, onScanStatus, openedNotice, type ScanStatus } from "./recognize"
 import { useSiteTop } from "./site-top"
 import { useTouchDetected, useTouchHints } from "./touch-ui"
 import { webHost, type EditorCommand, type EditorHost, type OpenedFile } from "./host"
@@ -226,7 +226,16 @@ export function NotaEditor({ initial, onSave, saveLabel, noDraft, host = webHost
   const say = useCallback((text: string, bad = false, long = false) => setToast({ text, bad, long }), [])
   // Файл не відкрився: повідомлення лишається, доки його не закриють, — розпізнавання триває хвилинами, і людина
   // могла відійти (власник 13.12: «після розпізнавання не відкривається» — причину було видно лише 7 секунд).
-  const openFailed = useCallback((reason: string) => setToast({ text: t("Не вдалося відкрити файл: {a}", { a: reason }), bad: true, keep: true }), [t])
+  const [unopened, setUnopened] = useState(0)
+  const openFailed = useCallback(
+    (reason: string) => {
+      setUnopened((n) => n + 1)
+      // Розпізнавання людина спинила сама — це не помилка.
+      if (reason === SCAN_CANCELLED) return say(t(reason))
+      setToast({ text: t("Не вдалося відкрити файл: {a}", { a: t(reason) }), bad: true, keep: true })
+    },
+    [say, t],
+  )
   // ноти щойно відкритого файлу: звідки вони (PDF за набором чи розпізнано зі скану — тоді довше на екрані). Кажемо,
   // коли їх видно: велика партитура малюється секундами, і «Відкрито» раніше за ноти збивало з пантелику.
   const openedRef = useRef<{ text: string; long?: boolean } | null>(null)
@@ -296,7 +305,8 @@ export function NotaEditor({ initial, onSave, saveLabel, noDraft, host = webHost
   const empty = useMemo(() => isEmptyDoc(doc), [doc])
   useEffect(() => {
     host.setState?.({ dirty, title: doc.meta.title, empty, touch: touchOn })
-  }, [dirty, doc.meta.title, empty, host, touchOn])
+    // unopened: файл не відкрився чи розпізнавання спинили — порожнє вікно лишилось порожнім, наступний файл — у нього.
+  }, [dirty, doc.meta.title, empty, host, touchOn, unopened])
   // Запасна копія незбережених нот (програма відновить їх після збою).
   useEffect(() => {
     if (!host.autosave) return

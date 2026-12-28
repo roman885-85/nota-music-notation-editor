@@ -20,7 +20,6 @@ import { tmpdir } from "node:os"
 import { basename, dirname, join, resolve } from "node:path"
 
 export type UpdateFile = { name: string; size: number; sha256?: string; url: string }
-/** module — доповнення «Розпізнавання без інтернету» для цієї системи (addons.ts). */
 export type UpdateInfo = {
   version: string
   notes?: string
@@ -28,9 +27,6 @@ export type UpdateInfo = {
   file?: UpdateFile
   /** Установник .pkg (Mac) — для Nota, яку попередній .pkg поставив від імені root. */
   pkg?: UpdateFile
-  module?: UpdateFile & { version: string }
-  /** Java для модуля — качається, лише якщо на комп'ютері немає своєї. */
-  java?: UpdateFile & { version: string }
 }
 
 const dir = () => join(app.getPath("userData"), "updates")
@@ -57,20 +53,12 @@ export async function fetchLatest(site: string): Promise<UpdateInfo> {
     page?: string
     files?: Record<string, Partial<UpdateFile>>
     pkgs?: Record<string, Partial<UpdateFile>>
-    modules?: Record<string, Partial<UpdateFile> & { version?: string }>
-    java?: Record<string, Partial<UpdateFile> & { version?: string }>
   }
   if (!raw.version || !/^\d+\.\d+\.\d+$/.test(raw.version)) throw new Error("сайт не назвав версію")
   const key = platformKey()
   const file = key ? asFile(raw.files?.[key]) : undefined
   const pkg = key ? asFile(raw.pkgs?.[key]) : undefined
-  const m = key ? raw.modules?.[key] : undefined
-  const mf = asFile(m)
-  const module = mf && typeof m?.version === "string" && /^[\w.-]+$/.test(m.version) ? { ...mf, version: m.version } : undefined
-  const j = key ? raw.java?.[key] : undefined
-  const jf = asFile(j)
-  const java = jf && typeof j?.version === "string" && /^[\w.+-]+$/.test(j.version) ? { ...jf, version: j.version } : undefined
-  return { version: raw.version, notes: raw.notes, page: raw.page, file, pkg, module, java }
+  return { version: raw.version, notes: raw.notes, page: raw.page, file, pkg }
 }
 
 function asFile(f: Partial<UpdateFile> | undefined): UpdateFile | undefined {

@@ -29,7 +29,8 @@ export const libraryCatalog = () => JSON.parse(readFileSync(join(REPO, "tools/li
 /**
  * Пробна бібліотека й сайт на цьому комп'ютері: /library/… — як випуск на GitHub, /site/… — як сайт церкви. Файли — з
  * репозиторію. how можна міняти на ходу: speed — байтів за секунду на файл, down — «library» чи «site» не відповідає,
- * break — обірвати файл після стількох байтів (один раз), catalog — інший каталог, latest — відповідь про версію.
+ * break — обірвати файл після стількох байтів (один раз), catalog — інший каталог, latest — відповідь про версію,
+ * files — свої файли замість файлів репозиторію (назва → шлях).
  */
 export async function startLibrary(how = {}) {
   const asked = []
@@ -46,8 +47,8 @@ export async function startLibrary(how = {}) {
     if (url === "/library/library.json") return json(how.catalog ?? libraryCatalog())
     if (url.startsWith("/site/api/nota-desktop/latest")) return json(how.latest ?? { version: "0.0.1", notes: "", page: "" })
     const name = url.split("/").pop()
-    const path = join(REPO, "public", name.endsWith(".nlp") ? "live" : "soundfonts", name)
-    if (!/^nota-[\w.-]+\.(sf3|nlp|wav)$/.test(name) || !existsSync(path)) return res.writeHead(404).end()
+    const path = how.files?.[name] ?? join(REPO, "public", name.endsWith(".nlp") ? "live" : name.startsWith("nota-omr-") ? "omr" : "soundfonts", name)
+    if (!/^nota-[\w.-]+\.(sf3|nlp|wav|gz)$/.test(name) || !existsSync(path)) return res.writeHead(404).end()
     const size = statSync(path).size
     const from = Number(/^bytes=(\d+)-/.exec(req.headers.range ?? "")?.[1] ?? 0)
     res.writeHead(from ? 206 : 200, { "Content-Length": size - from, "Accept-Ranges": "bytes", ...(from ? { "Content-Range": `bytes ${from}-${size - 1}/${size}` } : {}) })

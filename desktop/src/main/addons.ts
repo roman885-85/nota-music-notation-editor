@@ -5,66 +5,56 @@
  *  - інструменти — записи справжніх інструментів, по набору на інструмент (library.ts). Перелік — не в програмі, а в
  *    каталозі library.json поруч із самими файлами, у випуску «library» на GitHub (tools/library): новий чи кращий запис
  *    з'являється тут без нової версії програми. Не відповідає GitHub — ті самі файли дає сайт церкви;
- *  - «Розпізнавання без інтернету» — Audiveris і мови (omr.ts), архів із релізу програми на
- *    GitHub через сайт (/api/nota-desktop/latest → modules), і Java — окремим архівом звідти ж
- *    (→ java), лише якщо на комп'ютері немає своєї підходящої (java.ts).
+ *  - розпізнавання сканів і фото — з тієї ж бібліотеки (tools/omr): код і моделі, які читають ноти у вікні програми
+ *    (components/nota/scan-here.ts), без сервера.
+ * Програма до 1.0.36 читала скани доповненням з Audiveris і Java (omr.ts). Кому воно лишилося, той може прочитати ним,
+ * доки не завантажив нового, і видалити його; іншим його не пропонуємо.
  *
  * Нічого не качається без згоди. Раз на добу програма звіряє встановлене з каталогом і, якщо
  * з'явилися оновлення чи нові інструменти, пропонує їх (main.ts). Усе лежить у <userData>/addons:
- *   sounds/<файл>.sf3|.nlp, recognition/<версія>/{app,tessdata}, java/<версія>/bin/java, state.json.
+ *   sounds/<файл>.sf3|.nlp, reader/{files/<модель>.gz, <версія>/worker.js…}, recognition/<версія>/{app,tessdata},
+ *   java/<версія>/bin/java, state.json.
  */
 
 import { app, net } from "electron"
 import { existsSync } from "node:fs"
 import { mkdir, readdir, readFile, rename, rm, stat, statfs, writeFile } from "node:fs/promises"
-import { join } from "node:path"
-import { itemPrograms, parseLibrary, type Library, type LibraryFile, type LibraryLive, type LibraryText } from "@/lib/nota/sound-library"
+import { join, resolve, sep } from "node:path"
+import { itemPrograms, parseLibrary, type Library, type LibraryFile, type LibraryLive, type LibraryReader, type LibraryText } from "@/lib/nota/sound-library"
 import { SOUND_PACKS } from "@/lib/nota/instruments"
 import type { AddonResult, AddonView, SoundsState } from "../shared/ipc"
 import snapshot from "../../../tools/library/library.json"
-import { findSystemJava, javaInfo, MIN_JAVA } from "./java"
 import { adopt, dropOld, installedItem, lacking, pageItems, playing, unused, views, type SoundState } from "./library"
-import { localOmrSupported, MAC_OMR_MIN, omrReady, type OmrModule } from "./omr"
+import { omrReady, type OmrModule } from "./omr"
 import { untarGz } from "./untar"
-import { downloadFile, fetchLatest, userAgent, type UpdateFile } from "./updater"
+import { downloadFile, userAgent } from "./updater"
 
 /** Випуск бібліотеки: каталог і файли. NOTA_LIBRARY — лише для перевірки незібраної програми. */
 const LIBRARY = (!app.isPackaged && process.env.NOTA_LIBRARY) || "https://github.com/roman885-85/nota-music-notation-editor/releases/download/library"
 
-type RecognitionInfo = UpdateFile & { version: string }
-/** Java доповнення: своя (завантажена, версія) чи та, що вже була на комп'ютері (шлях). */
-type JavaChoice = { own?: string; system?: string }
-
 type State = SoundState & {
-  recognition?: { version: string; java: JavaChoice }
+  /** Audiveris попередніх версій програми і Java до нього: своя (завантажена, версія) чи та, що була на комп'ютері (шлях). */
+  recognition?: { version: string; java: { own?: string; system?: string } }
+  /** Розпізнавання сканів: версія коду і його файли (назва → сума). */
+  reader?: { version: string; files: Record<string, string> }
   /** Доповнення, про які людина вже знає (щоб про нове сказати лише раз). */
   known: string[]
   /** Людина вже бачила список інструментів: відтоді те, чого в ньому не було, — «нове». */
   seen?: boolean
   /** Каталог бібліотеки з останньої відповіді — щоб показати список і без інтернету. */
   catalog?: unknown
-  /** Остання відповідь сайту про розпізнавання. packs — набори звуків до 1.0.36: звідти назви завантаженого раніше. */
-  cache?: { packs?: { id: string; title: string }[]; recognition?: RecognitionInfo; java?: RecognitionInfo }
+  /** Набори звуків до 1.0.36: звідти назви завантаженого раніше. */
+  cache?: { packs?: { id: string; title: string }[] }
 }
 
 const root = () => join(app.getPath("userData"), "addons")
 const soundsDir = () => join(root(), "sounds")
+const readerRoot = () => join(root(), "reader")
+const readerFiles = () => join(readerRoot(), "files")
 const recognitionRoot = () => join(root(), "recognition")
 const javaRoot = () => join(root(), "java")
-const javaExe = process.platform === "win32" ? "java.exe" : "java"
-const ownJava = (version: string) => join(javaRoot(), version, "bin", javaExe)
+const ownJava = (version: string) => join(javaRoot(), version, "bin", process.platform === "win32" ? "java.exe" : "java")
 const stateFile = () => join(root(), "state.json")
-
-/** Скільки розпаковане займає відносно архіву: Audiveris з мовами й окремо Java. */
-const MODULE_RATIO = 1.55
-const JAVA_RATIO = 2.9
-
-/** Java на комп'ютері шукаємо раз за запуск програми (це кілька запусків java -version). */
-let systemJava: Promise<string | null> | null = null
-function localJava(): Promise<string | null> {
-  systemJava ??= findSystemJava().catch(() => null)
-  return systemJava
-}
 
 let state: State | null = null
 
@@ -80,6 +70,9 @@ function soundPath(name: string): string | null {
   return places.find((p) => existsSync(p)) ?? null
 }
 const hasSound = (name: string) => soundPath(name) !== null
+
+/** Те саме з розпізнаванням сканів: зібране в репозиторії (public/omr) — ніби встановлене. */
+const REPO_READER = app.isPackaged ? "" : (process.env.NOTA_READER ?? "")
 
 async function load(): Promise<State> {
   if (state) return state
@@ -183,21 +176,27 @@ async function freeSpace(): Promise<number | null> {
   }
 }
 
-const placesOf = (site: string, name: string) => [`${LIBRARY}/${encodeURIComponent(name)}`, `${site}/${name.endsWith(".nlp") ? "live" : "soundfonts"}/${encodeURIComponent(name)}`]
+const placesOf = (site: string, name: string) => [
+  `${LIBRARY}/${encodeURIComponent(name)}`,
+  `${site}/${name.endsWith(".nlp") ? "live" : name.startsWith("nota-omr-") ? "omr" : "soundfonts"}/${encodeURIComponent(name)}`,
+]
 
 /** Один файл бібліотеки: з GitHub, а не вийде — із сайту. */
-async function fetchSound(site: string, f: LibraryFile, onProgress: (share: number) => void, signal: AbortSignal): Promise<void> {
+async function fetchFile(site: string, f: LibraryFile, dir: string, onProgress: (share: number) => void, signal: AbortSignal): Promise<void> {
   let last: unknown = null
   for (const url of placesOf(site, f.name)) {
     try {
-      await downloadFile({ ...f, url }, join(soundsDir(), f.name), onProgress, signal, { tries: 3 })
+      await downloadFile({ ...f, url }, join(dir, f.name), onProgress, signal, { tries: 3 })
       return
     } catch (err) {
       if (signal.aborted) throw err
       last = err
     }
   }
-  throw last
+  // Зіпсований файл чи диск — сказати, як є; решта — зв'язок: людині досить знати це, а не «HTTP 503» чи «net::ERR_…».
+  if (/^(контрольна сума|не вдалося записати файл)/.test((last as Error)?.message ?? "")) throw last
+  console.error("Бібліотека:", f.name, last)
+  throw new Error("Зв'язок із бібліотекою обірвався — спробуйте ще раз: завантажене не пропало")
 }
 
 /** Скільки файлів качати разом: наборів багато, файли невеликі — по одному довше чекали б на відповіді, ніж качали. */
@@ -248,10 +247,11 @@ export async function installSounds(site: string, ids: string[], onProgress: (id
       const { j, f } = next
       if (signal.aborted || j.failed) continue
       try {
-        await fetchSound(site, f, (x) => {
+        const step = (x: number) => {
           j.got.set(f.name, x * f.size)
           onProgress(`sounds:${j.item.id}`, [...j.got.values()].reduce((a, b) => a + b, 0) / j.total, all())
-        }, signal)
+        }
+        await fetchFile(site, f, soundsDir(), step, signal)
         ;(s.loose ??= {})[f.name] = f.sha256
         if (--j.left === 0) await finish(j)
       } catch (err) {
@@ -279,27 +279,90 @@ export async function soundsState(): Promise<SoundsState> {
 
 const liveView = ({ program, file, inst, gain, lo, hi, groups, reach }: LibraryLive) => ({ program, inst, url: `/live/${file}`, gain, lo, hi, ...(groups ? { groups } : {}), ...(reach !== undefined ? { reach } : {}) })
 
-// ── Розпізнавання ───────────────────────────────────────────────────────────
+// ── Розпізнавання сканів і фото (tools/omr) ─────────────────────────────────
 
-/** Що пропонує сайт для розпізнавання (без інтернету — з кешу). */
-type Offer = { recognition?: RecognitionInfo; java?: RecognitionInfo; recognitionOnline: boolean }
+const workerOf = (version: string) => join(readerRoot(), version, "worker.js")
 
-async function fetchOffer(site: string): Promise<Offer> {
+/** Чого бракує: код — архівом (розпакований він у теці своєї версії), моделі — файлами. */
+function readerLacking(r: LibraryReader): LibraryFile[] {
+  const sums = { ...state?.loose, ...state?.reader?.files }
+  const files = r.files.filter((f) => sums[f.name] !== f.sha256 || !existsSync(join(readerFiles(), f.name)))
+  return existsSync(workerOf(r.version)) ? files : [r.code, ...files]
+}
+
+/** Чи є чим читати скани просто зараз (хай і не найновішим). */
+export function readerReady(): boolean {
+  if (REPO_READER) return true
+  const r = state?.reader
+  return !!r && existsSync(workerOf(r.version)) && Object.keys(r.files).every((n) => existsSync(join(readerFiles(), n)))
+}
+
+/** Скільки завантажити, щоб читати скани (0 — усе є). null — завантажити ні звідки: немає зв'язку з бібліотекою. */
+export async function readerMissing(site: string): Promise<number | null> {
+  await load()
+  if (readerReady()) return 0
+  const online = await refreshLibrary(site)
+  const r = library().reader
+  return online && r ? readerLacking(r).reduce((n, f) => n + f.size, 0) : null
+}
+
+/** Файл розпізнавання для сторінки (app://nota/omr/…): моделі — спільні для версій, код — своєї. */
+export function readerFile(path: string): string | null {
+  const r = state?.reader
+  const dir = REPO_READER || (path.endsWith(".gz") ? readerFiles() : r ? join(readerRoot(), r.version) : "")
+  if (!dir) return null
+  const file = resolve(dir, path)
+  return file.startsWith(resolve(dir) + sep) && existsSync(file) ? file : null
+}
+
+/** Завантажити чи оновити розпізнавання сканів. Обірвалось — завантажене лишається, наступного разу качається решта. */
+export async function installReader(site: string, onProgress: (share: number) => void, signal: AbortSignal): Promise<void> {
   const s = await load()
-  const latest = await fetchLatest(site).catch(() => null)
-  if (latest) {
-    s.cache = { ...s.cache, recognition: latest.module, java: latest.java }
+  const online = await refreshLibrary(site)
+  const r = library().reader
+  if (!r) throw new Error("Розпізнавання в бібліотеці зараз немає")
+  const need = readerLacking(r)
+  const total = need.reduce((n, f) => n + f.size, 0)
+  if (total && !online) throw new Error("Немає зв'язку з бібліотекою — спробуйте, коли буде інтернет")
+  const free = await freeSpace()
+  if (free !== null && free < total * 2 + 200e6) throw new Error("На диску замало місця")
+  const got = new Map<string, number>()
+  await mkdir(readerFiles(), { recursive: true })
+  for (const f of need) {
+    await fetchFile(site, f, readerFiles(), (x) => {
+      got.set(f.name, x * f.size)
+      onProgress(([...got.values()].reduce((a, b) => a + b, 0) / total) * 0.98)
+    }, signal)
+    ;(s.loose ??= {})[f.name] = f.sha256
     await save()
   }
-  return { recognition: latest ? latest.module : s.cache?.recognition, java: latest ? latest.java : s.cache?.java, recognitionOnline: !!latest }
+  const archive = join(readerFiles(), r.code.name)
+  if (!existsSync(workerOf(r.version))) {
+    const dir = join(readerRoot(), r.version)
+    await rm(`${dir}.part`, { recursive: true, force: true })
+    await untarGz(archive, `${dir}.part`)
+    if (!existsSync(join(`${dir}.part`, "worker.js"))) throw new Error("Архів доповнення неповний — спробуйте ще раз")
+    await rm(dir, { recursive: true, force: true })
+    await rename(`${dir}.part`, dir)
+  }
+  s.reader = { version: r.version, files: Object.fromEntries(r.files.map((f) => [f.name, f.sha256])) }
+  for (const f of [r.code, ...r.files]) delete s.loose?.[f.name]
+  if (!s.known.includes("reader")) s.known.push("reader")
+  await save()
+  // Код і моделі попередніх версій — геть.
+  for (const n of await readdir(readerFiles())) if (!(n in s.reader.files)) await rm(join(readerFiles(), n), { force: true }).catch(() => {})
+  for (const n of await readdir(readerRoot())) if (n !== "files" && n !== r.version) await rm(join(readerRoot(), n), { recursive: true, force: true }).catch(() => {})
+  onProgress(1)
 }
+
+// ── Список ──────────────────────────────────────────────────────────────────
 
 const same = (uk: string): LibraryText => ({ uk, ru: "", en: "" })
 
 /** Список доповнень для вікна: інструменти й розпізнавання, з розмірами й станом. */
 export async function listAddons(site: string): Promise<{ addons: AddonView[]; groups: Library["groups"]; online: boolean }> {
   const s = await load()
-  const [online, offer] = await Promise.all([refreshLibrary(site), fetchOffer(site)])
+  const online = await refreshLibrary(site)
   const addons: AddonView[] = []
   for (const v of views(library(), s, hasSound)) {
     const { item } = v
@@ -332,86 +395,50 @@ export async function listAddons(site: string): Promise<{ addons: AddonView[]; g
     const title = SOUND_PACKS.find((p) => p.id === id)?.title ?? s.cache?.packs?.find((p) => p.id === id)?.title ?? id
     addons.push({ id: `old:${id}`, kind: "sounds", title: same(title), purpose: same(""), group: "old", download: 0, disk: installedDisk, installed: true, installedDisk, update: false, available: false, programs: pack.overlays.map((o) => o.program) })
   }
-  const rec = offer.recognition
-  const mod = recognitionModule()
-  if (rec || mod) {
-    const sys = await localJava()
-    const mine = s.recognition
-    const ownVersion = mine?.java.own
-    // Своя Java потрібна, лише якщо на комп'ютері немає підходящої.
-    const needJava = !sys
-    const javaOutdated = needJava && !!offer.java && ownVersion !== offer.java.version
-    const moduleOutdated = !!rec && mine?.version !== rec.version
-    const installedDisk = mod ? (await sizeOf(mod.dir)) + (ownVersion ? await sizeOf(join(javaRoot(), ownVersion)) : 0) : 0
-    const javaSize = needJava ? (offer.java?.size ?? 0) : 0
+  const reader = library().reader
+  if (reader || s.reader) {
+    const need = reader ? readerLacking(reader) : []
+    const ready = readerReady()
+    const size = (files: readonly LibraryFile[]) => files.reduce((n, f) => n + f.size, 0)
+    addons.push({
+      id: "reader",
+      kind: "recognition",
+      title: same("Розпізнавання сканів і фото нот"),
+      purpose: same("Читає скани, фото й PDF просто на цьому комп'ютері: ноти, слова під ними, кілька сторінок. Файл нікуди не надсилається, інтернет не потрібен."),
+      download: size(need),
+      disk: reader ? size([...reader.files, reader.code]) + reader.code.size * 3 : 0,
+      installed: ready,
+      installedDisk: ready ? await sizeOf(readerRoot()) : 0,
+      update: ready && need.length > 0,
+      available: online && !!reader,
+      ...(reader?.credit ? { credit: reader.credit } : {}),
+    })
+  }
+  if (s.recognition) {
+    const installedDisk = (await sizeOf(recognitionRoot())) + (await sizeOf(javaRoot()))
     addons.push({
       id: "recognition",
       kind: "recognition",
-      title: same("Розпізнавання без інтернету"),
-      purpose: same(
-        "Відкриває PDF і фото нот просто на комп'ютері, без сайту й інтернету: ноти, слова під ними, кілька сторінок. Без цього доповнення PDF і фото розпізнає сайт церкви (потрібен інтернет).",
-      ),
-      download: mod ? (moduleOutdated ? (rec?.size ?? 0) : 0) + (javaOutdated || (needJava && !ownVersion) ? javaSize : 0) : (rec?.size ?? 0) + javaSize,
-      disk: Math.round((rec?.size ?? 0) * MODULE_RATIO + javaSize * JAVA_RATIO),
-      installed: !!mod,
+      title: same("Попереднє розпізнавання (Audiveris)"),
+      purpose: same("Ним Nota читала скани до версії 1.0.36. Нове розпізнавання точніше, тож це можна видалити."),
+      download: 0,
+      disk: installedDisk,
+      installed: true,
       installedDisk,
-      update: !!mod && (moduleOutdated || javaOutdated || (needJava && !ownVersion)),
-      available: localOmrSupported() && !!rec && offer.recognitionOnline && (!needJava || !!offer.java),
-      note: !localOmrSupported()
-        ? "Працює лише на macOS {v} і новіших. На цьому Mac PDF і фото розпізнає сайт церкви — там працює все, ноти й слова (потрібен інтернет)."
-        : sys
-        ? "Java вже є на комп'ютері — завантажувати її не треба."
-        : "Разом із Java {v} — без неї розпізнавання не працює; на комп'ютері підходящої Java не знайшлося.",
-      noteVars: { v: localOmrSupported() ? MIN_JAVA : MAC_OMR_MIN },
+      update: false,
+      available: false,
     })
   }
-  return { addons, groups: library().groups, online: online || offer.recognitionOnline }
-}
-
-/** Встановити чи оновити розпізнавання. Хід — частка від 0 до 1. */
-export async function installRecognition(site: string, onProgress: (share: number) => void, signal?: AbortSignal): Promise<void> {
-  const s = await load()
-  const offer = await fetchOffer(site)
-  if (!localOmrSupported()) throw new Error(`Розпізнавання без інтернету працює лише на macOS ${MAC_OMR_MIN} і новіших`)
-  if (!offer.recognitionOnline) throw new Error("Немає зв'язку із сайтом — спробуйте, коли буде інтернет")
-  const rec = offer.recognition
-  if (!rec) throw new Error("Для цієї системи доповнення ще немає")
-  const sys = await localJava()
-  const javaPack = sys ? undefined : offer.java
-  if (!sys && !javaPack) throw new Error("Для цієї системи ще немає Java для доповнення")
-  const needModule = s.recognition?.version !== rec.version || !omrReady(join(recognitionRoot(), rec.version))
-  const needJava = !!javaPack && (s.recognition?.java.own !== javaPack.version || !existsSync(ownJava(javaPack.version)))
-  const total = (needModule ? rec.size : 0) + (needJava ? javaPack!.size : 0) || 1
-  let base = 0
-  const step = (size: number) => (x: number) => onProgress((base + x * size) / total)
-  await rm(join(root(), "tmp"), { recursive: true, force: true })
-  if (needModule) {
-    await fetchAndUnpack(rec, join(recognitionRoot(), rec.version), step(rec.size), signal, (dir) => omrReady(dir))
-    base += rec.size
-    for (const name of await readdir(recognitionRoot()).catch(() => [] as string[])) {
-      if (name !== rec.version) await rm(join(recognitionRoot(), name), { recursive: true, force: true }).catch(() => {})
-    }
-  }
-  if (needJava) {
-    await fetchAndUnpack(javaPack!, join(javaRoot(), javaPack!.version), step(javaPack!.size), signal, (dir) => existsSync(join(dir, "bin", javaExe)))
-    base += javaPack!.size
-    const info = await javaInfo(ownJava(javaPack!.version))
-    if (!info || info.major < MIN_JAVA) throw new Error("Завантажена Java не запускається на цьому комп'ютері")
-  }
-  // Своя Java більше не потрібна (на комп'ютері з'явилась своя) чи застаріла — прибрати.
-  const keepJava = javaPack?.version
-  for (const name of await readdir(javaRoot()).catch(() => [] as string[])) {
-    if (name !== keepJava) await rm(join(javaRoot(), name), { recursive: true, force: true }).catch(() => {})
-  }
-  s.recognition = { version: rec.version, java: sys ? { system: sys } : { own: javaPack!.version } }
-  if (!s.known.includes("recognition")) s.known.push("recognition")
-  await save()
-  onProgress(1)
+  return { addons, groups: library().groups, online }
 }
 
 export async function removeAddon(id: string): Promise<void> {
   const s = await load()
-  if (id === "recognition") {
+  if (id === "reader") {
+    for (const n of Object.keys(s.loose ?? {})) if (n.startsWith("nota-omr-")) delete s.loose![n]
+    delete s.reader
+    await rm(readerRoot(), { recursive: true, force: true })
+  } else if (id === "recognition") {
     await rm(recognitionRoot(), { recursive: true, force: true })
     await rm(javaRoot(), { recursive: true, force: true })
     delete s.recognition
@@ -425,33 +452,13 @@ export async function removeAddon(id: string): Promise<void> {
   await save()
 }
 
-/** Встановлене доповнення розпізнавання: тека Audiveris і java (або null — немає чи неповне). */
+/** Попереднє розпізнавання, якщо воно лишилося: тека Audiveris і java (null — немає чи неповне). */
 export function recognitionModule(): OmrModule | null {
   const r = state?.recognition
   if (!r) return null
   const dir = join(recognitionRoot(), r.version)
   const java = r.java.own ? ownJava(r.java.own) : r.java.system
   return java && existsSync(java) && omrReady(dir) ? { dir, java } : null
-}
-
-/** Завантажити архів, розпакувати в target (через target.part) і перевірити, що все на місці. */
-async function fetchAndUnpack(pack: UpdateFile, target: string, onProgress: (share: number) => void, signal: AbortSignal | undefined, ok: (dir: string) => boolean) {
-  const archive = join(root(), "tmp", pack.name)
-  await downloadFile(pack, archive, (x) => onProgress(x * 0.75), signal)
-  const part = `${target}.part`
-  await rm(part, { recursive: true, force: true })
-  let done = 0
-  await untarGz(archive, part, (n) => {
-    done += n
-    onProgress(0.75 + 0.25 * Math.min(1, done / pack.size))
-  })
-  await rm(archive, { force: true })
-  if (!ok(part)) {
-    await rm(part, { recursive: true, force: true })
-    throw new Error("Архів доповнення неповний — спробуйте ще раз")
-  }
-  await rm(target, { recursive: true, force: true })
-  await rename(part, target)
 }
 
 /** Файл звуку з бібліотеки (протокол app://nota/soundfonts/… і /live/… бере його звідти: у самій програмі звуків немає). */
@@ -485,5 +492,8 @@ export async function initAddons() {
   await rm(join(root(), "tmp"), { recursive: true, force: true }).catch(() => {})
   for (const name of await readdir(soundsDir()).catch(() => [] as string[])) {
     if (name.endsWith(".part")) await rm(join(soundsDir(), name), { force: true }).catch(() => {})
+  }
+  for (const name of await readdir(readerFiles()).catch(() => [] as string[])) {
+    if (!(name in (s.reader?.files ?? {}))) await rm(join(readerFiles(), name), { force: true }).catch(() => {})
   }
 }

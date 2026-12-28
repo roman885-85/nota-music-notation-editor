@@ -17,8 +17,8 @@ import { randomUUID } from "node:crypto"
 import { CH, type AddonResult, type AddonView, type Boot, type DocStatePayload, type RecognizeReply, type ExportRequest, type FilePayload, type Lang, type PrintRequest, type SaveRequest } from "../shared/ipc"
 import { systemLang, translator, type Tr } from "./i18n"
 import { loadSettings, saveSettings, writeFileSafe, type Settings } from "./settings"
-import { addonNews, addonSoundFile, initAddons, installRecognition, installSounds, listAddons, markKnown, recognitionModule, removeAddon, soundsState } from "./addons"
-import { cancelLocal, localOmrSupported, pdfTextLayer, recognizeLocal } from "./omr"
+import { addonNews, addonSoundFile, initAddons, installReader, installSounds, listAddons, markKnown, readerFile, readerMissing, recognitionModule, removeAddon, soundsState } from "./addons"
+import { cancelLocal, pdfTextLayer, recognizeLocal } from "./omr"
 import { exactReady, readExact, stopExact } from "./scan"
 import { canSelfInstall, cleanPartial, download, fetchLatest, hasPending, installedByPkg, installOnQuit, newer, type UpdateInfo } from "./updater"
 import { UPDATE_EVERY_MS, addonsDue, briefNotes, shouldAsk, updateDue } from "./update-policy"
@@ -30,7 +30,7 @@ const SITE = (!app.isPackaged && process.env.NOTA_SITE) || "https://baptist.com.
 const OPENABLE = [".nota", ".json", ".musicxml", ".xml", ".mxl", ".gp", ".gp3", ".gp4", ".gp5", ".gpx", ".mid", ".midi", ".kar", ".abc", ".mscz", ".mscx", ".nwc", ".nwctxt", ".enc", ".mei", ".krn", ".pae", ".esac", ".volpiano"]
 /**
  * PDF і картинки (components/nota/recognize.ts): набраний PDF програма читає сама, точно (scan.ts); скан і фото —
- * доповнення «Розпізнавання без інтернету» або сайт (потрібен інтернет).
+ * розпізнавання з бібліотеки (tools/omr), просто на цьому комп'ютері.
  */
 const SCANS = [".pdf", ".png", ".jpg", ".jpeg", ".tif", ".tiff"]
 const isMac = process.platform === "darwin"
@@ -622,8 +622,10 @@ function registerProtocol() {
       const sound = addonSoundFile(basename(p))
       if (sound) return new Response(new Uint8Array(await readFile(sound)), { headers: { "content-type": "application/octet-stream", "cache-control": "no-cache" } })
     }
-    const file = resolve(RENDERER, `.${p}`)
-    if (!file.startsWith(RENDERER + sep)) return new Response("Forbidden", { status: 403 })
+    // Розпізнавання сканів — теж доповнення (tools/omr): код воркера й моделі.
+    const reader = p.startsWith("/omr/") ? readerFile(p.slice("/omr/".length)) : null
+    const file = reader ?? resolve(RENDERER, `.${p}`)
+    if (!reader && !file.startsWith(RENDERER + sep)) return new Response("Forbidden", { status: 403 })
     try {
       const body = await readFile(file)
       return new Response(new Uint8Array(body), {
@@ -772,13 +774,14 @@ function registerIpc() {
     try {
       const sounds = list.filter((id) => id.startsWith("sounds:")).map((id) => id.slice("sounds:".length))
       if (sounds.length) results.push(...(await installSounds(SITE, sounds, tell, signal)))
-      if (list.includes("recognition")) {
+      if (list.includes("reader")) {
+        const id = "reader"
         try {
           if (signal.aborted) throw new Error("Скасовано")
-          await installRecognition(SITE, (share) => tell("recognition", share, share), signal)
-          results.push({ id: "recognition" })
+          await installReader(SITE, (share) => tell(id, share, share), signal)
+          results.push({ id })
         } catch (err) {
-          results.push({ id: "recognition", error: signal.aborted ? "Скасовано" : (err as Error).message })
+          results.push({ id, error: signal.aborted ? "Скасовано" : (err as Error).message })
         }
       }
     } finally {
@@ -799,13 +802,13 @@ function registerIpc() {
   })
 
   // ── Розпізнавання PDF і фото ──
-  ipcMain.handle(CH.recognize, async (e, req: { name?: unknown; data?: unknown; lang?: unknown; dpi?: unknown }): Promise<RecognizeReply> => {
+  ipcMain.handle(CH.recognize, async (e, req: { name?: unknown; data?: unknown; lang?: unknown; dpi?: unknown; old?: unknown }): Promise<RecognizeReply> => {
     const d = docOf(e.sender)
     const name = typeof req?.name === "string" ? req.name : "score.pdf"
     if (!(req?.data instanceof Uint8Array)) throw new Error("немає файлу")
     // PDF, набраний у нотній програмі (так набрано ноти сайту церкви), спершу читається точно — за самим набором, без
     // інтернету й доповнень (scan.ts). Скан, фото чи PDF, якого сканер не знає, — далі звичайним розпізнаванням.
-    if (!req.dpi && extname(name).toLowerCase() === ".pdf" && settings.exactPdf !== false && exactReady()) {
+    if (!req.dpi && !req.old && extname(name).toLowerCase() === ".pdf" && settings.exactPdf !== false && exactReady()) {
       const exact = await readExact(name, req.data).catch((err: Error) => {
         debug("точне читання не вдалося:", err.message)
         return null
@@ -833,8 +836,11 @@ function registerIpc() {
         if (r.response === 2) return { cancelled: true }
       }
     }
+    // Скани й фото читає сама сторінка (components/nota/scan-here.ts), розпізнаванням з бібліотеки. Попереднє (Audiveris),
+    // коли його встановлено, — якщо так вибрала людина (old) або нового не завантажено, а зв'язку немає.
     const mod = recognitionModule()
-    if (mod) {
+    const missing = mod && req.old ? null : await readerMissing(SITE)
+    if (mod && missing === null) {
       // Слова читаємо мовою програми (сторінка передає ту саму): мова твору невідома.
       const textLang = typeof req.lang === "string" && /^(uk|ru|en)$/.test(req.lang) ? req.lang : lang
       const dpi = typeof req.dpi === "number" && req.dpi >= 150 && req.dpi <= 400 ? req.dpi : undefined
@@ -845,50 +851,13 @@ function registerIpc() {
         void dialog.showMessageBox(d.win, {
           type: "info",
           message: t("Ноти розпізнано без слів"),
-          detail: t("На цьому комп'ютері не запрацювало розпізнавання тексту, тож слова під нотами пропущено. Слова можна вписати в редакторі або розпізнати файл на сайті церкви — у нотному редакторі baptist.com.ua (потрібен інтернет)."),
+          detail: t("На цьому комп'ютері не запрацювало розпізнавання тексту, тож слова під нотами пропущено. Їх можна вписати в редакторі."),
         })
       // Текстовий шар — лише за першим разом (удруге, з 400 dpi, файл той самий).
       return { mxl: r.mxl, original: dpi ? undefined : await pdfTextLayer(name, req.data), skippedPages: r.skipped, large: r.large, chunks: r.chunks, tempos: r.tempos, words: r.words }
     }
-    if (settings.recognizeViaSite) return { via: "site" }
-    // Старший за macOS 15 Mac: доповнення тут не працює — лише сайт, без пропозиції завантажити.
-    // Уперше пояснюємо, чому через сайт (і що там розпізнається все — ноти й слова).
-    if (!localOmrSupported()) {
-      if (!settings.oldMacOmrNotice) {
-        const r = await dialog.showMessageBox(d.win, {
-          type: "info",
-          buttons: [t("Розпізнати через сайт"), t("Скасувати")],
-          defaultId: 0,
-          cancelId: 1,
-          noLink: true,
-          message: t("PDF і фото розпізнає сайт церкви"),
-          detail: t("Розпізнавання просто на комп'ютері працює з macOS 15. Зате на сайті все працює повністю — ноти й слова під ними; потрібен лише інтернет."),
-        })
-        settings.oldMacOmrNotice = true
-        void saveSettings(settings)
-        if (r.response === 1) return { cancelled: true }
-      }
-      return { via: "site" }
-    }
-    const r = await dialog.showMessageBox(d.win, {
-      type: "question",
-      buttons: [t("Розпізнати через сайт"), t("Завантажити доповнення…"), t("Скасувати")],
-      defaultId: 0,
-      cancelId: 2,
-      noLink: true,
-      message: t("Як розпізнати «{a}»?", { a: name }),
-      detail: t("Через сайт церкви — потрібен інтернет, файл розпізнає сервер. Або завантажте доповнення «Розпізнавання без інтернету» — тоді PDF і фото розпізнаються просто на цьому комп'ютері."),
-      checkboxLabel: t("Завжди через сайт, більше не питати"),
-    })
-    if (r.response === 0) {
-      if (r.checkboxChecked) {
-        settings.recognizeViaSite = true
-        void saveSettings(settings)
-      }
-      return { via: "site" }
-    }
-    if (r.response === 1) d.win.webContents.send(CH.addonsShow)
-    return { cancelled: true }
+    if (missing === null) throw new Error(t("Розпізнавання ще не завантажено, а зв'язку з бібліотекою немає — спробуйте, коли буде інтернет"))
+    return { via: "here", missing, old: !!mod }
   })
   ipcMain.on(CH.recognizeCancel, () => cancelLocal())
 }
@@ -1028,29 +997,14 @@ function buildMenu() {
         { type: "separator" },
         { label: t("Доповнення…"), click: showAddons },
         {
-          label: t("Розпізнавання PDF і фото"),
-          submenu: [
-            {
-              // PDF, набраний у нотній програмі, — за самим набором (scan.ts): ноти точно, без інтернету.
-              label: t("Спершу читати PDF за набором (точно)"),
-              type: "checkbox",
-              checked: settings.exactPdf !== false,
-              click: (item) => {
-                settings.exactPdf = item.checked
-                void saveSettings(settings)
-              },
-            },
-            {
-              // Знімає й «Завжди через сайт, більше не питати» з вікна вибору.
-              label: t("Скани й фото — завжди через сайт"),
-              type: "checkbox",
-              checked: !!settings.recognizeViaSite,
-              click: (item) => {
-                settings.recognizeViaSite = item.checked
-                void saveSettings(settings)
-              },
-            },
-          ],
+          // PDF, набраний у нотній програмі, — за самим набором (scan.ts): ноти точно, без розпізнавання.
+          label: t("Спершу читати PDF за набором (точно)"),
+          type: "checkbox",
+          checked: settings.exactPdf !== false,
+          click: (item) => {
+            settings.exactPdf = item.checked
+            void saveSettings(settings)
+          },
         },
         { type: "separator" },
         { label: t("Зберегти"), accelerator: "CmdOrCtrl+S", enabled: hasDoc, click: () => send("save") },

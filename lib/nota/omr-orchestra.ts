@@ -12,6 +12,8 @@
  *   набору; інструмент — за назвою партії, а «Percussion» без назви інструмента — бубон, коли в партитурі є
  *   ударна установка (у поп-аранжуванні малий і великий барабани грає вона), інакше малий барабан. Ноти на
  *   нижніх місцях — великий барабан, на верхніх — тарілки;
+ * - ударна установка («Drum Set», «Drums», «Dr.»), прочитана звичайним нотоносцем, — ударна партія: місце ноти на
+ *   нотоносці й є барабан чи тарілка (читач у браузері ключа ударних не розрізняє);
  * - назва без колонтитула сторінки: «Dancing Queen - Waterloo Encore - Score - p. 55».
  */
 import { DRUMS, ORCHESTRA_KIT } from "./drums"
@@ -127,6 +129,35 @@ const PERCUSSION_PART = /percuss|perc\b|ударн|перкус|tamb|бубон|
 /** Інструменти з висотою — не сюди: литаври, ксилофон, дзвіночки, челеста… */
 const PITCHED_PERCUSSION = /timp|литавр|xylo|ксилоф|glock|marimb|марімб|маримб|vibra|віброф|вибраф|bells|chimes|дзвон|колокол|celest|челест/i
 
+const DRUM_SET = /^(dr\.?|drums?|drum\s*-?\s*(set|kit)|ударна установка|ударная установка|барабани|барабаны)(\s|\d|$)/i
+
+/**
+ * Ударна установка на звичайному нотоносці — ударна партія: висоти лишаються місцями, за якими й видно, що це.
+ * Дужки між ударами — не ліги (відкритий гай-гет дзвенить до закритого): кожна нота — новий удар.
+ */
+export function drumSets(doc: NotaDoc): { doc: NotaDoc; changed: string[] } {
+  const changed: string[] = []
+  const starts = staffStarts(doc)
+  let measures = doc.measures
+  const parts = doc.parts.map((p, i) => {
+    if (p.kit || p.staves.length !== 1 || !(DRUM_SET.test((p.name ?? "").trim()) || DRUM_SET.test((p.abbr ?? "").trim()))) return p
+    const place = (pitch: string) => pitch.replace(/^([A-G])(?:bb|b|##|#|x)?/, "$1").replace(/~$/, "")
+    const fix = (list: NotaEvent[]): NotaEvent[] =>
+      list.map((e) => ("tup" in e ? { ...e, e: fix(e.e) as (typeof e.e)[number][] } : "r" in e ? e : { ...e, n: e.n.map(place) }))
+    measures = measures.map((m) => {
+      const sm = m.s[starts[i]]
+      if (!sm) return m
+      const s = m.s.slice()
+      s[starts[i]] = { ...sm, ...(sm.clef ? { clef: "perc" as const } : {}), v: sm.v.map(fix) }
+      return { ...m, s }
+    })
+    changed.push(p.name || p.abbr || "")
+    const { transpose: _t, sounds: _s, auto: _a, ...rest } = p
+    return { ...rest, kit: true, program: 0, staves: p.staves.map((st) => ({ ...st, clef: "perc" as const })) }
+  })
+  return changed.length ? { doc: { ...doc, parts, measures }, changed } : { doc, changed }
+}
+
 /**
  * Перкусія, прочитана звичайним нотоносцем (скрипковий чи басовий ключ, висоти), — ударна партія оркестрового
  * набору: висоти лишаються місцями на нотоносці, звук — клавішею ноти (dk).
@@ -208,13 +239,19 @@ export function cleanScoreTitle(title: string): string {
   return t || title
 }
 
-/** Усе доведення оркестрової партитури разом (див. угорі); для меншого складу — як було. */
-export function finishOrchestra(doc: NotaDoc): { doc: NotaDoc; notes: string[] } {
+/**
+ * Усе доведення оркестрової партитури разом (див. угорі); для меншого складу — як було. whole — у кожній системі
+ * прочитано всі нотоносці (так читає tools/omr): уривків немає, а партія з кількома нотами — справжня. Литаври «Князя
+ * Ігоря», що б'ють лише в кількох тактах, стали б тромбоном, який у цих тактах мовчить.
+ */
+export function finishOrchestra(doc: NotaDoc, whole = false): { doc: NotaDoc; notes: string[] } {
   if (doc.parts.length < 8) return { doc, notes: [] }
   const notes: string[] = []
-  const stray = mergeStrayParts(doc)
+  const stray = whole ? { doc, merged: [] } : mergeStrayParts(doc)
   if (stray.merged.length) notes.push(`уривки повернуто в партії: ${stray.merged.join("; ")}`)
-  const perc = percussionKits(stray.doc)
+  const drums = drumSets(stray.doc)
+  if (drums.changed.length) notes.push(`ударна установка: ${drums.changed.join("; ")}`)
+  const perc = percussionKits(drums.doc)
   if (perc.changed.length) notes.push(`перкусія — ударними: ${perc.changed.join("; ")}`)
   const out = perc.doc
   const title = out.meta.title ? cleanScoreTitle(out.meta.title) : out.meta.title

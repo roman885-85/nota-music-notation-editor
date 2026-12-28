@@ -143,6 +143,10 @@ type RawNote = {
   /** Форма голівки (<notehead>). */
   head?: NoteHead
   lyrics: Map<number, RawLyric>
+  /** Слова над нотоносцем (<lyric placement="above">) — свій текст верхнього голосу. */
+  lyricsAbove: boolean
+  /** Слова другим рядком того самого куплета (<lyric name="second">) — свій текст нижнього голосу. */
+  lyricsSecond: boolean
   slurStart: number
   slurStop: number
   /** Пунктирні ліги: зв'язувальна від цієї ноти (<tied line-type="dashed">) і фразувальні (<slur line-type="dashed">). */
@@ -344,6 +348,7 @@ function readNote(node: XmlNode, divisions: number, onset: Frac, order: number, 
 
   const lyrics = new Map<number, RawLyric>()
   const lyricNodes = children(node, "lyric")
+  const worded = lyricNodes.filter((ly) => children(ly, "text").some((t) => t.text.trim()))
   lyricNodes.forEach((ly, i) => {
     const num = Number(String(ly.attrs.number ?? "").replace(/\D+/g, "")) || i + 1
     const text = children(ly, "text")
@@ -496,6 +501,8 @@ function readNote(node: XmlNode, divisions: number, onset: Frac, order: number, 
     ...(fret !== undefined ? { fret } : {}),
     ...(head ? { head } : {}),
     lyrics,
+    lyricsAbove: worded.length > 0 && worded.every((ly) => ly.attrs.placement === "above"),
+    lyricsSecond: worded.length > 0 && worded.every((ly) => ly.attrs.name === "second"),
     slurStart,
     slurStop,
     tieDash,
@@ -805,7 +812,40 @@ function readPart(partNode: XmlNode, info: PartInfo): PartData {
 
 /** Порожній такт за зразком: спільне для всієї партитури (тональність, розмір, риски, повтори) лишається. */
 function blankMeasure(like: PartMeasure): PartMeasure {
-  return { ...like, notes: [], directions: [], harmonies: [], figures: [], clefs: new Map(), content: ZERO }
+  return { ...like, notes: [], directions: [], harmonies: [], figures: [], clefs: new Map(), content: ZERO, mrpt: undefined }
+}
+
+/**
+ * Повтор такту (%) лише в одного інструмента: у Nota цей знак — на весь такт партитури, тож у такій партії він мовчав би
+ * (бубон «Dancing Queen» — 86 тактів). Ставимо в такт ноти того, який він повторює; слова — ні. Де знак в усіх партіях —
+ * лишається знаком.
+ */
+function writeOutRepeats(parts: PartData[]): void {
+  if (parts.length < 2) return
+  const count = Math.max(...parts.map((p) => p.measures.length))
+  for (let i = 0; i < count; i++) {
+    if (parts.every((p) => !p.measures[i] || p.measures[i].mrpt)) continue
+    for (const p of parts) {
+      const pm = p.measures[i]
+      if (!pm?.mrpt) continue
+      const src = p.measures[i - pm.mrpt]
+      delete pm.mrpt
+      if (!src || pm.notes.some((n) => !n.rest) || cmp(src.length, pm.length) !== 0) continue
+      // Ліга, що починається чи кінчається за межами такту, у повторі лишилась би без пари.
+      const whole = src.notes.reduce((n, x) => n + x.slurStart - x.slurStop, 0) === 0 && src.notes.reduce((n, x) => n + x.dashStart - x.dashStop, 0) === 0
+      pm.notes = src.notes.map((n) => ({
+        ...n,
+        lyrics: new Map(),
+        lyricsAbove: false,
+        lyricsSecond: false,
+        pitches: [...n.pitches],
+        drums: [...n.drums],
+        art: new Set(n.art),
+        ...(whole ? {} : { slurStart: 0, slurStop: 0, dashStart: 0, dashStop: 0, stopNums: [], dashNums: [] }),
+      }))
+      pm.content = src.content
+    }
+  }
 }
 
 // ── Складання подій голосу ───────────────────────────────────────────────────
@@ -1126,9 +1166,9 @@ function importMusicXmlRaw(xml: string | string[], report: ImportReport, systems
   const work = child(root, "work")
   let title = childText(work, "work-title") || childText(root, "movement-title")
   const ident = child(root, "identification")
-  // Розпізнавання (Audiveris) пише кожній партії заглушку замість інструмента: на один нотоносець — «Voice Oohs»,
+  // Розпізнавання (Audiveris, homr) пише кожній партії заглушку замість інструмента: на один нотоносець — «Voice Oohs»,
   // на два — рояль (арфа «Dancing Queen» грала роялем, 14.12.2026). Такий рояль — теж не вибір інструмента.
-  const fromOmr = children(child(ident, "encoding"), "software").some((x) => /audiveris/i.test(x.text))
+  const fromOmr = children(child(ident, "encoding"), "software").some((x) => /audiveris|homr/i.test(x.text))
   const creators = children(ident, "creator")
   const creator = (type: string) =>
     creators
@@ -1163,6 +1203,7 @@ function importMusicXmlRaw(xml: string | string[], report: ImportReport, systems
   if (!parts.length) throw new Error("У MusicXML немає жодної партії")
   // Розпізнана велика партитура: інструменти, заведені заново на кожній сторінці, — знову по одному (omr-systems.ts).
   if (systems) parts = alignSystems(parts, blankMeasure)
+  writeOutRepeats(parts)
 
   // Кратні паузи («4» над паузою) у розпізнаванні бувають одним тактом — розгортаємо.
   const measureCount = Math.max(...parts.map((p) => p.measures.length))
@@ -1346,6 +1387,8 @@ function importMusicXmlRaw(xml: string | string[], report: ImportReport, systems
               }
               while (l.length && l[l.length - 1] == null) l.pop()
               if (l.length) ev.l = l
+              if (l.length && b.raw.lyricsAbove) ev.la = true
+              else if (l.length && b.raw.lyricsSecond) ev.lb = true
             }
             if (b.raw.slurStart && b.raw.slurStop) ev.sl = ")("
             else if (b.raw.slurStart) ev.sl = "("

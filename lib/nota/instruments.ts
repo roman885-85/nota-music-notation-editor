@@ -1651,7 +1651,7 @@ export const SOUND_PACKS: { id: string; title: string; purpose: string; programs
   { id: "winds", title: "Духові", purpose: "Труба, тромбон, валторна, туба, флейта, гобой, кларнет, фагот.", programs: [[56, 79], [LEGACY_OFFSET + 68, LEGACY_OFFSET + 68], [LEGACY_OFFSET + 70, LEGACY_OFFSET + 71], [2056, 2060]] },
   { id: "guitars", title: "Гітари й баси", purpose: "Класична й акустична гітара, електрогітари, бас-гітара, контрабас щипком.", programs: [[24, 39]] },
   { id: "drums", title: "Ударні установки", purpose: "Барабани й тарілки із записів справжніх установок: звичайна, велика, рок, джазова, м'які палички, ручна перкусія (кахон, конги).", programs: [[128000, 128127]] },
-  { id: "bells", title: "Дзвони й інше", purpose: "Дзвони, дзвіночки та інші інструменти, яких немає в наборах вище.", programs: [[0, 15], [80, 127]] },
+  { id: "bells", title: "Клавішні, дзвони й інше", purpose: "Рояль, піаніно, клавесин, вібрафон, дзвони, дзвіночки та інші інструменти, яких немає в наборах вище.", programs: [[0, 15], [80, 127]] },
 ]
 
 export function soundPackOf(program: number): string {

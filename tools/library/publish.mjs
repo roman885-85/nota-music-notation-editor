@@ -1,5 +1,5 @@
-// Викласти бібліотеку інструментів: файли, тексти ліцензій і каталог — у випуск «library» на GitHub. Програма бере
-// каталог звідти сама, тож новий інструмент з'являється у вікні «Доповнення» без нової версії Nota.
+// Викласти бібліотеку — записи інструментів, розпізнавання сканів (tools/omr), тексти ліцензій і каталог — у випуск
+// «library» на GitHub. Програма бере каталог звідти сама, тож нове з'являється у вікні «Доповнення» без нової версії Nota.
 //
 //   node tools/library/publish.mjs --files    лише файли, яких там ще немає (каталог лишається старий)
 //   node tools/library/publish.mjs            файли, ліцензії й каталог
@@ -9,7 +9,7 @@
 import { spawnSync } from "node:child_process"
 import { readdirSync } from "node:fs"
 import { basename, join } from "node:path"
-import { CATALOG, RELEASE, REPOSITORY, catalog, libraryFiles, place, repo, sha256 } from "./files.mjs"
+import { CATALOG, RELEASE, REPOSITORY, catalog, libraryFiles, place, readerFiles, repo, sha256 } from "./files.mjs"
 
 const DRY = process.argv.includes("--dry")
 const ONLY_FILES = process.argv.includes("--files")
@@ -24,7 +24,7 @@ function gh(args, { quiet = false } = {}) {
 const check = spawnSync(process.execPath, [join(repo, "tools/library/build.mjs"), "--check"], { stdio: "inherit" })
 if (check.status !== 0) process.exit(1)
 
-const files = libraryFiles()
+const files = new Map([...libraryFiles(), ...readerFiles()])
 let release = gh(["api", `repos/${REPOSITORY}/releases/tags/${RELEASE}`], { quiet: true })
 if (!release) {
   console.log(`випуску «${RELEASE}» ще немає — створюю`)

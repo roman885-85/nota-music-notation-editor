@@ -318,7 +318,7 @@ function accidentals(flats: FlatEvent[][], key: number, tieIn: Set<string>): Map
 }
 
 /** Склад для MusicXML: текст, syllabic і лінія розспіву. */
-function lyricXml(text: string, verse: number, inWord: boolean, above = false): { xml: string; inWord: boolean } | null {
+function lyricXml(text: string, verse: number, inWord: boolean, row: "" | "above" | "second" = ""): { xml: string; inWord: boolean } | null {
   if (!text || text === "_") return null
   let t = text
   let next = false
@@ -335,7 +335,7 @@ function lyricXml(text: string, verse: number, inWord: boolean, above = false): 
   }
   const syllabic = next ? (inWord ? "middle" : "begin") : inWord ? "end" : "single"
   return {
-    xml: `<lyric number="${verse}"${above ? ' placement="above"' : ""}><syllabic>${syllabic}</syllabic><text>${esc(t)}</text>${extend ? "<extend/>" : ""}</lyric>`,
+    xml: `<lyric number="${verse}"${row === "above" ? ' placement="above"' : row ? ' name="second"' : ""}><syllabic>${syllabic}</syllabic><text>${esc(t)}</text>${extend ? "<extend/>" : ""}</lyric>`,
     inWord: next,
   }
 }
@@ -673,7 +673,7 @@ export function toMusicXml(input: NotaDoc, opts: MusicXmlOptions = {}): string {
             let lyrics = ""
             ;(marks ? (note.l ?? []) : []).forEach((text, k) => {
               if (text == null) return
-              const w = lyricXml(text, k + 1, words[k] ?? false, !!note.la)
+              const w = lyricXml(text, k + 1, words[k] ?? false, note.la ? "above" : note.lb ? "second" : "")
               if (!w) return
               words[k] = w.inWord
               lyrics += w.xml

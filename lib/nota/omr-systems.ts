@@ -33,20 +33,21 @@ export function cleanScoreName(name: string): string {
 
 /** Інструменти партитури — від вужчих до ширших (спершу «bass clarinet», потім «clarinet»). */
 const KINDS: [string, RegExp, RegExp?][] = [
-  ["english-horn", /\be\W*hn\b|english\s*horn|cor\s*angl/, /англійськ|английск/],
-  ["bass-clarinet", /\b(bass|b[s53z])\W*c[l1i]\b|bass\s*clarinet/, /бас.{0,3}кларн/],
-  ["clarinet", /\bc[l1]\b|clar/, /кларн/],
-  ["bassoon", /\bbsn\b|bassoon|fagot/, /фагот/],
-  ["bass-trombone", /\bb(ass)?\W*tbn\b|bass\s*trombone/, /бас.{0,3}тромбон/],
-  ["trombone", /\btbn\b|trombone/, /тромбон/],
-  ["trumpet", /\bt[pr][tpr]\b|trumpet/, /труб/],
-  ["horn", /\bhn\b|horn/, /валторн/],
+  ["english-horn", /\be\W*hn\b|english\s*horn|englischhorn|cor\s*angl|corno?\W*ingl|\bc\W*ingl/, /англійськ|английск/],
+  ["bass-clarinet", /\b(bass|b[s53z])\W*c[l1i]\b|bass\W*[ck]larinet|clarinett?[oe]?\s+bass|\bcl\W+bas/, /бас.{0,3}кларн/],
+  ["clarinet", /\bb{0,2}c[l1i]\b|clar|klarin/, /кларн/],
+  ["contrabassoon", /(contra|[ck]ontra-?|double\s*)(bassoon|fagot)/, /контрафагот/],
+  ["bassoon", /\bbsn\b|basson|bassoon|fagot|\bfg\b|\bfag\b/, /фагот/],
+  ["bass-trombone", /\bb(ass)?\W*tbn\b|bass\s*trombone|trombone\s+basso/, /бас.{0,3}тромбон/],
+  ["trombone", /\btbn\b|trombon|posaun|\btr-ni\b/, /тромбон/],
+  ["trumpet", /\bb{0,2}t[pr][tpr]\b|trumpet|tromb[ae]\b|trompet|\btr-be\b/, /труб/],
+  ["horn", /\bhn\b|horn|hörner|\bcorn[oi]\b|\bcors?\b/, /валторн/],
   ["tuba", /tuba/, /туба/],
-  ["timpani", /timp/, /литавр/],
+  ["timpani", /timp|timbal|pauken/, /литавр/],
   ["percussion", /\bpe?r[cg]\b|\brerc|percussion/, /ударн/],
-  ["piccolo", /^picc/],
-  ["flute", /^f[l1\]i]\b|^f\]|flute/, /флейт/],
-  ["oboe", /^ob\b|oboe/, /гобо/],
+  ["piccolo", /^(flauto\s+)?picc|^ottavino/],
+  ["flute", /^f[l1\]i]\b|^f\]|fl[uû]te|flaut|flöt/, /флейт/],
+  ["oboe", /^ob\b|obo[ei]|hautbois/, /гобо/],
   ["sax", /sax/, /саксофон/],
   ["trio", /\btrio\b/],
   ["bkg-sa", /bkg\W*sa/],
@@ -55,13 +56,13 @@ const KINDS: [string, RegExp, RegExp?][] = [
   ["bass-guitar", /\be\W*b[s53b]\b|electric\s*bass|bass\s*guitar/, /бас.?гітар|бас.?гитар/],
   ["guitar", /\bgtr\b|guitar/, /гітар|гитар/],
   ["drums", /drum|^dr\b/],
-  ["harp", /\bhp\b|harp/, /арфа/],
-  ["violin-2", /\b(vln|violin)\W*(ii|2)\b/, /скрипк.*(іі|ii|2)/],
-  ["violin-1", /\b(vln|violin)\W*(i|1|l)?\b/, /скрипк/],
-  ["viola", /\bvla\b|viola/, /альт/],
-  ["contrabass", /\bcb\b|contrabass/, /контрабас/],
-  ["cello", /\bvc\b|cello/, /віолонч|виолонч/],
-  ["piano", /piano|\bpno\b/, /фортеп|рояль/],
+  ["harp", /\bhp\b|harp|harfe|\barp[ae]\b/, /арфа/],
+  ["violin-2", /\b(v[l1i]n|v-ni|violin[ioe]?|violons?)\W*(ii|2)\b/, /скрипк.*(іі|ii|2)/],
+  ["violin-1", /\b(v[l1i]n|v-ni|violin[ioe]?|violons?)\W*(i|1|l)?\b/, /скрипк/],
+  ["viola", /\bvla\b|viola|\bviole\b|\bv-le\b|bratsch/, /альт/],
+  ["contrabass", /\bcb\b|\bc-b\b|[ck]ontraba[sß]|contrabb|contrebass|double\s*bass/, /контрабас/],
+  ["cello", /\bvc\b|\bv-c\b|cell[oi]\b|violoncel/, /віолонч|виолонч/],
+  ["piano", /piano|\bpno\b|klavier/, /фортеп|рояль/],
 ]
 
 /** Який це інструмент за назвою партії; null — не впізнали. */
@@ -160,6 +161,15 @@ export function alignSystems<M extends SystemMeasure, P extends SystemPart<M>>(p
     for (const x of added.reverse()) slots.splice(x.after + 1, 0, x.slot)
   }
 
+  // Пара нотоносців, яку далі підписано інакше (арфу першої сторінки — «Piano»): стоїть на тому самому місці, і в кожній
+  // системі надруковано рівно одну з двох — це той самий інструмент, із назвою першої системи.
+  for (let k = slots.length - 2; k >= 0; k--) {
+    const [a, b] = [slots[k], slots[k + 1]]
+    if (a.trait.staves < 2 || a.trait.staves !== b.trait.staves || !a.from.every((i, s) => i >= 0 !== b.from[s] >= 0)) continue
+    const named = b.from[first] >= 0 ? b : a
+    slots.splice(k, 2, { trait: named.trait, from: a.from.map((i, s) => Math.max(i, b.from[s])) })
+  }
+
   const template = parts[0].measures
   return slots.map((slot) => {
     const sources = slot.from.filter((i) => i >= 0)
@@ -210,6 +220,8 @@ export function transposeFor(name: string, clef: Clef): number {
       return inKey?.[1] === "e" && flat ? -9 : -7
     case "english-horn":
       return -7
+    case "contrabassoon":
+      return -12
     default:
       return 0
   }

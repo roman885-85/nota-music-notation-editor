@@ -11,6 +11,8 @@
  * цим нотам. На сайті бібліотеки немає (null): там записи беруться із сервера самі, лише потрібні ноти.
  */
 
+import { OMR_PROTOCOL } from "./omr-protocol"
+
 /** Мови програми. Тексти каталогу — усіма трьома в самому каталозі: словника для нового інструмента програма не має. */
 export type LibraryText = { uk: string; ru: string; en: string }
 
@@ -54,25 +56,48 @@ export type LibraryItem = {
 /** Інструмент, якого немає в коді програми: з'являється у списках разом зі своїм записом. group — як в INSTRUMENTS. */
 export type LibraryInstrument = { program: number; label: LibraryText; group: string; needs?: string[] }
 
+/**
+ * Розпізнавання сканів і фото (tools/omr) — теж звідси: код і моделі, які читають ноти просто на цьому комп'ютері.
+ * Новий код чи моделі — нові файли з новими назвами.
+ */
+export type LibraryReader = {
+  /** Якими повідомленнями говорить (lib/nota/omr-protocol.ts OMR_PROTOCOL). */
+  protocol: number
+  version: string
+  date: string
+  credit?: string
+  /** Увесь код одним архівом (.tar.gz). */
+  code: LibraryFile
+  /** Моделі й рушій — лежать поруч із кодом. */
+  files: LibraryFile[]
+}
+
 export type Library = {
   format: 1
   date: string
   groups: { id: string; title: LibraryText }[]
   items: LibraryItem[]
   instruments?: LibraryInstrument[]
+  reader?: LibraryReader
 }
 
 /** Що ця програма вміє з бібліотеки, крім звичайних банків і живих нот. */
 export const LIBRARY_FEATURES: readonly string[] = []
 
 const NAME = /^[\w-][\w.-]*\.(sf2|sf3|nlp|wav)$/i
+const READER_NAME = /^nota-omr-[\w.-]+\.gz$/
 const isText = (t: unknown): t is LibraryText => !!t && typeof t === "object" && (["uk", "ru", "en"] as const).every((l) => typeof (t as LibraryText)[l] === "string")
 const isNumber = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n)
+
+const isFile = (f: LibraryFile, name: RegExp) => name.test(f?.name) && isNumber(f.size) && f.size > 0 && /^[0-9a-f]{64}$/.test(f.sha256)
+
+const isReader = (r: LibraryReader | undefined): r is LibraryReader =>
+  r?.protocol === OMR_PROTOCOL && /^[\w.-]+$/.test(r.version) && typeof r.date === "string" && isFile(r.code, READER_NAME) && Array.isArray(r.files) && r.files.every((f) => isFile(f, READER_NAME))
 
 function isItem(i: LibraryItem): boolean {
   if (typeof i?.id !== "string" || !/^[\w-]+$/.test(i.id) || typeof i.group !== "string" || !isText(i.title) || !isText(i.purpose) || typeof i.date !== "string") return false
   if (!Array.isArray(i.files) || !i.files.length || !Array.isArray(i.overlays) || (i.live !== undefined && !Array.isArray(i.live))) return false
-  if (!i.files.every((f) => NAME.test(f?.name) && isNumber(f.size) && f.size > 0 && /^[0-9a-f]{64}$/.test(f.sha256))) return false
+  if (!i.files.every((f) => isFile(f, NAME))) return false
   const names = new Set(i.files.map((f) => f.name))
   return (
     i.overlays.every((o) => isNumber(o?.program) && names.has(o.file) && (o.bank === undefined || isNumber(o.bank))) &&
@@ -106,6 +131,7 @@ export function parseLibrary(raw: unknown, features: readonly string[] = LIBRARY
     groups: l.groups.filter((g) => typeof g?.id === "string" && isText(g.title)),
     items,
     instruments: (Array.isArray(l.instruments) ? l.instruments : []).filter((i) => isNumber(i?.program) && isText(i.label) && typeof i.group === "string" && able(i.needs)),
+    ...(isReader(l.reader) ? { reader: l.reader } : {}),
   }
 }
 

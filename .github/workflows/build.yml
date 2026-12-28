@@ -6,8 +6,7 @@
 #   інструментів (desktop/scripts/library-logic.mts). Звуків ні в репозиторії, ні в програмі немає: вони — у випуску
 #   «library» (tools/library), і самоперевірка завантажує звідти кілька інструментів, як це робить людина.
 # - «[installers]» в описі коміту — три установники: macOS 11+ для Apple M1 і новіших (.dmg і .pkg arm64), macOS 11+
-#   для Intel (.dmg і .pkg x64), Windows 10+ (.exe) — і до кожного доповнення «Розпізнавання без інтернету»
-#   (.tar.gz, desktop/scripts/recognition-module.mjs), як файли збирання (перевірити).
+#   для Intel (.dmg і .pkg x64), Windows 10+ (.exe), як файли збирання (перевірити).
 # - «[release]» в описі коміту (або тег vX.Y.Z) — ті самі установники й випуск vX.Y.Z на GitHub: версія — з
 #   desktop/package.json, опис — перший розділ desktop/CHANGES.md; тег ставить сам GitHub. Сайт, з якого програма
 #   дізнається про оновлення, одразу бачить випуск (останній крок), а програми пропонують оновитися.
@@ -58,6 +57,7 @@ jobs:
         run: |
           node ../tools/scan-ts/run.mjs ../../scripts/check-nota-edit.mts
           node ../tools/scan-ts/run.mjs ../nota-edit/edit-check.ts 40000 1
+          node ../tools/scan-ts/run.mjs ../../scripts/check-nota-scan.mts
       - name: Бібліотека інструментів — що завантажити, замінити й прибрати (без вікна)
         run: node ../tools/scan-ts/run.mjs ../../desktop/scripts/library-logic.mts
       - name: Кнопки й клавіші редактора в програмі
@@ -126,8 +126,6 @@ jobs:
       - name: Програма працює на macOS 11 і новіших (${{ matrix.name }})
         if: runner.os == 'macOS'
         run: node scripts/macos-min-check.mjs "$(dirname "$(dirname "$(dirname "${{ matrix.app }}")")")"
-      - name: Доповнення «Розпізнавання без інтернету» (${{ matrix.name }})
-        run: npm run recognition-module -- ${{ matrix.id }}
       - uses: actions/upload-artifact@v4
         with:
           name: nota-${{ matrix.id }}
@@ -135,8 +133,6 @@ jobs:
             desktop/release/*.dmg
             desktop/release/*.pkg
             desktop/release/*-setup.exe
-            desktop/release/Nota-recognition-*.tar.gz
-            desktop/release/Nota-java-*.tar.gz
           if-no-files-found: error
           retention-days: 14
 

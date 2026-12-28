@@ -1,9 +1,9 @@
 # Установники Nota — три окремі: macOS 11+ для Apple M1 і новіших (arm64), macOS 11+ для
-# Intel (x64) і Windows 10+ (x64). Збирає .github/workflows/nota-desktop.yml, або вручну:
+# Intel (x64) і Windows 10+ (x64). Збирає .github/workflows/build.yml, або вручну:
 #   npm run dist:mac-arm64 / npm run dist:mac-x64   (на Mac)
 #   npm run dist:win                               (на Windows)
-# Установник легкий: живі інструменти й розпізнавання без інтернету — доповнення, які людина
-# завантажує сама (src/main/addons.ts; модуль розпізнавання — scripts/recognition-module.mjs).
+# Установник легкий: інструменти й розпізнавання сканів і фото — доповнення, які людина
+# завантажує сама (src/main/addons.ts).
 appId: ua.com.baptist.nota
 productName: Nota
 copyright: © Церква «Відродження», Дніпро

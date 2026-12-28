@@ -1,11 +1,12 @@
 /**
- * Розпізнавання PDF і фото нот просто на комп'ютері — доповнення «Розпізнавання без інтернету»
- * (addons.ts): Audiveris 5.11 (AGPL-3.0, github.com/Audiveris/audiveris) зі своєю Java і мовами
- * Tesseract (eng, rus, ukr); які з них брати — за мовою програми (lib/nota/omr-lang.ts). Розкладка модуля, як його пакує .github/workflows/nota-desktop.yml:
+ * Попереднє розпізнавання: доповнення «Розпізнавання без інтернету», яке ставили програми до 1.0.36. Тепер скани читає
+ * сама сторінка (components/nota/scan-here.ts); цим — лише в того, кому воно лишилося, на вибір або без інтернету.
+ * Audiveris 5.11 (AGPL-3.0, github.com/Audiveris/audiveris) зі своєю Java і мовами Tesseract (eng, rus, ukr); які з них
+ * брати — за мовою програми (lib/nota/omr-lang.ts). Розкладка (збирав desktop/scripts/recognition-module.mjs, випуск 1.0.35):
  *
  *   <тека>/app/       — audiveris.jar, бібліотеки, Audiveris.cfg (з jpackage)
  *   <тека>/tessdata/  — *.traineddata
- * Java (25 чи новіша) — або та, що вже є на комп'ютері (java.ts), або завантажена разом
+ * Java (25 чи новіша) — або та, що вже була на комп'ютері, або завантажена разом
  * з доповненням окремим архівом (<теку Java>/bin/java).
  *
  * Запускаємо Java напряму (а не запускач jpackage): так видно журнал — з нього людині пояснюємо,
@@ -24,19 +25,6 @@ import { bookMarks, measureCount, parseOcrLog, placeTempos, type BookTempo, type
 import { ocrLanguages } from "@/lib/nota/omr-lang"
 import { AUDIVERIS_DRUM_SET, AUDIVERIS_LOGBACK, audiverisConfigDir, exportSheetsArgs, largePageArgs, omrWorkers, pageChunks, progressPool, sheetWatcher } from "@/lib/nota/omr-sheets"
 import { pdfOriginal, type PdfOriginal } from "@/lib/nota/pdf-text"
-
-/**
- * Розпізнавання без інтернету на Mac — лише з macOS 15: бібліотеки розпізнавання тексту в Audiveris
- * (Tesseract, Leptonica) зібрані під неї. На старших Mac доповнення не пропонується, PDF і фото
- * розпізнає сайт (програма про це каже). Сама Nota працює з macOS 11.
- */
-export const MAC_OMR_MIN = 15
-
-export function localOmrSupported(): boolean {
-  if (process.platform !== "darwin") return true
-  const major = Number(process.getSystemVersion().split(".")[0])
-  return !(major > 0 && major < MAC_OMR_MIN)
-}
 
 /** dir — Audiveris і мови; java — шлях до java (своя з доповнення чи системна). */
 export type OmrModule = { dir: string; java: string }
@@ -129,7 +117,7 @@ async function findMxl(dir: string): Promise<string[]> {
 /**
  * Бібліотеки розпізнавання тексту (Tesseract і Leptonica в jar-ах Audiveris) можуть не завантажитись
  * на старішій системі (на Mac їх зібрано під macOS 15, хоча на 14 вони працюють). Тоді ноти
- * розпізнаємо без слів (useOCR=false), а людині кажемо, що слова — через сайт.
+ * розпізнаємо без слів (useOCR=false) і кажемо про це людині.
  */
 const OCR_BROKEN = /UnsatisfiedLinkError|UnavailableOcrException|jnileptonica|jnitesseract/
 
@@ -152,7 +140,7 @@ export async function recognizeLocal(
   onSheet?: (sheet: number, total: number, eta?: number) => void,
 ): Promise<{ mxl: Uint8Array[]; textSkipped: boolean; skipped: number[]; large: boolean; chunks: boolean; tempos: BookTempo[]; words: BookWord[] }> {
   const java = mod.java
-  if (!existsSync(java) || !omrReady(mod.dir)) throw new Error("Доповнення «Розпізнавання без інтернету» пошкоджене чи зникла Java — встановіть його знову («Файл → Доповнення»)")
+  if (!existsSync(java) || !omrReady(mod.dir)) throw new Error("Попереднє розпізнавання пошкоджене чи зникла Java — завантажте нове («Файл → Доповнення»)")
   if (busy) throw new Error("Уже розпізнається інший файл — зачекайте, будь ласка")
   busy = true
   cancelled = false

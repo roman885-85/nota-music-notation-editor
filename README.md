@@ -21,7 +21,7 @@
 | Гітара | ноти з табулатурою чи сама табулатура, гриф, аплікатура акордів, прийоми гри |
 | Відкриває | MusicXML (`.musicxml`, `.xml`, `.mxl`), MIDI (`.mid`, `.kar`), Guitar Pro (`.gp`, `.gp3`–`.gp5`, `.gpx`), MuseScore (`.mscz`, `.mscx`), ABC, NoteWorthy (`.nwc`), MEI, Humdrum, PAE, EsAC, Volpiano; PDF і фото нот |
 | Зберігає | `.nota`, MusicXML, MIDI, PDF і друк, звук WAV і MP3 |
-| PDF і фото | PDF, набраний у нотній програмі, читається точно, за набором, без інтернету; скани й фото — доповненням «Розпізнавання без інтернету» або через сайт |
+| PDF і фото | PDF, набраний у нотній програмі, читається точно, за набором, без інтернету; скани й фото Nota читає сама, на вашому пристрої: ноти й слова під ними |
 | Мови | українська, English, русский |
 | Довідка | посібник у програмі й 62 короткі [відеоуроки](https://baptist.com.ua/notes/guide) |
 
@@ -61,8 +61,9 @@
 ## PDF і фото нот
 
 - PDF, набраний у нотній програмі, читається точно — за самими знаками набору, без інтернету.
-- Скан чи фото — доповнення «Розпізнавання без інтернету» (Audiveris і мови Tesseract, завантажується окремо) або
-  розпізнавання через сайт (потрібен інтернет).
+- Скан чи фото Nota читає сама, просто на вашому пристрої — у програмі й на сайті: файл нікуди не надсилається. Першого
+  разу вона запитає, чи завантажити розпізнавання (близько 0,1 ГБ), далі воно працює й без інтернету.
+- Так читаються й багатосторінкові партитури оркестру: кожна система окремо, а інструменти зводяться за підписами.
 - Ноти, слова під ними й знаки відкриваються для правки.
 
 ## Відеоуроки й посібник
@@ -118,6 +119,7 @@ node tools/scan-ts/run.mjs ../../scripts/check-nota-edit.mts      # правки
 node tools/scan-ts/run.mjs ../nota-edit/edit-check.ts 40000 1     # 40 000 випадкових правок
 node tools/scan-ts/run.mjs ../../scripts/check-nota-guitar.mts    # гітара й табулатура
 node tools/sound/live/run.mjs ../../../scripts/check-nota-cursor.mts   # місце гри: годинник, такт, шлях риски
+node tools/scan-ts/run.mjs ../../scripts/check-nota-scan.mts      # ноти зі скану: назви, стрій, темп, повтори тактів
 node tools/library/fetch.mjs                                      # записи інструментів (0,94 ГБ) — для перевірок звуку
 node tools/scan-ts/run.mjs ../../scripts/check-nota-sound.mts     # звук; без них — усе, крім їхнього вмісту
 ```
@@ -138,17 +140,21 @@ node tools/scan-ts/run.mjs ../../scripts/check-nota-sound.mts     # звук; б
   оновлення. Докладно — [`desktop/README.md`](desktop/README.md).
 - `public/` — рушій нот Verovio, звуковий рушій, шрифт нот, мініатюри уроків; сюди ж `tools/library/fetch.mjs` кладе
   записи інструментів.
-- `tools/library/` — бібліотека інструментів: каталог (`library.json`), збирання й викладання.
+- `tools/library/` — бібліотека інструментів і розпізнавання: каталог (`library.json`), збирання й викладання.
+- `tools/omr/` — розпізнавання сканів і фото на пристрої людини; окрема програма з власною ліцензією (AGPL-3.0).
 - `tools/scan/` — словники форм нот і шрифти URW для точного читання PDF.
 - `scripts/`, `tools/nota-edit/` — перевірки.
 
 ## Вільні частини всередині
 
 Verovio (LGPL-3.0), SpessaSynth (Apache-2.0), pdf.js (Apache-2.0), звуковий банк GeneralUser GS, шрифти Tinos і URW
-(SIL OFL 1.1), записи інструментів (CC0, CC BY, CC BY-SA, CC Sampling Plus); доповнення «Розпізнавання без інтернету» —
-Audiveris (AGPL-3.0) і Tesseract (Apache-2.0). Повний перелік з авторами, адресами й змінами —
-[`desktop/scripts/assets.mjs`](desktop/scripts/assets.mjs) (у програмі — `licenses/README.txt`), тексти ліцензій —
-[`desktop/licenses`](desktop/licenses).
+(SIL OFL 1.1), записи інструментів (CC0, CC BY, CC BY-SA, CC Sampling Plus). Повний перелік з авторами, адресами й
+змінами — [`desktop/scripts/assets.mjs`](desktop/scripts/assets.mjs) (у програмі — `licenses/README.txt`), тексти
+ліцензій — [`desktop/licenses`](desktop/licenses).
+
+Розпізнавання сканів — [`tools/omr`](tools/omr): Uses homr (https://github.com/liebharc/homr), licensed under AGPL-3.0;
+homr model weights by the homr contributors, licensed under CC BY-SA 4.0; усі частини — у
+[`NOTICE.md`](tools/omr/NOTICE.md).
 
 ---
 
@@ -176,8 +182,9 @@ release appears here, and new instruments simply show up in *Add-ons*, without a
   tracks, tuning and capo.
 - **Opens** MusicXML, MIDI, Guitar Pro, MuseScore, ABC, NoteWorthy, MEI, Humdrum, PAE, EsAC, Volpiano, PDFs and photos;
   **saves** `.nota`, MusicXML, MIDI, PDF and print, WAV and MP3.
-- **PDF and photos:** a PDF typeset in notation software is read exactly, offline; scans and photos — with the
-  *Offline recognition* add-on (Audiveris and Tesseract) or online.
+- **PDF and photos:** a PDF typeset in notation software is read exactly, offline. Scans and photos are read right on
+  your device, in the app and in the browser; the file is not sent anywhere. The recognition (about 0.1 GB) is downloaded
+  once, when you first need it. Orchestral scores of many pages are read the same way.
 - **Languages:** Ukrainian, English, Russian. **Help:** a built-in manual and 62 short silent
   [video lessons](https://baptist.com.ua/en/notes/guide) with captions.
 

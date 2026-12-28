@@ -1,6 +1,6 @@
 /**
- * Готові MusicXML від Audiveris → одна партитура Nota. Спільне для сервера
- * (lib/nota-recognize.ts) і програми на комп'ютері, яка розпізнає сама.
+ * Готові MusicXML від розпізнавання — рушія в редакторі (tools/omr) чи попереднього Audiveris — → одна партитура
+ * Nota. Для редактора (components/nota/recognize.ts), на сайті й у програмі однаково.
  */
 import { importMusicXml, stripPositions, unzipMxl } from "./musicxml-import"
 import { alignColumns } from "./omr-align"
@@ -36,7 +36,7 @@ export async function mxlToNota(
   // Сторінки, розпізнані шматками паралельно (chunks), — одна партитура: системи всіх шматків зводяться в інструменти
   // разом (omr-systems.ts), як у цілій книзі. Для невеликого складу (менше 8 партій) — шматки підряд, як рухи.
   const orchestral = (x: string) => (x.match(/<score-part\b/g)?.length ?? 0) >= 8
-  if (opts.chunks && xmls.length > 1 && orchestral(xmls[0])) docs.push(alignColumns(importMusicXml(xmls, { warnings: [] }, { positions: true, systems: true })))
+  if (opts.chunks && xmls.length > 1 && xmls.some(orchestral)) docs.push(alignColumns(importMusicXml(xmls, { warnings: [] }, { positions: true, systems: true })))
   else
     for (const x of xmls) {
       const d = alignColumns(importMusicXml(x, { warnings: [] }, { positions: true, systems: true }))
@@ -50,7 +50,8 @@ export async function mxlToNota(
   // додало б знаки, яких немає.
   const all = join(docs)
   // Оркестрова партитура: уривки — у свої партії, перкусія — ударними, назва — без колонтитула (omr-orchestra.ts).
-  const doc = finishOrchestra(postProcess(stripPositions(all.parts.length >= 8 ? all : fixKeys(all)), { ocr: { lang: opts.lang }, times: opts.times }, { changes: [] })).doc
+  const whole = xmls.every((x) => /<software>homr/.test(x) && (x.match(/<score-part\b/g)?.length ?? 0) >= all.parts.length)
+  const doc = finishOrchestra(postProcess(stripPositions(all.parts.length >= 8 ? all : fixKeys(all)), { ocr: { lang: opts.lang }, times: opts.times }, { changes: [] }), whole).doc
   if (!doc.meta.title || doc.meta.title === "Без назви") doc.meta.title = title || "Розпізнані ноти"
   return doc
 }
