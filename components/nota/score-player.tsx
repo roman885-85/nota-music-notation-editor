@@ -73,6 +73,12 @@ export function ScorePlayer({
     setOverScore(false)
     openRef.current?.focus()
   }
+  // Програвач стоїть біля нижнього краю екрана — колонка відкрилась би під ним, ніби кнопка нічого не зробила (ноти ABC у
+  // застосунку, 28.12). Вся на екрані — сторінка не рухається.
+  const sheetRef = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (over) sheetRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" })
+  }, [over])
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key !== "Escape" || !over) return
     e.stopPropagation()
@@ -120,6 +126,7 @@ export function ScorePlayer({
             {(side || over) && (
               <div className={side ? "min-h-0 flex-1 overflow-y-auto [scrollbar-width:thin]" : "nota-view-over pointer-events-none relative z-10 col-start-1 row-start-2 print:hidden"}>
                 <div
+                  ref={sheetRef}
                   className={
                     side
                       ? "@container/sound space-y-3 p-3"

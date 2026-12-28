@@ -167,6 +167,8 @@
 }
 .nota-view-sheet {
   max-height: min(100%, var(--nota-notes));
+  /* Відкриваючи, показуємо її всю (score-player.tsx) — між шапкою сайту з кнопками гри й нижньою панеллю розділів. */
+  scroll-margin: calc(var(--nota-top, 0px) + 0.5rem) 0 calc(var(--mobile-nav-h, 0px) + 0.5rem);
 }
 
 /* ── Сенсорний екран (власник 29.11: «нужна поддержка сенсорных экранов»; touch-ui.ts) ── */
