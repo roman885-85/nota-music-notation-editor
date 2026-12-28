@@ -1406,7 +1406,8 @@ function bends(played: Played[], ch: number, tempos: { tick: number; qpm: number
     const v = Math.max(0, Math.min(16383, 8192 + Math.round((cents / 200) * 8192)))
     out.push({ tick: Math.max(0, Math.round(tick)), order: 8, bytes: [0xe0 | ch, v & 0x7f, (v >> 7) & 0x7f] })
   }
-  const ms = (tick: number, m: number) => (m / 60000) * tempoAt(tempos, tick) * PPQ
+  const tempo = tempoReader(tempos)
+  const ms = (tick: number, m: number) => (m / 60000) * tempo(tick) * PPQ
   for (const p of played) {
     // Підтяжка й вібрато (гітарні знаки на будь-якому інструменті): у межах ±2 півтонів каналу.
     if (p.gbend || p.vib) {
@@ -1583,6 +1584,7 @@ export const VIBRATO: Record<number, { cents: number; min: number }> = {
 export function vibratos(played: Played[], ch: number, program: number, tempos: { tick: number; qpm: number }[], toSec: (tick: number) => number): MidiEv[] {
   const v = VIBRATO[program] ?? (bankOfProgram(program) === 0 ? VIBRATO[baseProgram(program)] : undefined)
   if (!v) return []
+  const tempo = tempoReader(tempos)
   const out: MidiEv[] = []
   const cc = (tick: number, value: number) => out.push({ tick: Math.round(tick), order: 6, bytes: [0xb0 | ch, 1, value] })
   const byStart = new Map<number, Played>()
@@ -1601,7 +1603,7 @@ export function vibratos(played: Played[], ch: number, program: number, tempos: 
       on = false
       return
     }
-    const perSec = (tempoAt(tempos, start) / 60) * PPQ
+    const perSec = (tempo(start) / 60) * PPQ
     const depth = v.cents * Math.min(1, 0.85 + (0.15 * (sec - v.min)) / 0.6) * (1 + 0.15 * jitter(start * 0.37 + p.pitch))
     const target = Math.max(1, Math.min(127, Math.round((depth / 50) * 127)))
     const delay = Math.min(0.12, sec * 0.15) * perSec
@@ -2843,6 +2845,7 @@ export function toMidi(input: NotaDoc, opts: MidiOptions = {}): {
     tempos.push(...performed)
   }
   const toSec = secondsFor(tempos)
+  const tempoNow = tempoReader(tempos)
 
   // Педаль фортепіано сама (п. 60), коли в нотах її не позначено, — лише ввімкнена вручну (кнопка «Педаль», власник
   // 25.11). Одна на всі фортепіанні партії: у піаніста педаль одна, а розпізнавання часто ділить обидві руки на дві партії.
@@ -2885,6 +2888,10 @@ export function toMidi(input: NotaDoc, opts: MidiOptions = {}): {
     }
   }
 
+  // Жодної ноти (щойно створені ноти): файл без звукових подій секвенсор вважає порожнім і мовчки не завантажує — «Грати»
+  // висіло б на «Готуємо…». Нечутна подія в кінці твору — і гра йде порожніми тактами.
+  if (!notes.length) conductor.push({ tick: totalTicks, order: ord++, bytes: [0xb0, 123, 0] })
+
   const tracks: number[][] = [trackChunk(conductor)]
   // Панорама: хор трохи розведений у просторі, як стоять співаки.
   const PAN: Record<string, number> = { S: 50, A: 76, T: 56, B: 72, S1: 44, S2: 54, A1: 72, A2: 82, T1: 52, T2: 60, B1: 68, B2: 78 }
@@ -2915,7 +2922,7 @@ export function toMidi(input: NotaDoc, opts: MidiOptions = {}): {
       }
       const v = Math.max(1, Math.min(127, Math.round(pl.velocity)))
       const ms = useLead && preset >= 0 ? Math.min(MAX_LEAD_MS, onsetLeadMs(preset, pl.pitch, v)) : 0
-      const on = ms ? Math.max(0, pl.start - Math.round((ms / 1000) * (tempoAt(tempos, pl.start) / 60) * PPQ)) : pl.start
+      const on = ms ? Math.max(0, pl.start - Math.round((ms / 1000) * (tempoNow(pl.start) / 60) * PPQ)) : pl.start
       // Язик духових: щілина TONGUE_GAP_MS — до вступу цієї ноти, а не до її долі. Нота береться раніше на розгін свого
       // запису (ms), і щілина без цього зменшувалась на стільки ж (до 10–40 мс у більшості нот); з повною щілиною «вухо»
       // чує духові ближчими до живих: кларнет 0,40 → 0,54, труба 0,54 → 0,60, гобой 0,09 → 0,15 (tools/sound/ear/README.md).
@@ -2923,7 +2930,7 @@ export function toMidi(input: NotaDoc, opts: MidiOptions = {}): {
       // Валторна — як була: щілина від долі (softTongue).
       for (const b of before) {
         if (!b.pl.tongue || softTongue(preset) || Math.abs(b.pl.due - pl.start) > PPQ / 16) continue
-        const perMs = (tempoAt(tempos, b.pl.start) / 60) * (PPQ / 1000)
+        const perMs = (tempoNow(b.pl.start) / 60) * (PPQ / 1000)
         const written = b.pl.due - b.pl.start
         const gap = Math.round(tongueGapMs(written / perMs, preset) * perMs)
         const limit = Math.max(b.pl.start + Math.round(written * 0.6), on - gap)
@@ -2959,7 +2966,7 @@ export function toMidi(input: NotaDoc, opts: MidiOptions = {}): {
     // Гітара по струнах (п. 70): кожна струна — свій канал, легато й слайд — вигином висоти.
     const gcfg = line.stringChannels ? GUITAR_STRINGS[line.program] : undefined
     if (gcfg) {
-      tracks.push(...guitarTracks(line, own, gcfg, linePan, (tick, ms) => Math.round((ms / 1000) * (tempoAt(tempos, tick) / 60) * PPQ), ported, lineVolume(100)))
+      tracks.push(...guitarTracks(line, own, gcfg, linePan, (tick, ms) => Math.round((ms / 1000) * (tempoNow(tick) / 60) * PPQ), ported, lineVolume(100)))
       continue
     }
     // Живі ноти (opts.live): звичайні ноти рядка грає рушій живих нот — тут, у MIDI, лишаються тільки ноти з прийомом
@@ -2978,7 +2985,7 @@ export function toMidi(input: NotaDoc, opts: MidiOptions = {}): {
         if ((pl.tech && pl.tech !== "short") || !liveCovers(line.program, pl.pitch)) continue
         let end = pl.end
         if (pl.tongue) {
-          const perMs = (tempoAt(tempos, pl.start) / 60) * (PPQ / 1000)
+          const perMs = (tempoNow(pl.start) / 60) * (PPQ / 1000)
           end = Math.max(end, Math.min(pl.due, end + Math.round(tongueGapMs((pl.due - pl.start) / perMs, line.program) * perMs)))
         }
         mine.push({ pl, t0: toSec(pl.start), t1: toSec(Math.max(end, pl.start + 1)), due: toSec(pl.due), p: pl.pitch, v: pl.velocity })
@@ -3776,6 +3783,12 @@ function tempoAt(tempos: { tick: number; qpm: number }[], tick: number): number 
   return q
 }
 
+/** Темп на тіку — те саме, що tempoAt, для готового списку (за зростанням; далі не змінюється): швидко (див. finder). */
+function tempoReader(tempos: { tick: number; qpm: number }[]): (tick: number) => number {
+  const at = finder(tempos)
+  return (tick) => tempos[at(tick)]?.qpm ?? 96
+}
+
 function dedupeTempos(tempos: { tick: number; qpm: number }[]) {
   const out: { tick: number; qpm: number }[] = []
   for (const t of tempos) {
@@ -3796,9 +3809,27 @@ function secondsFor(tempos: { tick: number; qpm: number }[]): (tick: number) => 
     const next = list[i + 1]
     if (next) sec += ((next.tick - list[i].tick) / PPQ) * (60 / list[i].qpm)
   }
+  const at = finder(list)
   return (tick: number) => {
-    let i = 0
-    while (i + 1 < list.length && list[i + 1].tick <= tick) i++
+    const i = at(tick)
     return starts[i] + ((tick - list[i].tick) / PPQ) * (60 / list[i].qpm)
+  }
+}
+
+/**
+ * Місце в списку миттєвостей (за зростанням тіків), що діє на тіку: остання, не пізніша за нього, а раніше за всі — перша.
+ * Двійковим пошуком: «виконавець» ставить темп кілька разів на такт, і перебір списку на кожну ноту партитури на 34
+ * партії забирав половину всього розрахунку гри (28.12).
+ */
+function finder(list: { tick: number }[]): (tick: number) => number {
+  return (tick) => {
+    let lo = 0
+    let hi = list.length
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1
+      if (list[mid].tick <= tick) lo = mid + 1
+      else hi = mid
+    }
+    return Math.max(0, lo - 1)
   }
 }

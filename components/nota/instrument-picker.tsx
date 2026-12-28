@@ -1,15 +1,21 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react"
 import { createPortal } from "react-dom"
 import { Check, ChevronDown, Volume2 } from "lucide-react"
 import { useT } from "@/components/i18n/lang-provider"
 import { INSTRUMENTS, LIVE_PLAY_WORD, instrumentLabel, instrumentOption, isLiveInstrument, isLivePlay, kitOverlayProgram } from "@/lib/nota/instruments"
 import { DRUM_KITS } from "@/lib/nota/drums"
 import { categoryOf, instrumentMenu, variantName, type MenuItem } from "@/lib/nota/instrument-menu"
+import { notesProgram } from "@/lib/nota/live/packs"
+import { onSoundLibrary, soundItems } from "@/lib/nota/sound-library"
+import { NotInstalled } from "./missing-sounds"
 import { Dialog, cx } from "./ui"
 
 const KITS = "Ударні"
+
+/** Під яким номером у бібліотеці записів цей інструмент чи набір ударних («окремі ноти» — ті самі записи). */
+const recordOf = (program: number, kit: boolean) => (kit ? kitOverlayProgram(program) : notesProgram(program))
 
 /**
  * Вибір інструмента: кнопка з назвою обраного, а у вікні (на телефоні — знизу екрана) спершу
@@ -46,6 +52,8 @@ export function InstrumentPicker({
   const t = useT()
   const [open, setOpen] = useState(false)
   const close = useCallback(() => setOpen(false), [])
+  // Завантажили інструмент — позначка «ще не завантажено» зникає.
+  useSyncExternalStore(onSoundLibrary, soundItems, () => null)
 
   const own = options?.find((o) => o.program === value)?.label
   const current = kit
@@ -70,6 +78,7 @@ export function InstrumentPicker({
         )}
       >
         <span className="min-w-0 flex-1 truncate">{current}</span>
+        {value >= 0 && <NotInstalled program={recordOf(value, kit)} className="shrink-0 text-primary" />}
         <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
       </button>
       {open &&
@@ -103,7 +112,10 @@ function Choices({
   onTry?: (program: number, kit: boolean) => void
 }) {
   const t = useT()
-  const menu = useMemo(() => instrumentMenu(options?.filter((o) => o.program >= 0)), [options])
+  const library = useSyncExternalStore(onSoundLibrary, soundItems, () => null)
+  // Бібліотека (програма) приносить і нові інструменти.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const menu = useMemo(() => instrumentMenu(options?.filter((o) => o.program >= 0)), [options, library])
   const special = options?.filter((o) => o.program < 0) ?? []
   const tabs = [...(kits === "only" ? [] : menu), ...(kits === "none" ? [] : [{ id: KITS, label: KITS, families: [] }])]
   const [tab, setTab] = useState(() => {
@@ -141,6 +153,7 @@ function Choices({
           <span className="min-w-0 break-words">
             {label}
             {live && <span className="ml-1 text-xs text-muted-foreground">♪{livePlay && !isKit && isLivePlay(program) ? ` ${t(LIVE_PLAY_WORD)}` : ""}</span>}
+            {program >= 0 && <NotInstalled program={recordOf(program, isKit)} className="ml-1.5 text-muted-foreground" />}
           </span>
         </button>
         {extra}

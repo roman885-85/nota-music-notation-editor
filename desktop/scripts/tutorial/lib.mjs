@@ -4,10 +4,11 @@
 import { _electron as electron } from "playwright-core"
 import { execFileSync, spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
+import { withSounds } from "../test-env.mjs"
 
 export const DESK = dirname(dirname(dirname(fileURLToPath(import.meta.url))))
 // edge-tts 7.3.1 (у старіших сервіс відповідає 403): з оточення проєкту Home Assistant, де голоси вже перевірено.
@@ -217,9 +218,8 @@ function writeWav(file, rate, pcm) {
 /**
  * Урок: програма з нотами doc (null — нові з шаблону), вікно 1280×800, трансляція кадрів; setup(t) — підготовка до
  * заставки (масштаб, заглушки вікон системи), intro — заставка, run(t) — кроки уроку. sound — у відео й звук
- * програми, з живими інструментами: TUT_SOUNDS — тека з state.json і sounds/ доповнення «Живі інструменти»
- * (копія з <userData>/addons програми Nota; самої теки урок не міняє). scale — щільність пікселів вікна (2 — чіткі
- * знімки й на звичайному екрані); без неї — як на цьому комп'ютері.
+ * програми, з живими інструментами (записи — з репозиторію, test-env.mjs; теки справжньої програми урок не торкається).
+ * scale — щільність пікселів вікна (2 — чіткі знімки й на звичайному екрані); без неї — як на цьому комп'ютері.
  * Повертає часову шкалу (кадри, кроки з озвучкою, звук програми) для збирання відео.
  */
 export async function recordLesson({ id, doc, run, setup, intro, outDir, cacheDir, sound = false, scale }) {
@@ -229,15 +229,7 @@ export async function recordLesson({ id, doc, run, setup, intro, outDir, cacheDi
   const TMP = mkdtempSync(join(tmpdir(), "nota-tut-"))
   const userData = join(TMP, "user-data")
   mkdirSync(userData, { recursive: true })
-  writeFileSync(join(userData, "settings.json"), JSON.stringify({ lang: "uk", recent: [], addonsOffered: true }))
-  const soundsLink = join(userData, "addons", "sounds")
-  if (sound && AUDIO === "voice") {
-    const src = process.env.TUT_SOUNDS
-    if (!src || !existsSync(join(src, "state.json")) || !existsSync(join(src, "sounds"))) throw new Error("урок зі звуком: TUT_SOUNDS — тека з state.json і sounds/ (живі інструменти)")
-    mkdirSync(join(userData, "addons"), { recursive: true })
-    copyFileSync(join(src, "state.json"), join(userData, "addons", "state.json"))
-    symlinkSync(join(src, "sounds"), soundsLink)
-  }
+  writeFileSync(join(userData, "settings.json"), JSON.stringify({ lang: "uk", recent: [], addonsOffered: true, libraryOffered: true }))
   const file = join(TMP, "ноти.nota")
   if (doc) writeFileSync(file, JSON.stringify(doc))
   const app = await electron.launch({
@@ -245,6 +237,7 @@ export async function recordLesson({ id, doc, run, setup, intro, outDir, cacheDi
     // Перекрите іншими вікнами вікно Chromium перестає малювати — і трансляція не шле кадрів (урок 4 перших 5 с).
     args: ["--no-sandbox", "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling", ...(scale ? [`--force-device-scale-factor=${scale}`] : []), `--user-data-dir=${userData}`, DESK],
     cwd: DESK,
+    env: withSounds(),
   })
   const win = await app.firstWindow()
   const errors = []
@@ -472,8 +465,6 @@ export async function recordLesson({ id, doc, run, setup, intro, outDir, cacheDi
     process.kill(pid, 0)
     process.kill(pid, "SIGKILL")
   } catch {}
-  // Посилання на теку живих інструментів — прибрати саме посилання (не те, на що воно вказує), потім тимчасову теку.
-  if (existsSync(soundsLink)) unlinkSync(soundsLink)
   rmSync(TMP, { recursive: true, force: true })
   if (failed) throw failed
   if (errors.length) console.log(`  ⚠ помилки сторінки: ${errors.slice(0, 2).join(" | ")}`)

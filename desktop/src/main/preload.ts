@@ -31,6 +31,7 @@ const bridge: NotaBridge = {
   onCommand: (cb) => listen(CH.command, cb),
   onOpenFile: (cb) => listen(CH.openFile, cb),
   onLanguage: (cb) => listen(CH.language, cb),
+  sounds: () => ipcRenderer.invoke(CH.soundsState),
   addons: {
     list: () => ipcRenderer.invoke(CH.addonsList),
     install: (ids) => ipcRenderer.invoke(CH.addonsInstall, ids),

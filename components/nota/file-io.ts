@@ -8,58 +8,44 @@
 
 import { chordPosition, type ChordDb, type ChordPosition } from "@/lib/nota/chords"
 import { frettedKind } from "@/lib/nota/guitar"
-import { importMusicXml, unzipMxl } from "@/lib/nota/musicxml-import"
 import { toMusicXml, toMxl } from "@/lib/nota/musicxml-export"
 import { toMidi } from "@/lib/nota/midi"
 import { toMei } from "@/lib/nota/mei"
 import { restoreTexts } from "@/lib/nota/text-proxy"
-import { importMidi } from "@/lib/nota/midi-import"
-import { importAbc } from "@/lib/nota/abc-import"
-import { importMscx, importMscz } from "@/lib/nota/musescore-import"
-import { importMei, verovioInputFormat } from "@/lib/nota/mei-import"
-import { importNwc } from "@/lib/nota/nwc-import"
-import { parseNota, stringifyNota } from "@/lib/nota/nota-json"
+import { readNotes } from "@/lib/nota/score-work"
+import { stringifyNota } from "@/lib/nota/nota-json"
 import type { AudioFormat } from "@/lib/nota/audio-export"
 import type { NotaDoc } from "@/lib/nota/types"
 import { download } from "./app-window"
-import { renderMei, toMeiVia } from "./verovio"
+import type { Preparing } from "./preparing"
+import { drawTime, renderMei, toMeiVia } from "./verovio"
 import { hasLineBreaks, readViewPrefs } from "./view-prefs"
 import { SCAN_ACCEPT, SCAN_RE, recognizeScan } from "./recognize"
 
 export const OPEN_ACCEPT = `.nota,.json,.musicxml,.xml,.mxl,.gp,.gp3,.gp4,.gp5,.gpx,.mid,.midi,.kar,.abc,.mscz,.mscx,.nwc,.nwctxt,.enc,.mei,.krn,.pae,.esac,.volpiano,${SCAN_ACCEPT}`
 
-export async function openFile(file: File): Promise<NotaDoc> {
-  const name = file.name.toLowerCase()
-  // PDF чи скан — розпізнати на сервері сайту (хід показує редактор, див. recognize.ts).
-  if (SCAN_RE.test(name) || file.type === "application/pdf" || file.type.startsWith("image/")) return recognizeScan(file)
-  const buf = await file.arrayBuffer()
-  const bytes = new Uint8Array(buf)
-  // Guitar Pro (п. 70): .gp (7–8) і .gpx — теж архіви, тож до перевірки .mxl; читає alphaTab (окремим шматком).
-  if (/\.(gp|gp3|gp4|gp5|gpx)$/.test(name)) return (await import("@/lib/nota/guitarpro-import")).importGuitarPro(bytes)
-  // MuseScore .mscz — теж zip, тож до перевірки .mxl.
-  if (name.endsWith(".mscz")) return importMscz(buf)
-  if (name.endsWith(".mscx")) return importMscx(new TextDecoder().decode(bytes))
-  // NoteWorthy: стиснений [NWZ], старий [NoteWorthy…] чи текстовий !NoteWorthyComposer (часто Windows-1251).
-  if (name.endsWith(".nwc") || name.endsWith(".nwctxt") || /^(\[NWZ\]|\[NoteWorthy|!NoteWorthy)/.test(String.fromCharCode(...bytes.slice(0, 20)))) return importNwc(buf)
-  // Encore (Passport/GVOX): за розширенням чи підписом SCOW/SCO5…; читач — окремим шматком, як Guitar Pro.
-  // Назва твору, якщо в файлі її нема, — з імені файлу.
-  if (name.endsWith(".enc") || /^(SCOW|SCOR|MTIW|SCO5|MTIM|SCOS|ZBO[T6P])$/.test(String.fromCharCode(...bytes.slice(0, 4)))) {
-    const enc = await import("@/lib/nota/encore-import")
-    if (name.endsWith(".enc") || enc.isEncore(bytes)) return enc.importEncore(bytes, { title: file.name.replace(/\.[^.]+$/, "") })
+/** Знаків MEI на один байт файлу — для розрахунку, скільки готуватимуться ноти, доки їх ще не прочитано. */
+const MEI_PER_BYTE: [RegExp, number][] = [
+  [/\.(nota|json)$/, 2.4],
+  [/\.(musicxml|xml|mscx)$/, 0.5],
+  [/\.(mxl|mscz|gp|gp3|gp4|gp5|gpx|mid|midi|kar|nwc|enc|abc)$/, 12],
+]
+/** Скільки мілісекунд, за розрахунком, відкриватиметься файл. */
+export const openTime = (name: string, bytes: number): number => 100 + drawTime(bytes * (MEI_PER_BYTE.find(([re]) => re.test(name.toLowerCase()))?.[1] ?? 1))
+
+/** steps — «Готуємо ноти…» (preparing.tsx): з'являється, щойно файл почали читати. */
+export async function openFile(file: File, steps?: Preparing): Promise<NotaDoc> {
+  // PDF чи скан — розпізнати (хід показує редактор, див. recognize.ts).
+  if (SCAN_RE.test(file.name.toLowerCase()) || file.type === "application/pdf" || file.type.startsWith("image/")) return recognizeScan(file)
+  steps?.read(openTime(file.name, file.size))
+  try {
+    const doc = await readNotes(file.name, new Uint8Array(await file.arrayBuffer()), toMeiVia)
+    steps?.gotFile()
+    return doc
+  } catch (err) {
+    steps?.drop()
+    throw err
   }
-  if (name.endsWith(".mxl") || (bytes[0] === 0x50 && bytes[1] === 0x4b)) return importMusicXml(await unzipMxl(buf))
-  if (name.endsWith(".mid") || name.endsWith(".midi") || name.endsWith(".kar") || (bytes[0] === 0x4d && bytes[1] === 0x54)) {
-    return importMidi(bytes, { title: file.name.replace(/\.[^.]+$/, "") })
-  }
-  const text = new TextDecoder().decode(bytes)
-  if (name.endsWith(".abc") || /^X:\s*\d/m.test(text.slice(0, 2000))) return importAbc(text)
-  if (name.endsWith(".nota") || name.endsWith(".json") || text.trimStart().startsWith("{")) return parseNota(text)
-  if (/^\s*(<\?xml[^>]*>\s*)?<museScore/.test(text.slice(0, 500))) return importMscx(text)
-  // MEI читаємо самі; Humdrum, Plaine & Easie, EsAC, CMME, Volpiano — через Verovio в MEI.
-  const fmt = verovioInputFormat(name, text)
-  if (fmt === "mei") return importMei(text)
-  if (fmt && fmt !== "abc" && fmt !== "xml") return importMei(await toMeiVia(text, fmt))
-  return importMusicXml(text)
 }
 
 export function fileBase(doc: NotaDoc): string {

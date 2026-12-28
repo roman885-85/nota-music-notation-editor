@@ -7,12 +7,13 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
+import { withSounds } from "./test-env.mjs"
 
 const DESK = dirname(dirname(fileURLToPath(import.meta.url)))
 const TMP = mkdtempSync(join(tmpdir(), "nota-pedal-"))
 const userData = join(TMP, "user-data")
 mkdirSync(userData, { recursive: true })
-writeFileSync(join(userData, "settings.json"), JSON.stringify({ lang: "uk", recent: [], addonsOffered: true }))
+writeFileSync(join(userData, "settings.json"), JSON.stringify({ lang: "uk", recent: [], addonsOffered: true, libraryOffered: true }))
 // Фортепіано: акорди, у другому такті — пауза на дві долі.
 const q = (n) => ({ d: "4", n })
 const doc = {
@@ -33,6 +34,7 @@ const app = await electron.launch({
   executablePath: packaged || join(DESK, "node_modules/electron/dist", process.platform === "win32" ? "electron.exe" : process.platform === "darwin" ? "Electron.app/Contents/MacOS/Electron" : "electron"),
   args: ["--no-sandbox", `--user-data-dir=${userData}`, ...(packaged ? [] : [DESK])],
   cwd: DESK,
+  env: withSounds(),
 })
 process.on("uncaughtException", async (e) => {
   console.log("✗ збій перевірки:", e?.message ?? e)

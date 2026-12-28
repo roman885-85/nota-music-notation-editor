@@ -8,7 +8,7 @@
  * від робітників просто у звуковий потік.
  */
 import type { LiveLine } from "../midi"
-import { LIVE_INDEX, LIVE_PACKS, lineSource, livePack } from "./packs"
+import { LIVE_INDEX, LIVE_PACKS, lineSource, livePack, livePacksHere } from "./packs"
 import { volumeGain } from "./level"
 import { CHUNK_SECONDS, type FromWorker, type MainToWorklet, type RenderMessage, type ToWorker, type WorkletToMain } from "./protocol"
 import type { LineSpec } from "./score"
@@ -34,12 +34,15 @@ export function liveDebug(what: string, m: unknown = null) {
 
 let available: Promise<number[]> | null = null
 /**
- * Які інструменти можуть грати живими нотами тут: програми, чиї пакети є (LIVE_INDEX). Порожньо — живих нот немає
- * (браузер без потоків чи без звукових модулів, пакети не поклали) — тоді все грає, як раніше, банками.
+ * Які інструменти можуть грати живими нотами тут: програми, чиї пакети є (на сайті — LIVE_INDEX, у програмі — ті, що
+ * завантажено з бібліотеки). Порожньо — живих нот немає (браузер без потоків чи без звукових модулів, пакети не
+ * поклали) — тоді все грає, як раніше, банками.
  */
 export function liveAvailable(): Promise<number[]> {
+  if (typeof Worker === "undefined" || typeof AudioWorkletNode === "undefined") return Promise.resolve([])
+  const mine = livePacksHere()
+  if (mine) return Promise.resolve(mine)
   available ??= (async () => {
-    if (typeof Worker === "undefined" || typeof AudioWorkletNode === "undefined") return []
     try {
       const res = await fetch(LIVE_INDEX)
       if (!res.ok) return []

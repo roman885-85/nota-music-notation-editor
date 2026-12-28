@@ -2,8 +2,8 @@
 // записами, а не загальним банком. У колонки нічого не грає (вихід заглушено). Дані людини не чіпає: своя тимчасова
 // тека налаштувань, партитура — згенерована (tools/sound/drums/perc-ref.ts).
 //   npm run build && node scripts/perc-check.mjs
-// Перевіряє: 1) у списку звуків програми — нові файли, і кожен віддається цілим; 2) у вікні «Доповнення» — рядок
-// вбудованих ударних; 3) гра: відлік такту (коробочка набору, хоч ударного рядка й немає), литаври, коробочка — звук
+// Перевіряє: 1) у списку звуків програми — нові файли, і кожен віддається цілим; 2) усі вони є у вікні «Доповнення»
+// — інструментом із розміром своїх файлів; 3) гра: відлік такту (коробочка набору, хоч ударного рядка й немає), литаври, коробочка — звук
 // синтезатора, знятий у програмі, збігається з еталоном «із записами» й не збігається з еталоном «загальний банк».
 import { _electron as electron } from "playwright-core"
 import { spawnSync } from "node:child_process"
@@ -11,6 +11,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync }
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
+import { libraryCatalog, withSounds } from "./test-env.mjs"
 
 const DESK = dirname(dirname(fileURLToPath(import.meta.url)))
 const REPO = dirname(DESK)
@@ -18,7 +19,7 @@ const TMP = mkdtempSync(join(tmpdir(), "nota-perc-check-"))
 const REF = join(TMP, "ref")
 const userData = join(TMP, "user-data")
 mkdirSync(userData, { recursive: true })
-writeFileSync(join(userData, "settings.json"), JSON.stringify({ lang: "uk", recent: [], addonsOffered: true }))
+writeFileSync(join(userData, "settings.json"), JSON.stringify({ lang: "uk", recent: [], addonsOffered: true, libraryOffered: true }))
 
 /** Еталон (і партитура) на частоті sr: tools/sound/drums/perc-ref.ts. */
 function reference(sr) {
@@ -53,7 +54,7 @@ const app = await electron.launch({
   executablePath: join(DESK, "node_modules/electron/dist", process.platform === "darwin" ? "Electron.app/Contents/MacOS/Electron" : process.platform === "win32" ? "electron.exe" : "electron"),
   args: ["--no-sandbox", `--user-data-dir=${userData}`, DESK, doc],
   cwd: DESK,
-  env: { ...process.env, NOTA_DEBUG: "1" },
+  env: withSounds(),
 })
 const pid = app.process().pid
 const watchdog = setTimeout(() => {
@@ -119,11 +120,13 @@ try {
     check(`${program} → ${file}`, s.got.length === 1 && s.got[0] === `/soundfonts/${file}` && s.status === 200 && s.size === size, `у списку: ${s.got.join(", ") || "немає"}; файл ${s.status}, ${s.size} із ${size} байтів`)
   }
 
-  // 2) Вікно «Доповнення»: вбудовані ударні.
-  const addons = await win.evaluate(async () => (await window.nota.addons.list()).addons.filter((a) => a.builtin).map((a) => ({ id: a.id, title: a.title, disk: a.disk })))
-  const drums = addons.find((a) => a.id === "builtin:drums")
-  const wantDisk = Object.values(WANT).reduce((s, f) => s + statSync(join(REPO, "public/soundfonts", f)).size, 0)
-  check("у «Доповненнях» — вбудовані ударні, з розміром усіх файлів", !!drums && drums.disk === wantDisk, drums ? `«${drums.title}», ${(drums.disk / 1048576).toFixed(1)} МБ` : `немає (є: ${addons.map((a) => a.id).join(", ")})`)
+  // 2) Вікно «Доповнення»: кожен файл — у якомусь інструменті, і розмір того — разом з усіма файлами.
+  const addons = await win.evaluate(async () => (await window.nota.addons.list()).addons.map((a) => ({ id: a.id, disk: a.disk })))
+  const items = libraryCatalog().items
+  const shown = (i) => addons.find((a) => a.id === `sounds:${i.id}`)
+  const lost = Object.values(WANT).filter((f) => !items.some((i) => i.files.some((x) => x.name === f)))
+  const wrong = items.filter((i) => i.files.some((x) => Object.values(WANT).includes(x.name))).filter((i) => shown(i)?.disk !== i.files.reduce((s, x) => s + x.size, 0))
+  check("у «Доповненнях» — усі ударні, з розміром файлів", !lost.length && !wrong.length, [...lost, ...wrong.map((i) => `${i.id}: ${shown(i)?.disk ?? "немає"}`)].join(", "))
 
   // 3) Гра з відліком такту: знімаємо звук синтезатора.
   const mixer = await win.evaluate(() => [...document.querySelectorAll('button[aria-haspopup="dialog"][aria-label^="Інструмент: "]')].map((b) => b.getAttribute("aria-label")))
@@ -133,7 +136,8 @@ try {
   // «Грати» панелі програвача — з початку, з відліком (кнопка редактора грає з виділеної ноти, без відліку).
   await win.evaluate(() => (window.__cap.on = true))
   await win.click('button[aria-label="Грати"]')
-  await win.waitForSelector('button[aria-label="Пауза"]', { timeout: 120_000 })
+  // Саму «Пауза» шукати не можна: так зветься й кнопка набору паузи.
+  await win.waitForSelector('button[aria-label="Грати"]', { state: "detached", timeout: 120_000 })
   // Гра сама доходить до кінця: 14 с нот і хвіст.
   await win.waitForTimeout(16_500)
   const cap = await win.evaluate(() => {

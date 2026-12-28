@@ -7,17 +7,19 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
+import { withSounds } from "./test-env.mjs"
 
 const [file, fromArg, lookArg] = process.argv.slice(2)
 const DESK = dirname(dirname(fileURLToPath(import.meta.url)))
 const TMP = mkdtempSync(join(tmpdir(), "nota-follow-"))
 const userData = join(TMP, "user-data")
 mkdirSync(userData, { recursive: true })
-writeFileSync(join(userData, "settings.json"), JSON.stringify({ lang: "uk", recent: [], addonsOffered: true }))
+writeFileSync(join(userData, "settings.json"), JSON.stringify({ lang: "uk", recent: [], addonsOffered: true, libraryOffered: true }))
 const app = await electron.launch({
   executablePath: join(DESK, "node_modules/electron/dist", process.platform === "win32" ? "electron.exe" : process.platform === "darwin" ? "Electron.app/Contents/MacOS/Electron" : "electron"),
   args: ["--no-sandbox", `--user-data-dir=${userData}`, DESK],
   cwd: DESK,
+  env: withSounds(),
 })
 const win = await app.firstWindow()
 const [vw, vh] = (process.env.FOLLOW_SIZE ?? "1280x860").split("x").map(Number)

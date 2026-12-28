@@ -15,8 +15,7 @@ import { toMidi, previewKeys, phraseHint, pedalChoice, soundLines, chosenProgram
 import { parseChord, voiceChord } from "../lib/nota/chord-play"
 import { navigationOf, directionsOf, wordTempo } from "../lib/nota/directions"
 import { repairNavigation } from "../lib/nota/nav-repair"
-import { BUNDLED_OVERLAYS, BUNDLED_SOUNDS, RENAMED_FILES } from "../desktop/src/main/bundled"
-import { filesBesideBundled } from "../desktop/src/main/overlays"
+import library from "../tools/library/library.json"
 import { NOTA_OVERLAYS, defaultSounds, soundVersion, GUITAR_STRINGS, LEGATO_TWIN, TECHNIQUES, techniqueProgram, techniqueChannelPrograms, guitarChannelPrograms, kitOverlayProgram, instrumentPhrase, demoVoices, instrumentRegister, INSTRUMENTS, isLiveInstrument, isPreviousSound, soundPackOf, choirSection, voiceSection, bankOfProgram, baseProgram, clefForProgram, FEMALE_CHOIR, MALE_CHOIR, MALE_VOICE, PREVIOUS_FEMALE_CHOIR, PREVIOUS_MALE_CHOIR } from "../lib/nota/instruments"
 import { clefForProgram, lineChannels } from "../lib/nota/instruments"
 import { LIVE_PACKS, notesProgram, notesVariant } from "../lib/nota/live/packs"
@@ -34,10 +33,11 @@ import { eventId, hairpinSpans } from "../lib/nota/score"
 import { existsSync } from "node:fs"
 
 /**
- * Попередні записи, яких програма у собі не везе, а докачує з сайту на вибір («Доповнення»): у свіжій копії репозиторію
- * немає жодного, тож їхній вміст тут пропускаємо. Бракує лише частини — файли загубились, і перевірки це скажуть.
+ * Записів у git немає — вони в бібліотеці (tools/library): у щойно клонованому репозиторії спершу завантажте їх
+ * (node tools/library/fetch.mjs). Попередніх записів на вибір може й не бути — тоді їхній вміст тут пропускаємо; бракує
+ * лише частини — файли загубились, і перевірки це скажуть.
  */
-const own = new Set(BUNDLED_OVERLAYS.map((o) => o.url))
+const own = new Set(library.items.filter((i) => !("previous" in i)).flatMap((i) => i.files.map((f) => `/soundfonts/${f.name}`)))
 const previous = [...new Set(NOTA_OVERLAYS.map((o) => o.url))].filter((url) => !own.has(url))
 const fresh = !previous.some((url) => existsSync(`public${url}`))
 const notHere = (url: string) => fresh && !own.has(url) && !existsSync(`public${url}`)
@@ -2253,19 +2253,6 @@ check("введення: ударні — клавіша ударного", prev
       const { instrumentMenu } = await import("../lib/nota/instrument-menu")
       const family = (pr: number) => instrumentMenu().flatMap((c) => c.families).find((f) => f.variants.some((v) => v.program === pr))?.program
       check("у списку попередній запис стоїть під своїм інструментом: Kawai — під Kawai, піаніно — під піаніно, жіночий хор — під жіночим", [7000, 7001, 6000, 5000, 7046, 5052, 6052, 1000].map(family), [0, 1, 3000, 2000, 46, 2052, 3052, 0])
-      const { mergeOverlays } = await import("../desktop/src/main/overlays")
-      const o = (program: number, f: string) => ({ program, url: `/soundfonts/nota-${f}.sf3` })
-      const merged = mergeOverlays(
-        [o(0, "piano-v2"), o(1, "piano-bright-v2"), o(2000, "piano-upright-v2"), o(3000, "piano-kawai-v2"), o(46, "harp-v2"), o(70046, "harp-v1"), o(14, "bells-v1")],
-        [o(0, "piano-v3"), o(1, "piano-v3"), o(7000, "piano-v3"), o(7001, "piano-v3"), o(2000, "piano-upright-v3"), o(5000, "piano-upright-v3"), o(3000, "piano-kawai-v3"), o(6000, "piano-kawai-v3"), o(46, "harp-v3"), o(7046, "harp-v3")],
-        { "nota-piano-bright": "nota-piano" },
-      )
-      const of = (pr: number) => merged.find((x) => x.program === pr)?.url.replace("/soundfonts/nota-", "")
-      check(
-        "встановлений набір із v2 поступається вбудованим v3 — і «світле фортепіано», що переїхало у файл рояля; решта набору лишається",
-        [[0, 1, 7000, 7001, 2000, 5000, 3000, 6000, 46, 7046, 70046, 14].map(of), merged.length],
-        [["piano-v3.sf3", "piano-v3.sf3", "piano-v3.sf3", "piano-v3.sf3", "piano-upright-v3.sf3", "piano-upright-v3.sf3", "piano-kawai-v3.sf3", "piano-kawai-v3.sf3", "harp-v3.sf3", "harp-v3.sf3", "harp-v1.sf3", "bells-v1.sf3"], 12],
-      )
       // Вібрафон, дзвіночки, дзвони v2 і контрабас щипком v4 (27.12): записи цілком; попередні — у тих самих файлах.
       const more: [number, string, string][] = [[11, "vibraphone-v2", "0:11"], [2011, "vibraphone-v2", "2:11"], [3011, "vibraphone-v2", "3:11"], [7011, "vibraphone-v2", "7:11"], [8011, "vibraphone-v2", "8:11"], [9, "glockenspiel-v2", "0:9"], [7009, "glockenspiel-v2", "7:9"], [14, "bells-v2", "0:14"], [7014, "bells-v2", "7:14"], [32, "contrabass-pizz-v4", "0:32"], [7032, "contrabass-pizz-v4", "7:32"]]
       check(
@@ -2284,13 +2271,6 @@ check("введення: ударні — клавіша ударного", prev
         [[22040, 22041, 22042, 32, 45], [true, true, true]],
       )
       check("вібрафон, дзвіночки, дзвони — з позначкою v2, контрабас щипком — v4; попередні — без неї", [[11, 2011, 3011, 9, 14, 32].map(soundVersion), [7011, 8011, 7009, 7014, 7032].map(soundVersion)], [["v2", "v2", "v2", "v2", "v2", "v4"], [null, null, null, null, null]])
-      const bells = mergeOverlays([o(11, "vibraphone-v1"), o(3011, "vibraphone-v1"), o(9, "glockenspiel-v1"), o(14, "bells-v1"), o(32, "contrabass-pizz-v3"), o(12, "marimba-v1")], more.map(([pr, f]) => o(pr, f)))
-      check(
-        "встановлені раніше вібрафон, дзвіночки, дзвони (v1) й контрабас щипком (v3) поступаються вбудованим; решта набору лишається",
-        [11, 3011, 7011, 9, 14, 32, 7032, 12].map((pr) => bells.find((x) => x.program === pr)?.url.replace("/soundfonts/nota-", "")),
-        ["vibraphone-v2.sf3", "vibraphone-v2.sf3", "vibraphone-v2.sf3", "glockenspiel-v2.sf3", "bells-v2.sf3", "contrabass-pizz-v4.sf3", "contrabass-pizz-v4.sf3", "marimba-v1.sf3"],
-      )
-      check("без переїзду назви «світле фортепіано» лишилось би за встановленим v2", mergeOverlays([o(1, "piano-bright-v2")], [o(1, "piano-v3")]).map((x) => x.url), ["/soundfonts/nota-piano-bright-v2.sf3"])
     }
     // Чиста й джазова v5, «приглушена» v3 (26.12): приглушення долонею — записи цілком, без петлі.
     check(
@@ -2876,18 +2856,25 @@ check("введення: ударні — клавіша ударного", prev
   check("у нотах гітари є перемикання: приглушення (6x), флажолет (8x)", [banks.includes(6), banks.includes(8)], [true, true])
 }
 
-// ── Програма на комп'ютері (28.12): живими записами в ній самій грає все, що й на сайті; доповненнями — лише попереднє ──
+// ── Порожні ноти (28.12): «Грати» йде порожніми тактами, а не висить на «Готуємо…» ──
 {
-  const key = (o: { program: number; url: string }) => `${o.program} ${o.url}`
-  const site = new Set(NOTA_OVERLAYS.map(key))
-  check("вбудовані записи програми — ті самі інструменти й файли, що на сайті", BUNDLED_OVERLAYS.map(key).filter((k) => !site.has(k)), [])
-  const own = new Set(BUNDLED_OVERLAYS.map((o) => o.program))
-  check("усі живі інструменти, крім попередніх записів, — у самій програмі", NOTA_OVERLAYS.filter((o) => !own.has(o.program) && !isPreviousSound(o.program)).map(key), [])
-  const left = NOTA_OVERLAYS.map((o) => ({ program: o.program, file: o.url.split("/").pop()! }))
-  const files = filesBesideBundled(left, BUNDLED_OVERLAYS, RENAMED_FILES)
-  check("у «Доповненнях» лишаються самі попередні записи", left.filter((o) => files.has(o.file) && !isPreviousSound(o.program)).map((o) => `${o.program} ${o.file}`), [])
-  const named = new Set(BUNDLED_OVERLAYS.map((o) => o.url.split("/").pop()!))
-  check("кожен файл вбудованих інструментів є у вікні «Доповнення»", [...named].filter((f) => !BUNDLED_SOUNDS.some((b) => b.files.includes(f))), [])
+  const empty = newScore({ measures: 4 })
+  const built = toMidi(empty, { humanize: false })
+  const last = [...built.bytes].map((b, i, a) => (b === 0xb0 && a[i + 1] === 123 ? i : -1)).filter((i) => i >= 0)
+  check("у порожніх нотах є подія в кінці твору — інакше секвенсор їх не завантажує", [last.length, parseMidi(built.bytes).notes.length, built.timeline.duration > 5], [1, 0, true])
+  check("у нотах з нотами зайвої події немає", [...toMidi(oneStaff({ program: 0 }, "G", ["C4"]), { humanize: false }).bytes].some((b, i, a) => b === 0xb0 && a[i + 1] === 123), false)
+}
+
+// ── Програма на комп'ютері (28.12): усі звуки — у бібліотеці для завантаження, у самій програмі — жодного ──
+{
+  const items = library.items as { id: string; base?: true; previous?: true; overlays: { program: number; file: string }[]; live?: { program: number; file: string }[] }[]
+  const now = new Set(items.filter((i) => !i.previous).flatMap((i) => i.overlays.map((o) => `${o.program} ${o.file}`)))
+  const old = new Set(items.filter((i) => i.previous).flatMap((i) => i.overlays.map((o) => `${o.program} ${o.file}`)))
+  const key = (o: { program: number; url: string }) => `${o.program} ${o.url.split("/").pop()}`
+  check("усі живі інструменти, крім попередніх записів, — у наборах своїх інструментів", NOTA_OVERLAYS.filter((o) => !now.has(key(o)) && !isPreviousSound(o.program) && isLiveInstrument(o.program)).map(key), [])
+  check("попередні записи — у своїх наборах, на вибір", NOTA_OVERLAYS.filter((o) => !now.has(key(o)) && !old.has(key(o))).map(key), [])
+  const live = new Set(items.flatMap((i) => (i.live ?? []).map((l) => `${l.program} /live/${l.file}`)))
+  check("уся жива гра — у бібліотеці", Object.entries(LIVE_PACKS).filter(([p, l]) => !live.has(`${p} ${l.url}`)).map(([p]) => p), [])
 }
 
 if (failed) {

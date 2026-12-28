@@ -5,10 +5,19 @@
 
 import { createContext, useContext, useMemo, type ReactNode } from "react"
 import { localePath, makeT, type Locale, type T } from "@/lib/i18n"
+import type { LibraryText } from "@/lib/nota/sound-library"
 import ru from "@/lib/dicts/ru"
 import en from "@/lib/dicts/en"
 
 const DICTS: Record<Locale, Record<string, string> | null> = { uk: null, ru, en }
+
+/** Слова, яких у словнику немає: назви інструментів, що прийшли з каталогом бібліотеки (sounds.ts). */
+export function addWords(list: readonly LibraryText[]) {
+  for (const w of list) {
+    ;(ru as Record<string, string>)[w.uk] ??= w.ru
+    ;(en as Record<string, string>)[w.uk] ??= w.en
+  }
+}
 
 type LangValue = { lang: Locale; t: T; href: (path: string) => string }
 

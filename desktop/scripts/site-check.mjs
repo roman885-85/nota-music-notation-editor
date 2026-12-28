@@ -11,6 +11,7 @@ import { tmpdir } from "node:os"
 import { basename, dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { siteNet, traffic } from "./site-net.mjs"
+import { withSounds } from "./test-env.mjs"
 
 const DESK = dirname(dirname(fileURLToPath(import.meta.url)))
 const args = process.argv.slice(2)
@@ -23,14 +24,14 @@ if (!docPath) {
 const TMP = mkdtempSync(join(tmpdir(), "nota-site-check-"))
 const userData = join(TMP, "user-data")
 mkdirSync(userData, { recursive: true })
-writeFileSync(join(userData, "settings.json"), JSON.stringify({ lang: "uk", recent: [], addonsOffered: true }))
+writeFileSync(join(userData, "settings.json"), JSON.stringify({ lang: "uk", recent: [], addonsOffered: true, libraryOffered: true }))
 const doc = join(TMP, basename(docPath))
 copyFileSync(docPath, doc)
 const app = await electron.launch({
   executablePath: join(DESK, "node_modules/electron/dist", process.platform === "darwin" ? "Electron.app/Contents/MacOS/Electron" : process.platform === "win32" ? "electron.exe" : "electron"),
   args: ["--no-sandbox", `--user-data-dir=${userData}`, DESK, doc],
   cwd: DESK,
-  env: { ...process.env, NOTA_DEBUG: "1" },
+  env: withSounds(),
 })
 const pid = app.process().pid
 const watchdog = setTimeout(() => {

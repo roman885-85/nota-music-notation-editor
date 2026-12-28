@@ -1,11 +1,12 @@
 // Відкрити PDF чи фото нот у самій програмі так, як людина, і записати все, що вона побачить: повідомлення,
-// вікна з питаннями, помилки сторінки, знімки. Окрема тека даних; доповнення — ті, що вже встановлені.
+// вікна з питаннями, помилки сторінки, знімки. Окрема тека даних; доповнення — копія тих, що вже встановлені.
 //   NOTA_APP=…/Nota.app/Contents/MacOS/Nota [NOTA_PLAY=1] node scripts/open-pdf-check.mjs <файл> [тека для знімків] [хвилин] [куди зберегти .nota]
 import { _electron as electron } from "playwright-core"
-import { existsSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs"
-import { homedir, tmpdir } from "node:os"
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
 import { basename, dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
+import { copyAddons, withSounds } from "./test-env.mjs"
 
 const DESK = dirname(dirname(fileURLToPath(import.meta.url)))
 const file = resolve(process.argv[2] || "")
@@ -17,9 +18,8 @@ const saveTo = process.argv[5] ? resolve(process.argv[5]) : ""
 mkdirSync(SHOTS, { recursive: true })
 const userData = join(TMP, "user-data")
 mkdirSync(userData, { recursive: true })
-writeFileSync(join(userData, "settings.json"), JSON.stringify({ lang: "uk", recent: [], addonsOffered: true }))
-const real = join(homedir(), "Library", "Application Support", "Nota", "addons")
-if (existsSync(real)) symlinkSync(real, join(userData, "addons"))
+writeFileSync(join(userData, "settings.json"), JSON.stringify({ lang: "uk", recent: [], addonsOffered: true, libraryOffered: true }))
+copyAddons(userData)
 const t0 = Date.now()
 const log = (...a) => console.log(`[${String(Math.round((Date.now() - t0) / 1000)).padStart(5)} с]`, ...a)
 
@@ -30,10 +30,28 @@ const app = await electron.launch({
   executablePath: packaged || join(DESK, "node_modules/electron/dist", process.platform === "win32" ? "electron.exe" : process.platform === "darwin" ? "Electron.app/Contents/MacOS/Electron" : "electron"),
   args: ["--no-sandbox", `--user-data-dir=${userData}`, ...(packaged ? [] : [DESK]), ...(boot ? [file] : [])],
   cwd: DESK,
-  env: { ...process.env, NOTA_DEBUG: "1" },
+  env: withSounds(),
 })
 app.process().stdout.on("data", (b) => log("main>", String(b).trim().slice(0, 600)))
 app.process().stderr.on("data", (b) => log("main!", String(b).trim().slice(0, 600)))
+let gone = false
+app.process().on("exit", (code, signal) => {
+  gone = true
+  log("програма завершилась: код", code, "сигнал", signal)
+})
+// Запит до програми може не вдатися й тоді, коли вона жива (Playwright пише «Execution context was destroyed» і про
+// відповідь, яку прибрав збирач пам'яті), — питаємо ще раз; справжній кінець програми видно з «завершилась».
+const ask = async (fn) => {
+  for (let k = 0; ; k++) {
+    try {
+      return await app.evaluate(fn)
+    } catch (e) {
+      if (gone || k === 30) throw e
+      log("запит до програми не вдався, повторюю:", e.message.slice(0, 120))
+      await new Promise((r) => setTimeout(r, 1000))
+    }
+  }
+}
 const watch = (w) => {
   w.on("pageerror", (e) => log("помилка сторінки:", e.stack?.slice(0, 1500) || e.message))
   w.on("console", (m) => (m.type() === "error" || m.type() === "warning") && log(`консоль ${m.type()}:`, m.text().slice(0, 600)))
@@ -72,7 +90,7 @@ let failed = false
 let shot = 0
 for (let i = 0; i < minutes * 60 && !opened && !failed; i++) {
   await new Promise((r) => setTimeout(r, 1000))
-  const list = await app.evaluate(() => globalThis.__asked)
+  const list = await ask(() => globalThis.__asked)
   for (; asked < list.length; asked++) log("вікно програми:", JSON.stringify(list[asked]).slice(0, 1500))
   for (const w of app.windows()) {
     const state = await w

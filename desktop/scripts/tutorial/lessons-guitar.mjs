@@ -2,7 +2,7 @@
 // які бувають гітари, строї, каподастр, семиструнна, бас; набір з грифа й клавіатури, акорди, струни, два голоси,
 // перебір, бій, пісня з акордами; хамер-он і пул-оф, слайди, підтяжки, вібрато й P.M., флажолети, мертві ноти,
 // аплікатура; Guitar Pro, розучування, дві гітари. Ноти гітари тут — у ключі з вісімкою (G8): висоти як звучать,
-// шоста відкрита — E2. Уроки зі звуком (sound) знімають і звук програми з живими інструментами (lib.mjs, TUT_SOUNDS).
+// шоста відкрита — E2. Уроки зі звуком (sound) знімають і звук програми з живими інструментами (lib.mjs).
 import { writeFileSync } from "node:fs"
 import { CHORALE, LESSONS, NOTE_SEC, PLAY, SEC, STOP, choose, esc, ev, fill, fromTemplate, fretPoint, hover, mark, menuItem, menuSub, modKey, n, r, reveal, see, shiftClick, stubDialogs, tap, urokTmp, viaMenu, zoom } from "./lessons.mjs"
 

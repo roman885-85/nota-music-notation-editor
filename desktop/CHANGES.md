@@ -2,6 +2,66 @@
 
 Перший розділ іде в опис релізу на GitHub і на сторінку /notes/desktop.
 
+## 1.0.36
+
+Звуків у самій програмі більше немає: установник знову важить близько 0,1 ГБ замість 0,9. Записи інструментів програма
+завантажує окремо й лише ті, що потрібні вашим нотам, а нові та поліпшені інструменти приходять просто у вікно
+«Доповнення» — без нової версії програми.
+
+Велика партитура більше не «вішає» вікно: видно, що ноти готуються, і скільки ще чекати.
+
+### Інструменти — бібліотекою
+
+- **Усі інструменти — у вікні «Доповнення»**, за групами: клавішні, гітари, струнні, духові, голоси, ударні. Видно, що
+  вже є, скільки важить кожен і чиї це записи. Можна взяти один інструмент, групу або все разом (0,94 ГБ).
+- **«Грати» саме скаже, чого бракує**: які інструменти потрібні цим нотам і скільки це мегабайтів. Без вашої згоди нічого
+  не завантажується; завантажилось — музика починає грати. Так само з пробою інструмента й записом у WAV і MP3.
+- **Штучного звуку замість справжнього більше немає**: раніше інструмент, якого бракувало, мовчки грав простим набором.
+- **Нові записи — без встановлення програми.** Вікно «Доповнення» показує їх, щойно вони з'являться; оновлюється лише те,
+  що змінилось.
+- **Обірвалось завантаження** — продовжиться з того самого місця. Кожен файл звіряється; не відповідає GitHub — береться з
+  сайту церкви.
+- Завантажене грає без інтернету.
+
+### Великі партитури
+
+- **«Готуємо ноти…»**: картка з'являється одразу, каже, що саме робиться, і показує хід, який не стоїть на місці.
+- **Вікно не завмирає.** Оркестрова партитура (34 рядки, 122 такти): вікно стояло до секунди поспіль, тепер — до 0,12 с.
+  Перші рядки видно за 3 секунди, решта з'являється далі сама.
+- **Після правки** наново стає лише змінений рядок, решта лишається на місці. Змінили масштаб чи ширину вікна — попередні
+  ноти видно, доки готуються нові.
+- **Перемотування й гра** великої партитури готуються окремо від вікна й удвічі швидше.
+
+### Виправлено
+
+- «Грати» в нотах, де ще немає жодної ноти, більше не зависає.
+- Другий файл, відкритий, доки перший ще читається, стає замість нього, а не поверх.
+
+### Оновлення з 1.0.35 і раніших
+
+- Після оновлення вікно «Доповнення» відкриється само: записи, які були всередині 1.0.35, треба завантажити — ті, що вам
+  потрібні. Завантажене в «Доповненнях» попередніх версій грає далі; однакові файли вдруге не качаються.
+- Формат .nota той самий.
+
+### English
+
+There are no sounds inside the program any more: the installer is about 0.1 GB again instead of 0.9. Recordings of the
+instruments are downloaded separately, only the ones your score needs, and new or improved instruments simply appear in
+the Add-ons window, without a new version of the program.
+
+- **All instruments are in Add-ons**, by groups, with sizes and credits; take one, a group or everything (0.94 GB).
+  Downloaded instruments play offline.
+- **Play tells you what is missing** and how large it is; nothing is downloaded without your consent. A missing
+  instrument is no longer silently replaced by an artificial sound.
+- An interrupted download continues from the same place; every file is verified.
+- **Large scores no longer freeze the window**: a card says that the notes are being prepared and shows the progress. A
+  34-staff orchestral score used to block the window for up to a second at a time, now for 0.12 s at most; the first
+  systems appear in 3 seconds.
+- After an edit only the changed system is redrawn; while zooming, the previous notes stay on screen.
+- Fixed: Play in a score without any notes no longer hangs.
+- **Updating from 1.0.35:** the Add-ons window opens by itself, because the recordings that were inside 1.0.35 have to be
+  downloaded, only those you need. Sounds downloaded as add-ons in earlier versions keep working.
+
 ## 1.0.35
 
 Партії оркестру, хору й сольного голосу звучать нотами, які зіграли й проспівали живі люди; решта інструментів — записами

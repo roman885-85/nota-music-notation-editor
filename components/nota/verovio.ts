@@ -1,43 +1,124 @@
 "use client"
 
 /**
- * Малювання нот рушієм Verovio в окремому потоці (public/verovio/nota-worker-1.js).
+ * Малювання нот рушієм Verovio в окремому потоці (public/verovio/nota-worker-3.js).
  * Рушій — 7 МБ; вантажиться лише на сторінках з нотами Nota, один раз на
  * вкладку, і не проходить через збирання Next (на сервері сайту збирання впирається в
  * пам'ять).
  */
 
-const WORKER_URL = "/verovio/nota-worker-2.js"
+const WORKER_URL = "/verovio/nota-worker-3.js"
+
+type Reply = { id: number; error?: string; laid?: number; row?: number; svg?: string; ms?: number; done?: boolean }
+
+type Job = {
+  msg: Record<string, unknown>
+  resolve: (v: unknown) => void
+  reject: (e: Error) => void
+  /** Проміжні відповіді «draw»: рядків стільки-то, черговий рядок готовий. */
+  on?: (r: Reply) => void
+  /** Рушій зараз (чи скоро) довго думатиме над цим одним викликом, і спинити його можна лише разом із потоком. */
+  deaf: boolean
+}
 
 let worker: Worker | null = null
 let seq = 0
-const pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>()
+/** Завдання по черзі: робітник тримає одні ноти, тож виконує їх одне за одним — перше тут і є поточне. */
+const pending = new Map<number, Job>()
 
 function getWorker(): Worker {
   if (worker) return worker
-  worker = new Worker(WORKER_URL)
-  worker.onmessage = (event: MessageEvent<{ id: number; error?: string }>) => {
-    const p = pending.get(event.data.id)
+  const w = new Worker(WORKER_URL)
+  w.onmessage = (event: MessageEvent<Reply>) => {
+    const reply = event.data
+    const p = pending.get(reply.id)
     if (!p) return
-    pending.delete(event.data.id)
-    if (event.data.error) p.reject(new Error(event.data.error))
-    else p.resolve(event.data)
+    if (!reply.error && p.on && !reply.done) return p.on(reply)
+    pending.delete(reply.id)
+    if (reply.error) p.reject(new Error(reply.error))
+    else p.resolve(reply)
   }
-  worker.onerror = (event) => {
+  w.onerror = (event) => {
+    if (worker !== w) return
     for (const p of pending.values()) p.reject(new Error(event.message || "Verovio не завантажився"))
     pending.clear()
-    worker?.terminate()
+    w.terminate()
     worker = null
   }
-  return worker
+  return (worker = w)
 }
 
-function call<T>(msg: Record<string, unknown>): Promise<T> {
+function send(job: Job): number {
   const id = ++seq
+  pending.set(id, job)
+  getWorker().postMessage({ ...job.msg, id })
+  return id
+}
+
+/**
+ * Завдання більше не потрібне. Розкладання великої партитури — один виклик рушія на секунди, і скасування він почує лише
+ * після нього; нові ноти чекали б. Тоді швидше завести новий потік (чверть секунди), якщо інших завдань немає.
+ */
+function abandon(id: number): void {
+  const job = pending.get(id)
+  if (!job) return
+  const running = pending.keys().next().value === id
+  pending.delete(id)
+  if (running && job.deaf && !pending.size) {
+    worker?.terminate()
+    worker = null
+  } else worker?.postMessage({ id, cmd: "cancel" })
+}
+
+function call<T>(msg: Record<string, unknown>, signal?: AbortSignal, deaf = false): Promise<T> {
   return new Promise<T>((resolve, reject) => {
-    pending.set(id, { resolve: resolve as (v: unknown) => void, reject })
-    getWorker().postMessage({ ...msg, id })
+    if (signal?.aborted) return reject(gone())
+    const id = send({ msg, resolve: resolve as (v: unknown) => void, reject, deaf })
+    signal?.addEventListener("abort", () => (abandon(id), reject(gone())), { once: true })
   })
+}
+
+const gone = () => new DOMException("Ноти вже інші", "AbortError")
+
+// ── Скільки триватиме ──
+
+/**
+ * Швидкість рушія на цьому комп'ютері, мілісекунд на тисячу знаків MEI: розкласти й намалювати. Перший раз — припущення
+ * (удвічі повільніше за Core i9), далі — з того, як було: за нею йде смужка «Готуємо ноти…» (components/nota/preparing.tsx).
+ */
+const SPEED_KEY = "nota:verovio-speed:v1"
+let speed: { layout: number; draw: number } | null = null
+
+function speeds(): { layout: number; draw: number } {
+  if (speed) return speed
+  speed = { layout: 2.6, draw: 2.3 }
+  try {
+    const v = JSON.parse(window.localStorage.getItem(SPEED_KEY) ?? "null") as typeof speed
+    if (v && v.layout > 0.1 && v.layout < 100 && v.draw > 0.1 && v.draw < 100) speed = { layout: v.layout, draw: v.draw }
+  } catch {
+    /* приватне вікно — щоразу з припущення */
+  }
+  return speed
+}
+
+function learn(what: "layout" | "draw", ms: number, chars: number): void {
+  // На малих нотах більше важить не їхній розмір, а сам запуск рушія.
+  if (chars < 150_000) return
+  const s = speeds()
+  s[what] += ((ms / chars) * 1000 - s[what]) * 0.6
+  try {
+    window.localStorage.setItem(SPEED_KEY, JSON.stringify(s))
+  } catch {
+    /* не запам'ятаємо */
+  }
+}
+
+/** Скільки мілісекунд малюватимуться ноти, у яких chars знаків MEI. */
+export function drawTime(chars: number, lines = false): number {
+  const s = speeds()
+  const once = ((s.layout + s.draw) * chars) / 1000
+  // «Рядки як у нотах»: спершу замір ширини тактів — ще одне розкладання й малювання.
+  return 60 + (lines ? once * 2 : once)
 }
 
 export type RenderOptions = {
@@ -68,7 +149,7 @@ export const LINES_MIN_SCALE = 0.7
  * у MEI. Для першого рядка враховано назву партії й розмір, для решти — ключ і ключові знаки (на скільки перший такт
  * ширший за звичайний). null — переносів немає (зменшувати нічого) або замір не вдався.
  */
-async function lineWidths(mei: string, text: Record<string, unknown>): Promise<number[] | null> {
+async function lineWidths(mei: string, text: Record<string, unknown>, signal?: AbortSignal): Promise<number[] | null> {
   const counts: number[] = []
   let n = 0
   for (const m of mei.matchAll(/<measure\b|<sb\b|<pb\b/g)) {
@@ -80,12 +161,16 @@ async function lineWidths(mei: string, text: Record<string, unknown>): Promise<n
   }
   if (n) counts.push(n)
   if (counts.length < 2) return null
-  const res = await call<{ pages: string[] }>({
-    cmd: "render",
-    data: mei,
-    // Слова й шрифт — ті самі, що в остаточному малюванні: від них залежить ширина тактів.
-    options: { ...text, breaks: "none", adjustPageWidth: true, adjustPageHeight: true, pageWidth: 100000, pageHeight: 60000, scale: 100, pageMarginLeft: 0, pageMarginRight: 0, pageMarginTop: 0, pageMarginBottom: 0, header: "none", footer: "none", breaksSmartSb: 0.66 },
-  })
+  const res = await call<{ pages: string[] }>(
+    {
+      cmd: "render",
+      data: mei,
+      // Слова й шрифт — ті самі, що в остаточному малюванні: від них залежить ширина тактів.
+      options: { ...text, breaks: "none", adjustPageWidth: true, adjustPageHeight: true, pageWidth: 100000, pageHeight: 60000, scale: 100, pageMarginLeft: 0, pageMarginRight: 0, pageMarginTop: 0, pageMarginBottom: 0, header: "none", footer: "none", breaksSmartSb: 0.66 },
+    },
+    signal,
+    drawTime(mei.length) > DEAF_MS,
+  )
   const svg = res.pages[0] ?? ""
   // У рушії ввімкнено svgHtml5: у кожного елемента й data-class="…", і class="…" — рахуємо лише class.
   // Права риска кожного такту (координати в SVG Verovio — у десятих частках одиниці).
@@ -118,6 +203,8 @@ function textOptions(opts: RenderOptions): Record<string, unknown> {
   return {
     svgViewBox: true,
     svgHtml5: true,
+    // Без відступів: на партитурі з 34 партій вони — понад половину вузлів сторінки (420 тисяч замість 170).
+    svgFormatRaw: true,
     lyricSize: opts.compact ? 5 : 4.5,
     // Помітний пробіл між словами: за звичайного (1.2) на телефоні сусідні слова зливались.
     lyricWordSpace: 1.8,
@@ -128,34 +215,125 @@ function textOptions(opts: RenderOptions): Record<string, unknown> {
 /** Скільки рядків (систем) намальовано на всіх сторінках. */
 const systemCount = (pages: string[]) => pages.reduce((n, svg) => n + svg.split(/(?<!data-)class="system"/).length - 1, 0)
 
-/** MEI → рисунки SVG: сторінки A4 (paged) або рядки нот. */
+/** Останній замір рядків: ширина вікна чи масштаб інші, а ноти ті самі — удруге не міряємо. */
+let measured: { mei: string; compact: boolean; widths: number[] | null } | null = null
+
+/**
+ * «Рядки як у нотах»: спершу зменшити ноти (до LINES_MIN_SCALE), щоб записані рядки влізли цілком. Рядок, якому не
+ * вистачить і найменшого розміру, у розрахунок не йде (переноситься сам) — інакше один довгий рядок зменшував би все.
+ * rows — скільки рядків має вийти (0 — не перевіряти).
+ */
+async function fitLines(mei: string, opts: RenderOptions, signal?: AbortSignal): Promise<{ shrink: number; rows: number }> {
+  const as = { shrink: 1, rows: 0 }
+  if (!opts.lines) return as
+  const content = opts.paged ? 2100 - 200 : Math.max(500, Math.round((opts.width * 100) / (opts.scale ?? 45))) - 40
+  if (measured?.mei !== mei || measured.compact !== !!opts.compact) measured = { mei, compact: !!opts.compact, widths: await lineWidths(mei, textOptions(opts), signal) }
+  const { widths } = measured
+  if (!widths) return as
+  // 8 % запасу: природна ширина з виміру менша, ніж потрібна рядку в остаточному розкладі (замір 26.11: рядок із
+  // 8 тактів за розрахунком влазив на 0,75, а насправді — лише на 0,70).
+  const need = widths.map((w) => content / (w * 1.08))
+  const fitting = need.filter((f) => f >= LINES_MIN_SCALE)
+  if (fitting.length) as.shrink = Math.min(1, ...fitting)
+  // Перевірка після розкладання — лише коли влізти мають усі рядки (тоді рядків має бути стільки, скільки записано).
+  if (fitting.length === need.length) as.rows = widths.length
+  return as
+}
+
+/** Скільки разів пробувати трохи менші ноти, коли записаний рядок усе ж розпався. */
+const FIT_TRIES = 4
+
+/** MEI → рисунки SVG одразу всі: сторінки A4 (paged) або рядки нот. Ноти на екран — drawMei. */
 export async function renderMei(mei: string, opts: RenderOptions): Promise<string[]> {
-  // «Рядки як у нотах»: спершу зменшити ноти (до LINES_MIN_SCALE), щоб записані рядки влізли цілком. Рядок, якому не
-  // вистачить і найменшого розміру, у розрахунок не йде (переноситься сам) — інакше один довгий рядок зменшував би все.
-  let shrink = 1
-  let verify = 0
-  if (opts.lines) {
-    const content = opts.paged ? 2100 - 200 : Math.max(500, Math.round((opts.width * 100) / (opts.scale ?? 45))) - 40
-    const widths = await lineWidths(mei, textOptions(opts))
-    if (widths) {
-      // 8 % запасу: природна ширина з виміру менша, ніж потрібна рядку в остаточному розкладі (замір 26.11: рядок із
-      // 8 тактів за розрахунком влазив на 0,75, а насправді — лише на 0,70).
-      const need = widths.map((w) => content / (w * 1.08))
-      const fitting = need.filter((f) => f >= LINES_MIN_SCALE)
-      if (fitting.length) shrink = Math.min(1, ...fitting)
-      // Перевірка після малювання — лише коли влізти мають усі рядки (тоді рядків має бути стільки, скільки записано).
-      if (fitting.length === need.length) verify = widths.length
-    }
-  }
+  let { shrink, rows } = await fitLines(mei, opts)
   for (let attempt = 0; ; attempt++) {
-    const pages = await renderOnce(mei, opts, shrink)
-    if (!verify || attempt >= 4 || shrink <= LINES_MIN_SCALE || systemCount(pages) <= verify) return pages
+    const { pages } = await call<{ pages: string[] }>({ cmd: "render", data: mei, options: options(opts, shrink) })
+    if (!rows || attempt >= FIT_TRIES || shrink <= LINES_MIN_SCALE || systemCount(pages) <= rows) return pages
+    shrink = Math.max(LINES_MIN_SCALE, shrink * 0.95)
+  }
+}
+
+export type DrawSteps = {
+  /** Котрий рядок малювати першим (за ним — решта донизу, тоді ті, що вище); типово — перший. */
+  first?: () => number
+  /** Черговий рядок нот (з нуля) із count. */
+  row: (svg: string, i: number, count: number) => void
+  /** Хід: скільки мілісекунд, за розрахунком, лишилось; рядків намальовано й усього (поки ноти розкладаються — 0 з 0). */
+  step: (left: number, done: number, count: number) => void
+}
+
+/** Одне завдання рушія довше за це — краще завести новий потік, ніж чекати, поки він почує скасування. */
+const DEAF_MS = 900
+
+/**
+ * Ноти на екран — рядок за рядком, щойно готові: партитура на 34 партії малюється секундами, і людина бачить хід і перші
+ * рядки, а не порожнє місце. Рисунки ставить на сторінку score-rows.ts.
+ */
+export async function drawMei(mei: string, opts: RenderOptions, on: DrawSteps, signal: AbortSignal): Promise<void> {
+  on.step(drawTime(mei.length, opts.lines && !(measured?.mei === mei && measured.compact === !!opts.compact)), 0, 0)
+  let { shrink, rows } = await fitLines(mei, opts, signal)
+  for (let attempt = 0; ; attempt++) {
+    const any = !rows || attempt >= FIT_TRIES || shrink <= LINES_MIN_SCALE
+    if (await drawOnce(mei, options(opts, shrink), any ? Infinity : rows, on, signal)) return
     // Якийсь записаний рядок усе ж розпався — ще трохи менші ноти.
     shrink = Math.max(LINES_MIN_SCALE, shrink * 0.95)
   }
 }
 
-async function renderOnce(mei: string, opts: RenderOptions, shrink: number): Promise<string[]> {
+/** false — рядків вийшло більше за most: нічого не намальовано. */
+function drawOnce(mei: string, options: Record<string, unknown>, most: number, on: DrawSteps, signal: AbortSignal): Promise<boolean> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) return reject(gone())
+    const chars = mei.length
+    const { layout, draw } = speeds()
+    on.step(60 + ((layout + draw) * chars) / 1000, 0, 0)
+    let count = 0
+    /** Скільки триватиме рядок: за розрахунком і як було досі. */
+    let planned = 0
+    const took: number[] = []
+    let last = 0
+    const job: Job = {
+      msg: { cmd: "draw", data: mei, options, first: on.first?.() ?? 0 },
+      deaf: (layout * chars) / 1000 > DEAF_MS,
+      reject,
+      resolve: (r) => {
+        learn("draw", (r as Reply).ms ?? 0, chars)
+        resolve(true)
+      },
+      on: (r) => {
+        if (r.laid !== undefined) {
+          job.deaf = false
+          learn("layout", r.ms ?? 0, chars)
+          if (r.laid > most) {
+            abandon(id)
+            return resolve(false)
+          }
+          count = r.laid
+          last = performance.now()
+          // Комп'ютер зараз швидший чи повільніший, ніж гадали, — малюватиме так само.
+          const pace = Math.min(4, Math.max(0.25, (r.ms ?? 0) / ((layout * chars) / 1000)))
+          planned = ((draw * chars) / 1000 / count) * pace
+          on.step(planned * count, 0, count)
+        } else if (r.svg !== undefined && r.row !== undefined) {
+          on.row(r.svg, r.row, count)
+          const now = performance.now()
+          const done = took.push(now - last)
+          last = now
+          // Рядки малюються нерівно (перший під довгою октавною лінією — секунду, решта — по 20 мс), тож за темп — рядок,
+          // посередній за тривалістю, а не середнє; що більше намальовано, то менше важить розрахунок.
+          const usual = took.slice().sort((a, b) => a - b)[done >> 1]
+          const sure = done / (done + 6)
+          on.step((count - done) * (usual * sure + planned * (1 - sure)), done, count)
+        }
+      },
+    }
+    const id = send(job)
+    signal.addEventListener("abort", () => (abandon(id), reject(gone())), { once: true })
+  })
+}
+
+/** Налаштування рушія для цих нот; shrink — на скільки зменшено ноти («Рядки як у нотах»). */
+function options(opts: RenderOptions, shrink: number): Record<string, unknown> {
   const scale = Math.round((opts.scale ?? 45) * shrink)
   // Verovio міряє сторінку у своїх одиницях: ширина / масштаб * 100.
   const pageWidth = Math.max(500, Math.round((opts.width * 100) / scale))
@@ -201,8 +379,7 @@ async function renderOnce(mei: string, opts: RenderOptions, shrink: number): Pro
   Object.assign(options, textOptions(opts))
   options.spacingSystem = spacing
   options.justifyVertically = false
-  const res = await call<{ pages: string[] }>({ cmd: "render", data: mei, options })
-  return res.pages
+  return options
 }
 
 /** Прогріти рушій заздалегідь (поки людина читає сторінку). */

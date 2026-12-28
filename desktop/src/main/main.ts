@@ -17,9 +17,7 @@ import { randomUUID } from "node:crypto"
 import { CH, type AddonResult, type AddonView, type Boot, type DocStatePayload, type RecognizeReply, type ExportRequest, type FilePayload, type Lang, type PrintRequest, type SaveRequest } from "../shared/ipc"
 import { systemLang, translator, type Tr } from "./i18n"
 import { loadSettings, saveSettings, writeFileSafe, type Settings } from "./settings"
-import { addonNews, addonSoundFile, initAddons, installAddon, installedOverlays, listAddons, markKnown, recognitionModule, removeAddon } from "./addons"
-import { BUNDLED_OVERLAYS, BUNDLED_SOUNDS, RENAMED_FILES } from "./bundled"
-import { mergeOverlays } from "./overlays"
+import { addonNews, addonSoundFile, initAddons, installRecognition, installSounds, listAddons, markKnown, recognitionModule, removeAddon, soundsState } from "./addons"
 import { cancelLocal, localOmrSupported, pdfTextLayer, recognizeLocal } from "./omr"
 import { exactReady, readExact, stopExact } from "./scan"
 import { canSelfInstall, cleanPartial, download, fetchLatest, hasPending, installedByPkg, installOnQuit, newer, type UpdateInfo } from "./updater"
@@ -603,23 +601,6 @@ const MIME: Record<string, string> = {
   ".txt": "text/plain; charset=utf-8",
 }
 
-/** Вбудовані інструменти — рядками вікна «Доповнення», зі справжнім розміром файлів. */
-async function bundledSounds(): Promise<AddonView[]> {
-  return Promise.all(
-    BUNDLED_SOUNDS.map(async (b) => {
-      const sizes = await Promise.all(
-        b.files.map((f) =>
-          stat(join(RENDERER, b.dir ?? "soundfonts", f))
-            .then((x) => x.size)
-            .catch(() => 0),
-        ),
-      )
-      const size = sizes.reduce((a, x) => a + x, 0)
-      return { id: `builtin:${b.id}`, kind: "sounds" as const, title: b.title, purpose: b.purpose, download: 0, disk: size, installed: true, installedDisk: size, update: false, available: false, builtin: true }
-    }),
-  )
-}
-
 function registerProtocol() {
   protocol.handle("app", async (req) => {
     const url = new URL(req.url)
@@ -630,14 +611,16 @@ function registerProtocol() {
       return html ? new Response(html, { headers: { "content-type": MIME[".html"] } }) : new Response("Gone", { status: 404 })
     }
     if (p === "/" || p === "") p = "/index.html"
-    // Звуки: список живих інструментів — із самої програми й зі встановлених доповнень (для однієї програми — новіший
-    // запис, mergeOverlays); файли — спершу з доповнень (у вбудованих і встановлених назви файлів різні: -vN).
-    if (p === "/soundfonts/overlays.json") {
-      return Response.json(mergeOverlays(installedOverlays(), BUNDLED_OVERLAYS, RENAMED_FILES), { headers: { "cache-control": "no-cache" } })
+    // Звуків у самій програмі немає: усі — з бібліотеки, яку людина завантажила (addons.ts). Чим що грає — soundsState;
+    // ті самі переліки, що дає сайт, — для перевірок і для сторінки, що питає по-старому.
+    if (p === "/soundfonts/overlays.json") return Response.json((await soundsState()).overlays, { headers: { "cache-control": "no-cache" } })
+    if (p === "/live/index.json") {
+      const packs = (await soundsState()).live.filter((l) => l.here).map((l) => basename(l.url))
+      return Response.json({ packs: [...new Set(packs)] }, { headers: { "cache-control": "no-cache" } })
     }
-    if (p.startsWith("/soundfonts/")) {
-      const extra = addonSoundFile(p.slice("/soundfonts/".length))
-      if (extra) return new Response(new Uint8Array(await readFile(extra)), { headers: { "content-type": "application/octet-stream", "cache-control": "no-cache" } })
+    if (p.startsWith("/soundfonts/") || p.startsWith("/live/")) {
+      const sound = addonSoundFile(basename(p))
+      if (sound) return new Response(new Uint8Array(await readFile(sound)), { headers: { "content-type": "application/octet-stream", "cache-control": "no-cache" } })
     }
     const file = resolve(RENDERER, `.${p}`)
     if (!file.startsWith(RENDERER + sep)) return new Response("Forbidden", { status: 403 })
@@ -768,29 +751,34 @@ function registerIpc() {
   })
 
   // ── Доповнення ──
-  ipcMain.handle(CH.addonsList, async () => {
-    const list = await listAddons(SITE)
-    return { ...list, addons: [...list.addons, ...(await bundledSounds())] }
-  })
+  ipcMain.handle(CH.soundsState, () => soundsState())
+  ipcMain.handle(CH.addonsList, () => listAddons(SITE))
   ipcMain.handle(CH.addonsInstall, async (e, ids: unknown) => {
     const list = Array.isArray(ids) ? ids.filter((x): x is string => typeof x === "string") : []
     const results: AddonResult[] = []
+    // Те саме вікно чи інше вже завантажує — друге завантаження писало б у ті самі файли.
+    if (addonsAbort) return list.map((id) => ({ id, error: t("Інше завантаження ще не закінчилось") }))
     addonsAbort = new AbortController()
     const signal = addonsAbort.signal
+    // Файл приходить тисячами шматків — сторінці досить кількох разів на секунду.
+    const told = new Map<string, number>()
+    const tell = (id: string, share: number, all: number) => {
+      const now = Date.now()
+      if (share < 1 && now - (told.get(id) ?? 0) < 150) return
+      told.set(id, now)
+      if (!e.sender.isDestroyed()) e.sender.send(CH.addonsProgress, { id, share, all })
+      progress(all)
+    }
     try {
-      for (const id of list) {
-        if (signal.aborted) {
-          results.push({ id, error: t("Скасовано") })
-          continue
-        }
+      const sounds = list.filter((id) => id.startsWith("sounds:")).map((id) => id.slice("sounds:".length))
+      if (sounds.length) results.push(...(await installSounds(SITE, sounds, tell, signal)))
+      if (list.includes("recognition")) {
         try {
-          await installAddon(SITE, id, (share) => {
-            if (!e.sender.isDestroyed()) e.sender.send(CH.addonsProgress, { id, share })
-            progress(share)
-          }, signal)
-          results.push({ id })
+          if (signal.aborted) throw new Error("Скасовано")
+          await installRecognition(SITE, (share) => tell("recognition", share, share), signal)
+          results.push({ id: "recognition" })
         } catch (err) {
-          results.push({ id, error: signal.aborted ? t("Скасовано") : (err as Error).message })
+          results.push({ id: "recognition", error: signal.aborted ? "Скасовано" : (err as Error).message })
         }
       }
     } finally {
@@ -798,7 +786,7 @@ function registerIpc() {
       progress(-1)
       addonsChanged()
     }
-    return results
+    return results.map((r) => (r.error ? { ...r, error: t(r.error) } : r))
   })
   ipcMain.handle(CH.addonsRemove, async (_e, id: unknown) => {
     if (typeof id !== "string") return
@@ -907,7 +895,7 @@ function registerIpc() {
 
 let addonsAbort: AbortController | null = null
 
-/** Набори звуків змінилися — кожне вікно оновить список живих інструментів. */
+/** Набори звуків змінилися — кожне вікно прочитає, чим тепер грати. */
 function addonsChanged() {
   for (const d of docs.values()) if (!d.win.isDestroyed()) d.win.webContents.send(CH.addonsChanged)
 }
@@ -1359,6 +1347,9 @@ function testGap(): number | undefined {
   return !app.isPackaged && Number.isFinite(v) && v >= 0 && process.env.NOTA_UPDATE_GAP_MS !== undefined ? v : undefined
 }
 
+/** Назва доповнення мовою програми: каталог має всі три, решту перекладає словник. */
+const titleOf = (a: AddonView): string => a.title[lang] || t(a.title.uk)
+
 /** Сама перевірка: нова версія (не частіше, ніж раз на годину) і раз на добу — доповнення. */
 async function periodicCheck() {
   const addons = addonsDue(settings, Date.now())
@@ -1370,17 +1361,24 @@ async function periodicCheck() {
 }
 
 /**
- * Раз на добу (разом з оновленням програми): чи є на сайті оновлення встановлених доповнень
- * або нові набори звуків. Є — питаємо, чи показати «Доповнення»; нічого не качаємо без згоди.
+ * Раз на добу (разом з оновленням програми): чи є в бібліотеці новіші записи встановлених інструментів
+ * або нові інструменти. Є — питаємо, чи показати «Доповнення»; нічого не качаємо без згоди.
  */
 async function checkAddonNews() {
   if (!app.isPackaged && !process.env.NOTA_ADDONS_CHECK) return
   const { updates, fresh } = await addonNews(SITE).catch(() => ({ updates: [], fresh: [] }))
   if (!updates.length && !fresh.length) return
+  // «Пізніше» — то не «щодня»: про те саме нагадуємо раз на тиждень, про щось новіше — одразу.
+  const key = [...updates, ...fresh].map((a) => `${a.id} ${a.date ?? ""}`).sort().join("\n")
+  if (settings.addonNews?.key === key && Date.now() - settings.addonNews.at < 7 * 24 * 3600_000) return
+  settings.addonNews = { key, at: Date.now() }
+  void saveSettings(settings)
   const lines = [
-    ...updates.map((a) => `• ${t(a.title)} — ${t("оновлення")}`),
-    ...fresh.map((a) => `• ${t(a.title)} — ${t("нове")}`),
+    ...updates.map((a) => `• ${titleOf(a)} — ${t("оновлення")}`),
+    ...fresh.map((a) => `• ${titleOf(a)} — ${t("нове")}`),
   ]
+  // Перелік буває довгим (усе оновилось разом) — вікно з ним не вмістилося б на екран.
+  if (lines.length > 12) lines.splice(11, lines.length - 11, t("…і ще {a}", { a: lines.length - 11 }))
   const parent = focusedDoc()?.win
   const o: Electron.MessageBoxOptions = {
     type: "info",
@@ -1388,7 +1386,7 @@ async function checkAddonNews() {
     defaultId: 0,
     cancelId: 1,
     noLink: true,
-    message: updates.length ? t("Є оновлення доповнень Nota") : t("На сайті з'явилися нові доповнення"),
+    message: updates.length ? t("Є оновлення доповнень Nota") : t("З'явилися нові інструменти"),
     detail: [...lines, "", t("Що це й скільки займає — у вікні «Доповнення». Без вашої згоди нічого не завантажується.")].join("\n"),
   }
   const r = parent ? await dialog.showMessageBox(parent, o) : await dialog.showMessageBox(o)
@@ -1482,7 +1480,7 @@ void app.whenReady().then(async () => {
   if (await useSoftwareInVirtualMachine()) return
   lang = settings.lang ?? systemLang()
   t = translator(lang)
-  await initAddons({ overlays: BUNDLED_OVERLAYS, renamed: RENAMED_FILES })
+  await initAddons()
   registerProtocol()
   registerIpc()
   buildMenu()
@@ -1497,17 +1495,19 @@ void app.whenReady().then(async () => {
   const files = [...pendingFiles.splice(0), ...filesFromArgv(process.argv, process.cwd())]
   if (files.length) await openPaths(files)
   if (docs.size === 0) createWindow()
-  // Перший запуск після встановлення — одразу вікно «Доповнення»: що ще можна завантажити.
-  if (!settings.addonsOffered) {
+  // Перший запуск — одразу вікно «Доповнення»: звуки тепер завантажуються окремо. Так само після оновлення з версії,
+  // що мала їх у собі (до 1.0.36): вона це вікно вже показувала, але тоді звуки були в самій програмі.
+  if (!settings.libraryOffered) {
     const first = [...docs.values()][0]
     if (first) first.boot.showAddons = true
     settings.addonsOffered = true
+    settings.libraryOffered = true
     void saveSettings(settings)
   }
   ready = true
   void cleanPartial()
   // Нова версія — під час запуску (раз на годину) і кожні 3 години, поки програма відкрита (update-policy.ts);
-  // доповнення й набори звуків — раз на добу.
+  // доповнення й бібліотека інструментів — раз на добу.
   setTimeout(() => {
     void periodicCheck()
     setInterval(() => void periodicCheck(), Number(process.env.NOTA_UPDATE_EVERY_MS) > 0 && !app.isPackaged ? Number(process.env.NOTA_UPDATE_EVERY_MS) : UPDATE_EVERY_MS)

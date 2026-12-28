@@ -1,13 +1,14 @@
 // Записати, що програма справді грає: відкрити ноти в самій програмі, натиснути «Грати» й записати звук із виходу
 // двигуна — усе, що йде в динаміки (після залу й присутності), без мікрофона, у WAV. Окрема тека даних;
-// доповнення — ті, що вже встановлені. Заодно — які банки звуку програма справді завантажила і чи встигає звук.
+// доповнення — копія тих, що вже встановлені. Заодно — які банки звуку програма справді завантажила і чи встигає звук.
 //   NOTA_APP=…/Nota.app/Contents/MacOS/Nota node scripts/play-capture.mjs <ноти.nota> <вихід.wav> [секунд]
 import { _electron as electron } from "playwright-core"
-import { existsSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs"
-import { homedir, tmpdir } from "node:os"
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
 import { basename, dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { spawnSync } from "node:child_process"
+import { copyAddons, withSounds } from "./test-env.mjs"
 
 const DESK = dirname(dirname(fileURLToPath(import.meta.url)))
 const file = resolve(process.argv[2] || "")
@@ -17,9 +18,8 @@ if (!existsSync(file)) throw new Error("вкажіть файл нот")
 const TMP = mkdtempSync(join(tmpdir(), "nota-capture-"))
 const userData = join(TMP, "user-data")
 mkdirSync(userData, { recursive: true })
-writeFileSync(join(userData, "settings.json"), JSON.stringify({ lang: "uk", recent: [], addonsOffered: true }))
-const real = join(homedir(), "Library", "Application Support", "Nota", "addons")
-if (existsSync(real)) symlinkSync(real, join(userData, "addons"))
+writeFileSync(join(userData, "settings.json"), JSON.stringify({ lang: "uk", recent: [], addonsOffered: true, libraryOffered: true }))
+copyAddons(userData)
 const t0 = Date.now()
 const log = (...a) => console.log(`[${String(Math.round((Date.now() - t0) / 1000)).padStart(5)} с]`, ...a)
 
@@ -28,7 +28,7 @@ const app = await electron.launch({
   executablePath: packaged || join(DESK, "node_modules/electron/dist", process.platform === "darwin" ? "Electron.app/Contents/MacOS/Electron" : "electron"),
   args: ["--no-sandbox", `--user-data-dir=${userData}`, ...(packaged ? [] : [DESK])],
   cwd: DESK,
-  env: { ...process.env, NOTA_DEBUG: "1" },
+  env: withSounds(),
 })
 app.process().stderr.on("data", (b) => log("main!", String(b).trim().slice(0, 400)))
 const win = await app.firstWindow()

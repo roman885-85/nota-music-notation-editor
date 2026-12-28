@@ -1,66 +1,50 @@
 /**
- * Доповнення програми: живі інструменти їдуть у ній самій (bundled.ts), а решту людина вибирає
- * сама у вікні «Доповнення» — з розміром і поясненням, навіщо це:
+ * Доповнення програми. У ній самій — редактор; звуки й розпізнавання людина завантажує сама — у вікні «Доповнення» чи
+ * просто з програвача, з розміром і поясненням, навіщо це:
  *
- *  - звуки, яких ця версія ще не має: попередні записи на вибір і нові інструменти, що з'явились після випуску, —
- *    ті самі файли, що грає сайт (/soundfonts/…), список і контрольні суми — /api/nota/sounds;
+ *  - інструменти — записи справжніх інструментів, по набору на інструмент (library.ts). Перелік — не в програмі, а в
+ *    каталозі library.json поруч із самими файлами, у випуску «library» на GitHub (tools/library): новий чи кращий запис
+ *    з'являється тут без нової версії програми. Не відповідає GitHub — ті самі файли дає сайт церкви;
  *  - «Розпізнавання без інтернету» — Audiveris і мови (omr.ts), архів із релізу програми на
  *    GitHub через сайт (/api/nota-desktop/latest → modules), і Java — окремим архівом звідти ж
  *    (→ java), лише якщо на комп'ютері немає своєї підходящої (java.ts).
  *
- * Нічого не качається без згоди. Раз на добу програма звіряє встановлене із сайтом і, якщо
- * з'явилися оновлення чи нові набори, пропонує їх (main.ts). Усе лежить у <userData>/addons:
- *   sounds/<файл>.sf3, recognition/<версія>/{app,tessdata}, java/<версія>/bin/java, state.json.
+ * Нічого не качається без згоди. Раз на добу програма звіряє встановлене з каталогом і, якщо
+ * з'явилися оновлення чи нові інструменти, пропонує їх (main.ts). Усе лежить у <userData>/addons:
+ *   sounds/<файл>.sf3|.nlp, recognition/<версія>/{app,tessdata}, java/<версія>/bin/java, state.json.
  */
 
 import { app, net } from "electron"
 import { existsSync } from "node:fs"
-import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises"
+import { mkdir, readdir, readFile, rename, rm, stat, statfs, writeFile } from "node:fs/promises"
 import { join } from "node:path"
+import { itemPrograms, parseLibrary, type Library, type LibraryFile, type LibraryLive, type LibraryText } from "@/lib/nota/sound-library"
+import { SOUND_PACKS } from "@/lib/nota/instruments"
+import type { AddonResult, AddonView, SoundsState } from "../shared/ipc"
+import snapshot from "../../../tools/library/library.json"
 import { findSystemJava, javaInfo, MIN_JAVA } from "./java"
+import { adopt, dropOld, installedItem, lacking, pageItems, playing, unused, views, type SoundState } from "./library"
 import { localOmrSupported, MAC_OMR_MIN, omrReady, type OmrModule } from "./omr"
-import { filesBesideBundled } from "./overlays"
 import { untarGz } from "./untar"
 import { downloadFile, fetchLatest, userAgent, type UpdateFile } from "./updater"
 
-export type AddonKind = "sounds" | "recognition"
+/** Випуск бібліотеки: каталог і файли. NOTA_LIBRARY — лише для перевірки незібраної програми. */
+const LIBRARY = (!app.isPackaged && process.env.NOTA_LIBRARY) || "https://github.com/roman885-85/nota-music-notation-editor/releases/download/library"
 
-export type Addon = {
-  id: string
-  kind: AddonKind
-  title: string
-  purpose: string
-  /** Скільки завантажити (для оновлення — лише змінене). */
-  download: number
-  /** Скільки займе на диску. */
-  disk: number
-  installed: boolean
-  /** Скільки займає зараз. */
-  installedDisk: number
-  /** Встановлене, а на сайті новіше. */
-  update: boolean
-  /** Є на сайті (а не лише в кеші, коли немає інтернету). */
-  available: boolean
-  /** Пояснення до розміру (наприклад, що Java вже є на комп'ютері). */
-  note?: string
-  /** Числа для пояснення: {v} — версія Java чи macOS. */
-  noteVars?: { v: number }
-  /** Набір звуків: які інструменти в ньому (номери lib/nota/instruments.ts). */
-  programs?: number[]
-}
-
-type SoundsPack = { id: string; title: string; purpose: string; files: { name: string; size: number; sha256: string }[]; overlays: { program: number; file: string }[] }
 type RecognitionInfo = UpdateFile & { version: string }
 /** Java доповнення: своя (завантажена, версія) чи та, що вже була на комп'ютері (шлях). */
 type JavaChoice = { own?: string; system?: string }
 
-type State = {
-  sounds: Record<string, { files: Record<string, string>; overlays: { program: number; file: string }[] }>
+type State = SoundState & {
   recognition?: { version: string; java: JavaChoice }
-  /** Доповнення, про які людина вже знає (щоб про новий набір сказати лише раз). */
+  /** Доповнення, про які людина вже знає (щоб про нове сказати лише раз). */
   known: string[]
-  /** Остання відповідь сайту — щоб показати список і без інтернету. */
-  cache?: { packs: SoundsPack[]; recognition?: RecognitionInfo; java?: RecognitionInfo }
+  /** Людина вже бачила список інструментів: відтоді те, чого в ньому не було, — «нове». */
+  seen?: boolean
+  /** Каталог бібліотеки з останньої відповіді — щоб показати список і без інтернету. */
+  catalog?: unknown
+  /** Остання відповідь сайту про розпізнавання. packs — набори звуків до 1.0.36: звідти назви завантаженого раніше. */
+  cache?: { packs?: { id: string; title: string }[]; recognition?: RecognitionInfo; java?: RecognitionInfo }
 }
 
 const root = () => join(app.getPath("userData"), "addons")
@@ -84,39 +68,44 @@ function localJava(): Promise<string | null> {
 
 let state: State | null = null
 
-/** Записи, що їдуть у самій програмі (bundled.ts BUNDLED_OVERLAYS), і файли, що переїхали, — їх у наборах не пропонуємо. */
-let bundled: { overlays: { program: number; url: string }[]; renamed: Record<string, string> } = { overlays: [], renamed: {} }
+/**
+ * Записи просто з репозиторію (public/soundfonts, public/live) — лише для перевірок незібраної програми: усе, що там
+ * лежить, вважається завантаженим (desktop/scripts/test-env.mjs).
+ */
+const REPO_SOUNDS = app.isPackaged ? "" : (process.env.NOTA_SOUNDS ?? "")
 
-/** Набір без записів, які ця програма вже має (null — нічого нового в ньому немає). */
-function besideBundled(p: SoundsPack): SoundsPack | null {
-  const keep = filesBesideBundled(p.overlays, bundled.overlays, bundled.renamed)
-  const files = p.files.filter((f) => keep.has(f.name))
-  return files.length ? { ...p, files, overlays: p.overlays.filter((o) => keep.has(o.file)) } : null
+/** Де лежить файл звуку (null — його немає). */
+function soundPath(name: string): string | null {
+  const places = [join(soundsDir(), name), ...(REPO_SOUNDS ? [join(REPO_SOUNDS, name.endsWith(".nlp") ? "live" : "soundfonts", name)] : [])]
+  return places.find((p) => existsSync(p)) ?? null
 }
-
-/** Ті самі інструменти тими самими файлами — у якому б порядку сайт їх не назвав. */
-const sameOverlays = (a: SoundsPack["overlays"], b: SoundsPack["overlays"]) => {
-  const key = (l: SoundsPack["overlays"]) => l.map((o) => `${o.program} ${o.file}`).sort().join("\n")
-  return key(a) === key(b)
-}
+const hasSound = (name: string) => soundPath(name) !== null
 
 async function load(): Promise<State> {
   if (state) return state
   try {
     state = JSON.parse(await readFile(stateFile(), "utf8")) as State
-    state.sounds ??= {}
-    state.known ??= []
   } catch {
-    state = { sounds: {}, known: [] }
+    state = { library: {}, sounds: {}, known: [] }
   }
+  state.library ??= {}
+  state.sounds ??= {}
+  state.known ??= []
   return state
 }
 
-async function save() {
-  if (!state) return
-  await mkdir(root(), { recursive: true })
-  await writeFile(`${stateFile()}.tmp`, JSON.stringify(state))
-  await rename(`${stateFile()}.tmp`, stateFile())
+let saving: Promise<void> = Promise.resolve()
+/** Записати стан. По черзі: набори завантажуються разом і закінчуються, коли котрий. */
+function save(): Promise<void> {
+  saving = saving
+    .catch(() => {})
+    .then(async () => {
+      if (!state) return
+      await mkdir(root(), { recursive: true })
+      await writeFile(`${stateFile()}.tmp`, JSON.stringify(state))
+      await rename(`${stateFile()}.tmp`, stateFile())
+    })
+  return saving
 }
 
 async function sizeOf(path: string): Promise<number> {
@@ -131,69 +120,217 @@ async function sizeOf(path: string): Promise<number> {
   }
 }
 
-/** Що пропонує сайт зараз (без інтернету — з кешу). */
-type Offer = { packs: SoundsPack[]; recognition?: RecognitionInfo; java?: RecognitionInfo; soundsOnline: boolean; recognitionOnline: boolean; online: boolean }
+// ── Каталог інструментів ────────────────────────────────────────────────────
 
-async function fetchSounds(site: string): Promise<SoundsPack[]> {
-  const res = await net.fetch(`${site}/api/nota/sounds`, { headers: { "User-Agent": userAgent() }, cache: "no-store" })
-  if (!res.ok) throw new Error(`HTTP ${res.status}`)
-  const raw = (await res.json()) as { packs?: SoundsPack[] }
-  return (raw.packs ?? []).filter(
-    (p) => typeof p.id === "string" && /^[\w-]+$/.test(p.id) && Array.isArray(p.files) && p.files.every((f) => /^[\w.-]+\.(sf2|sf3|wav)$/i.test(f.name) && /^[0-9a-f]{64}$/.test(f.sha256)),
-  )
+let catalog: Library | null = null
+/** Каталог, який знаємо без мережі: з останньої відповіді чи той, з яким зібрано програму, — новіший із двох. */
+function library(): Library {
+  if (catalog) return catalog
+  const own = parseLibrary(snapshot)
+  const last = parseLibrary(state?.catalog)
+  if (!own && !last) throw new Error("немає каталогу інструментів")
+  catalog = !own || (last && last.date >= own.date) ? last! : own
+  return catalog
 }
 
-/** Що пропонує сайт зараз. Звуки й розпізнавання — окремо: одне недоступне — інше працює; без інтернету — з кешу. */
+/** Каталог, як він є зараз; false — немає зв'язку, лишається той, що був. */
+async function refreshLibrary(site: string): Promise<boolean> {
+  const s = await load()
+  let reached = false
+  // Сайт — запас: GitHub подекуди закритий, а ті самі файли лежать і там.
+  for (const url of [`${LIBRARY}/library.json`, `${site}/soundfonts/library.json`]) {
+    try {
+      const res = await net.fetch(url, { headers: { "User-Agent": userAgent() }, cache: "no-store", signal: AbortSignal.timeout(20_000) })
+      reached = true
+      if (!res.ok) continue
+      const raw: unknown = await res.json()
+      const next = parseLibrary(raw)
+      if (!next) continue
+      catalog = next
+      s.catalog = raw
+      await settle()
+      return true
+    } catch {
+      // наступна адреса
+    }
+  }
+  return reached
+}
+
+/** Звести стан із каталогом: що вже лежить на диску — встановлене, що більше не потрібне — стерти. */
+async function settle(): Promise<void> {
+  const s = await load()
+  // Записи репозиторію (перевірки) — ніби завантажені щойно.
+  if (REPO_SOUNDS) for (const f of library().items.flatMap((i) => i.files)) if (hasSound(f.name)) (s.loose ??= {})[f.name] = f.sha256
+  adopt(library(), s, hasSound)
+  const old = dropOld(s)
+  await save()
+  await eraseSounds(old)
+}
+
+async function eraseSounds(names: string[]): Promise<void> {
+  for (const n of names) await rm(join(soundsDir(), n), { force: true }).catch(() => {})
+}
+
+/** Вільне місце на диску, байтів (null — система не сказала). */
+async function freeSpace(): Promise<number | null> {
+  try {
+    await mkdir(soundsDir(), { recursive: true })
+    const f = await statfs(soundsDir())
+    return f.bavail * f.bsize
+  } catch {
+    return null
+  }
+}
+
+const placesOf = (site: string, name: string) => [`${LIBRARY}/${encodeURIComponent(name)}`, `${site}/${name.endsWith(".nlp") ? "live" : "soundfonts"}/${encodeURIComponent(name)}`]
+
+/** Один файл бібліотеки: з GitHub, а не вийде — із сайту. */
+async function fetchSound(site: string, f: LibraryFile, onProgress: (share: number) => void, signal: AbortSignal): Promise<void> {
+  let last: unknown = null
+  for (const url of placesOf(site, f.name)) {
+    try {
+      await downloadFile({ ...f, url }, join(soundsDir(), f.name), onProgress, signal, { tries: 3 })
+      return
+    } catch (err) {
+      if (signal.aborted) throw err
+      last = err
+    }
+  }
+  throw last
+}
+
+/** Скільки файлів качати разом: наборів багато, файли невеликі — по одному довше чекали б на відповіді, ніж качали. */
+const AT_ONCE = 3
+
+/**
+ * Завантажити набори бібліотеки. Основний набір (без нього не грає нічого) додається сам. Кожен набір стає
+ * встановленим, щойно готові всі його файли: скасували чи обірвався зв'язок — уже завантажене лишається.
+ */
+export async function installSounds(site: string, ids: string[], onProgress: (id: string, share: number, all: number) => void, signal: AbortSignal): Promise<AddonResult[]> {
+  const s = await load()
+  const online = await refreshLibrary(site)
+  const base = library().items.find((i) => i.base)
+  const want = [...new Set([...(base && !s.library[base.id] ? [base.id] : []), ...ids])]
+  const results = new Map<string, AddonResult>(want.map((id) => [id, { id: `sounds:${id}` }]))
+  const jobs = want.flatMap((id) => {
+    const item = library().items.find((i) => i.id === id)
+    if (!item) {
+      results.set(id, { id: `sounds:${id}`, error: "Цього набору в бібліотеці вже немає" })
+      return []
+    }
+    const files = lacking(item, s, hasSound)
+    return [{ item, files, left: files.length, total: files.reduce((n, f) => n + f.size, 0), got: new Map<string, number>(), failed: null as string | null }]
+  })
+  const total = jobs.reduce((n, j) => n + j.total, 0)
+  if (total > 0 && !online) return want.map((id) => ({ id: `sounds:${id}`, error: "Немає зв'язку з бібліотекою — спробуйте, коли буде інтернет" }))
+  const free = await freeSpace()
+  if (free !== null && free < total + 200e6) return want.map((id) => ({ id: `sounds:${id}`, error: "На диску замало місця" }))
+  const all = () => (total ? jobs.reduce((n, j) => n + [...j.got.values()].reduce((a, b) => a + b, 0), 0) / total : 1)
+  const finish = async (j: (typeof jobs)[number]) => {
+    const { item } = j
+    const before = s.library[item.id]
+    s.library[item.id] = installedItem(item)
+    for (const f of item.files) delete s.loose?.[f.name]
+    if (!s.known.includes(`sounds:${item.id}`)) s.known.push(`sounds:${item.id}`)
+    // Записи, які цей набір замінив: його ж попередня версія й завантажене старішою програмою.
+    const old = [...unused(Object.keys(before?.files ?? {}), s), ...dropOld(s)]
+    await save()
+    await eraseSounds(old)
+    onProgress(`sounds:${item.id}`, 1, all())
+  }
+  for (const j of jobs) if (!j.files.length) await finish(j)
+  const queue = jobs.flatMap((j) => j.files.map((f) => ({ j, f })))
+  const worker = async () => {
+    for (;;) {
+      const next = queue.shift()
+      if (!next) return
+      const { j, f } = next
+      if (signal.aborted || j.failed) continue
+      try {
+        await fetchSound(site, f, (x) => {
+          j.got.set(f.name, x * f.size)
+          onProgress(`sounds:${j.item.id}`, [...j.got.values()].reduce((a, b) => a + b, 0) / j.total, all())
+        }, signal)
+        ;(s.loose ??= {})[f.name] = f.sha256
+        if (--j.left === 0) await finish(j)
+      } catch (err) {
+        j.failed = signal.aborted ? "Скасовано" : (err as Error).message
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: AT_ONCE }, worker))
+  for (const j of jobs) if (j.left > 0 || j.failed) results.set(j.item.id, { id: `sounds:${j.item.id}`, error: j.failed ?? "Скасовано" })
+  return [...results.values()]
+}
+
+/** Чим грає сторінка і чого бракує — без мережі, з того, що вже знаємо. */
+export async function soundsState(): Promise<SoundsState> {
+  const s = await load()
+  const lib = library()
+  const now = playing(s, hasSound)
+  const here = new Set(now.live.map((l) => l.program))
+  const live = [
+    ...now.live.map((l) => ({ ...liveView(l), here: true })),
+    ...lib.items.flatMap((i) => i.live ?? []).filter((l) => !here.has(l.program)).map((l) => ({ ...liveView(l), here: false })),
+  ]
+  return { overlays: now.overlays, live, items: pageItems(lib, s, hasSound), instruments: lib.instruments ?? [] }
+}
+
+const liveView = ({ program, file, inst, gain, lo, hi, groups, reach }: LibraryLive) => ({ program, inst, url: `/live/${file}`, gain, lo, hi, ...(groups ? { groups } : {}), ...(reach !== undefined ? { reach } : {}) })
+
+// ── Розпізнавання ───────────────────────────────────────────────────────────
+
+/** Що пропонує сайт для розпізнавання (без інтернету — з кешу). */
+type Offer = { recognition?: RecognitionInfo; java?: RecognitionInfo; recognitionOnline: boolean }
+
 async function fetchOffer(site: string): Promise<Offer> {
   const s = await load()
-  const [sounds, latest] = await Promise.all([fetchSounds(site).catch(() => null), fetchLatest(site).catch(() => null)])
-  const offer: Offer = {
-    packs: sounds ?? s.cache?.packs ?? [],
-    recognition: latest ? latest.module : s.cache?.recognition,
-    java: latest ? latest.java : s.cache?.java,
-    soundsOnline: !!sounds,
-    recognitionOnline: !!latest,
-    online: !!sounds || !!latest,
-  }
-  if (sounds || latest) {
-    s.cache = { packs: offer.packs, recognition: offer.recognition, java: offer.java }
+  const latest = await fetchLatest(site).catch(() => null)
+  if (latest) {
+    s.cache = { ...s.cache, recognition: latest.module, java: latest.java }
     await save()
   }
-  return { ...offer, packs: offer.packs.map(besideBundled).filter((p): p is SoundsPack => !!p) }
+  return { recognition: latest ? latest.module : s.cache?.recognition, java: latest ? latest.java : s.cache?.java, recognitionOnline: !!latest }
 }
 
-function packUrl(site: string, name: string) {
-  return `${site}/soundfonts/${encodeURIComponent(name)}`
-}
+const same = (uk: string): LibraryText => ({ uk, ru: "", en: "" })
 
-/** Список доповнень для вікна: набори звуків і розпізнавання, з розмірами й станом. */
-export async function listAddons(site: string): Promise<{ addons: Addon[]; online: boolean }> {
+/** Список доповнень для вікна: інструменти й розпізнавання, з розмірами й станом. */
+export async function listAddons(site: string): Promise<{ addons: AddonView[]; groups: Library["groups"]; online: boolean }> {
   const s = await load()
-  const offer = await fetchOffer(site)
-  const addons: Addon[] = []
-  for (const p of offer.packs) {
-    const mine = s.sounds[p.id]
-    const changed = p.files.filter((f) => mine?.files[f.name] !== f.sha256 || !existsSync(join(soundsDir(), f.name)))
-    const installedDisk = mine ? (await Promise.all(Object.keys(mine.files).map((n) => sizeOf(join(soundsDir(), n))))).reduce((a, b) => a + b, 0) : 0
+  const [online, offer] = await Promise.all([refreshLibrary(site), fetchOffer(site)])
+  const addons: AddonView[] = []
+  for (const v of views(library(), s, hasSound)) {
+    const { item } = v
+    const installedDisk = v.installed ? (await Promise.all(Object.keys(s.library[item.id].files).map((n) => sizeOf(join(soundsDir(), n))))).reduce((a, b) => a + b, 0) : 0
     addons.push({
-      id: `sounds:${p.id}`,
+      id: `sounds:${item.id}`,
       kind: "sounds",
-      title: p.title,
-      purpose: p.purpose,
-      download: (mine ? changed : p.files).reduce((n, f) => n + f.size, 0),
-      disk: p.files.reduce((n, f) => n + f.size, 0),
-      installed: !!mine,
+      title: item.title,
+      purpose: item.purpose,
+      group: item.group,
+      download: v.download,
+      disk: v.gone ? installedDisk : item.files.reduce((n, f) => n + f.size, 0),
+      installed: v.installed,
       installedDisk,
-      update: !!mine && (changed.length > 0 || !sameOverlays(mine.overlays, p.overlays)),
-      available: offer.soundsOnline,
-      programs: p.overlays.map((o) => o.program),
+      update: v.update,
+      available: online && !v.gone,
+      programs: itemPrograms(item),
+      live: !!item.live?.length,
+      date: item.date,
+      ...(item.credit ? { credit: item.credit } : {}),
+      ...(item.base ? { base: true } : {}),
+      ...(item.previous ? { previous: true } : {}),
+      // Перший показ бібліотеки: усе в ній нове, тож позначати нема чого.
+      ...(s.seen && !v.installed && !s.known.includes(`sounds:${item.id}`) ? { fresh: true } : {}),
     })
   }
-  // Набори, яких на сайті вже немає, але встановлені, — щоб їх можна було прибрати.
-  for (const [id, mine] of Object.entries(s.sounds)) {
-    if (offer.packs.some((p) => p.id === id)) continue
-    const installedDisk = (await Promise.all(Object.keys(mine.files).map((n) => sizeOf(join(soundsDir(), n))))).reduce((a, b) => a + b, 0)
-    addons.push({ id: `sounds:${id}`, kind: "sounds", title: id, purpose: "", download: 0, disk: installedDisk, installed: true, installedDisk, update: false, available: false })
+  // Записи, завантажені програмою до 1.0.36, яких бібліотека ще не замінила, — щоб їх можна було прибрати.
+  for (const [id, pack] of Object.entries(s.sounds)) {
+    const installedDisk = (await Promise.all(Object.keys(pack.files).map((n) => sizeOf(join(soundsDir(), n))))).reduce((a, b) => a + b, 0)
+    const title = SOUND_PACKS.find((p) => p.id === id)?.title ?? s.cache?.packs?.find((p) => p.id === id)?.title ?? id
+    addons.push({ id: `old:${id}`, kind: "sounds", title: same(title), purpose: same(""), group: "old", download: 0, disk: installedDisk, installed: true, installedDisk, update: false, available: false, programs: pack.overlays.map((o) => o.program) })
   }
   const rec = offer.recognition
   const mod = recognitionModule()
@@ -210,9 +347,10 @@ export async function listAddons(site: string): Promise<{ addons: Addon[]; onlin
     addons.push({
       id: "recognition",
       kind: "recognition",
-      title: "Розпізнавання без інтернету",
-      purpose:
+      title: same("Розпізнавання без інтернету"),
+      purpose: same(
         "Відкриває PDF і фото нот просто на комп'ютері, без сайту й інтернету: ноти, слова під ними, кілька сторінок. Без цього доповнення PDF і фото розпізнає сайт церкви (потрібен інтернет).",
+      ),
       download: mod ? (moduleOutdated ? (rec?.size ?? 0) : 0) + (javaOutdated || (needJava && !ownVersion) ? javaSize : 0) : (rec?.size ?? 0) + javaSize,
       disk: Math.round((rec?.size ?? 0) * MODULE_RATIO + javaSize * JAVA_RATIO),
       installed: !!mod,
@@ -227,69 +365,46 @@ export async function listAddons(site: string): Promise<{ addons: Addon[]; onlin
       noteVars: { v: localOmrSupported() ? MIN_JAVA : MAC_OMR_MIN },
     })
   }
-  return { addons, online: offer.online }
+  return { addons, groups: library().groups, online: online || offer.recognitionOnline }
 }
 
-/** Встановити чи оновити. Хід — частка від 0 до 1. */
-export async function installAddon(site: string, id: string, onProgress: (share: number) => void, signal?: AbortSignal): Promise<void> {
+/** Встановити чи оновити розпізнавання. Хід — частка від 0 до 1. */
+export async function installRecognition(site: string, onProgress: (share: number) => void, signal?: AbortSignal): Promise<void> {
   const s = await load()
   const offer = await fetchOffer(site)
-  if (id === "recognition") {
-    if (!localOmrSupported()) throw new Error(`Розпізнавання без інтернету працює лише на macOS ${MAC_OMR_MIN} і новіших`)
-    if (!offer.recognitionOnline) throw new Error("Немає зв'язку із сайтом — спробуйте, коли буде інтернет")
-    const rec = offer.recognition
-    if (!rec) throw new Error("Для цієї системи доповнення ще немає")
-    const sys = await localJava()
-    const javaPack = sys ? undefined : offer.java
-    if (!sys && !javaPack) throw new Error("Для цієї системи ще немає Java для доповнення")
-    const needModule = s.recognition?.version !== rec.version || !omrReady(join(recognitionRoot(), rec.version))
-    const needJava = !!javaPack && (s.recognition?.java.own !== javaPack.version || !existsSync(ownJava(javaPack.version)))
-    const total = (needModule ? rec.size : 0) + (needJava ? javaPack!.size : 0) || 1
-    let base = 0
-    const step = (size: number) => (x: number) => onProgress((base + x * size) / total)
-    await rm(join(root(), "tmp"), { recursive: true, force: true })
-    if (needModule) {
-      await fetchAndUnpack(rec, join(recognitionRoot(), rec.version), step(rec.size), signal, (dir) => omrReady(dir))
-      base += rec.size
-      for (const name of await readdir(recognitionRoot()).catch(() => [] as string[])) {
-        if (name !== rec.version) await rm(join(recognitionRoot(), name), { recursive: true, force: true }).catch(() => {})
-      }
+  if (!localOmrSupported()) throw new Error(`Розпізнавання без інтернету працює лише на macOS ${MAC_OMR_MIN} і новіших`)
+  if (!offer.recognitionOnline) throw new Error("Немає зв'язку із сайтом — спробуйте, коли буде інтернет")
+  const rec = offer.recognition
+  if (!rec) throw new Error("Для цієї системи доповнення ще немає")
+  const sys = await localJava()
+  const javaPack = sys ? undefined : offer.java
+  if (!sys && !javaPack) throw new Error("Для цієї системи ще немає Java для доповнення")
+  const needModule = s.recognition?.version !== rec.version || !omrReady(join(recognitionRoot(), rec.version))
+  const needJava = !!javaPack && (s.recognition?.java.own !== javaPack.version || !existsSync(ownJava(javaPack.version)))
+  const total = (needModule ? rec.size : 0) + (needJava ? javaPack!.size : 0) || 1
+  let base = 0
+  const step = (size: number) => (x: number) => onProgress((base + x * size) / total)
+  await rm(join(root(), "tmp"), { recursive: true, force: true })
+  if (needModule) {
+    await fetchAndUnpack(rec, join(recognitionRoot(), rec.version), step(rec.size), signal, (dir) => omrReady(dir))
+    base += rec.size
+    for (const name of await readdir(recognitionRoot()).catch(() => [] as string[])) {
+      if (name !== rec.version) await rm(join(recognitionRoot(), name), { recursive: true, force: true }).catch(() => {})
     }
-    if (needJava) {
-      await fetchAndUnpack(javaPack!, join(javaRoot(), javaPack!.version), step(javaPack!.size), signal, (dir) => existsSync(join(dir, "bin", javaExe)))
-      base += javaPack!.size
-      const info = await javaInfo(ownJava(javaPack!.version))
-      if (!info || info.major < MIN_JAVA) throw new Error("Завантажена Java не запускається на цьому комп'ютері")
-    }
-    // Своя Java більше не потрібна (на комп'ютері з'явилась своя) чи застаріла — прибрати.
-    const keepJava = javaPack?.version
-    for (const name of await readdir(javaRoot()).catch(() => [] as string[])) {
-      if (name !== keepJava) await rm(join(javaRoot(), name), { recursive: true, force: true }).catch(() => {})
-    }
-    s.recognition = { version: rec.version, java: sys ? { system: sys } : { own: javaPack!.version } }
-    if (!s.known.includes(id)) s.known.push(id)
-    await save()
-    onProgress(1)
-    return
   }
-  if (!offer.soundsOnline) throw new Error("Немає зв'язку із сайтом — спробуйте, коли буде інтернет")
-  const packId = id.replace(/^sounds:/, "")
-  const pack = offer.packs.find((p) => p.id === packId)
-  if (!pack) throw new Error("Цього набору на сайті вже немає")
-  const mine = s.sounds[packId]
-  const todo = pack.files.filter((f) => mine?.files[f.name] !== f.sha256 || !existsSync(join(soundsDir(), f.name)))
-  const total = todo.reduce((n, f) => n + f.size, 0) || 1
-  let done = 0
-  for (const f of todo) {
-    await downloadFile({ name: f.name, size: f.size, sha256: f.sha256, url: packUrl(site, f.name) }, join(soundsDir(), f.name), (x) => onProgress((done + x * f.size) / total), signal)
-    done += f.size
+  if (needJava) {
+    await fetchAndUnpack(javaPack!, join(javaRoot(), javaPack!.version), step(javaPack!.size), signal, (dir) => existsSync(join(dir, "bin", javaExe)))
+    base += javaPack!.size
+    const info = await javaInfo(ownJava(javaPack!.version))
+    if (!info || info.major < MIN_JAVA) throw new Error("Завантажена Java не запускається на цьому комп'ютері")
   }
-  // Файли, що з набору зникли (замінені новою версією), — прибрати, якщо ними не користується інший набір.
-  const keep = new Set(pack.files.map((f) => f.name))
-  const others = new Set(Object.entries(s.sounds).filter(([k]) => k !== packId).flatMap(([, v]) => Object.keys(v.files)))
-  for (const name of Object.keys(mine?.files ?? {})) if (!keep.has(name) && !others.has(name)) await rm(join(soundsDir(), name), { force: true })
-  s.sounds[packId] = { files: Object.fromEntries(pack.files.map((f) => [f.name, f.sha256])), overlays: pack.overlays }
-  if (!s.known.includes(id)) s.known.push(id)
+  // Своя Java більше не потрібна (на комп'ютері з'явилась своя) чи застаріла — прибрати.
+  const keepJava = javaPack?.version
+  for (const name of await readdir(javaRoot()).catch(() => [] as string[])) {
+    if (name !== keepJava) await rm(join(javaRoot(), name), { recursive: true, force: true }).catch(() => {})
+  }
+  s.recognition = { version: rec.version, java: sys ? { system: sys } : { own: javaPack!.version } }
+  if (!s.known.includes("recognition")) s.known.push("recognition")
   await save()
   onProgress(1)
 }
@@ -301,11 +416,11 @@ export async function removeAddon(id: string): Promise<void> {
     await rm(javaRoot(), { recursive: true, force: true })
     delete s.recognition
   } else {
-    const packId = id.replace(/^sounds:/, "")
-    const mine = s.sounds[packId]
-    delete s.sounds[packId]
-    const others = new Set(Object.values(s.sounds).flatMap((v) => Object.keys(v.files)))
-    for (const name of Object.keys(mine?.files ?? {})) if (!others.has(name)) await rm(join(soundsDir(), name), { force: true })
+    const key = id.replace(/^(sounds|old):/, "")
+    const from: Record<string, { files: Record<string, string> }> = id.startsWith("old:") ? s.sounds : s.library
+    const files = Object.keys(from[key]?.files ?? {})
+    delete from[key]
+    await eraseSounds(unused(files, s))
   }
   await save()
 }
@@ -339,69 +454,34 @@ async function fetchAndUnpack(pack: UpdateFile, target: string, onProgress: (sha
   await rename(part, target)
 }
 
-/** Файл звуку з доповнень (протокол app://nota/soundfonts/… бере спершу його). */
+/** Файл звуку з бібліотеки (протокол app://nota/soundfonts/… і /live/… бере його звідти: у самій програмі звуків немає). */
 export function addonSoundFile(name: string): string | null {
-  if (!/^[\w.-]+$/.test(name)) return null
-  const file = join(soundsDir(), name)
-  return existsSync(file) ? file : null
+  return /^[\w.-]+$/.test(name) ? soundPath(name) : null
 }
 
-/** Які інструменти звучать живими записами — лише зі встановлених наборів. */
-export function installedOverlays(): { program: number; url: string }[] {
-  const out: { program: number; url: string }[] = []
-  for (const pack of Object.values(state?.sounds ?? {})) {
-    for (const o of pack.overlays) if (existsSync(join(soundsDir(), o.file))) out.push({ program: o.program, url: `/soundfonts/${o.file}` })
-  }
-  return out
-}
-
-/** Що варто запропонувати: оновлення встановленого й нові набори, про які людина ще не чула. */
-export async function addonNews(site: string): Promise<{ updates: Addon[]; fresh: Addon[] }> {
-  const s = await load()
+/** Що варто запропонувати: оновлення встановленого й нові інструменти, про які людина ще не чула. */
+export async function addonNews(site: string): Promise<{ updates: AddonView[]; fresh: AddonView[] }> {
   const { addons, online } = await listAddons(site)
   if (!online) return { updates: [], fresh: [] }
-  return {
-    updates: addons.filter((a) => a.update && a.available),
-    fresh: addons.filter((a) => !a.installed && a.available && !s.known.includes(a.id)),
-  }
+  return { updates: addons.filter((a) => a.update && a.available), fresh: addons.filter((a) => a.fresh && a.available) }
 }
 
-/** Людина побачила список — нові набори вже не «нові». */
+/** Людина побачила список — нові інструменти вже не «нові». */
 export async function markKnown(ids: string[]) {
   const s = await load()
   for (const id of ids) if (!s.known.includes(id)) s.known.push(id)
+  s.seen = true
   await save()
 }
 
-/**
- * Програму оновили, і запис, який людина колись завантажила набором, тепер їде в ній самій (або новіший за завантажений):
- * грає вже він, тож старий файл — лише зайве місце на диску. Прибрати його з набору; решта набору лишається як була.
- */
-async function dropBundled() {
+/** Прочитати стан на старті (щоб recognitionModule і soundsState працювали одразу) і звести його з каталогом. */
+export async function initAddons() {
   const s = await load()
-  const gone = new Set<string>()
-  for (const [id, pack] of Object.entries(s.sounds)) {
-    const keep = filesBesideBundled(pack.overlays, bundled.overlays, bundled.renamed)
-    const old = Object.keys(pack.files).filter((n) => !keep.has(n))
-    if (!old.length) continue
-    for (const n of old) {
-      gone.add(n)
-      delete pack.files[n]
-    }
-    pack.overlays = pack.overlays.filter((o) => keep.has(o.file))
-    if (!Object.keys(pack.files).length) delete s.sounds[id]
-  }
-  if (!gone.size) return
-  await save()
-  const used = new Set(Object.values(s.sounds).flatMap((p) => Object.keys(p.files)))
-  for (const n of gone) if (!used.has(n)) await rm(join(soundsDir(), n), { force: true }).catch(() => {})
-}
-
-/** Прочитати стан на старті (щоб recognitionDir і installedOverlays працювали одразу). own — записи самої програми. */
-export async function initAddons(own: typeof bundled) {
-  bundled = own
-  await load()
-  await dropBundled()
+  // Файли набору, який минулого разу так і не довантажився, — лише зайве місце на диску.
+  const loose = Object.keys(s.loose ?? {})
+  delete s.loose
+  await eraseSounds(unused(loose, s))
+  await settle().catch(() => {})
   await rm(join(root(), "tmp"), { recursive: true, force: true }).catch(() => {})
   for (const name of await readdir(soundsDir()).catch(() => [] as string[])) {
     if (name.endsWith(".part")) await rm(join(soundsDir(), name), { force: true }).catch(() => {})

@@ -10,6 +10,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os"
 import { basename, dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
+import { withSounds } from "./test-env.mjs"
 
 const DESK = dirname(dirname(fileURLToPath(import.meta.url)))
 const args = process.argv.slice(2)
@@ -23,7 +24,7 @@ const [W, H] = (args.includes("--size") ? args[args.indexOf("--size") + 1] : "19
 const TMP = mkdtempSync(join(tmpdir(), "nota-column-check-"))
 const userData = join(TMP, "user-data")
 mkdirSync(userData, { recursive: true })
-writeFileSync(join(userData, "settings.json"), JSON.stringify({ lang: "uk", recent: [], addonsOffered: true }))
+writeFileSync(join(userData, "settings.json"), JSON.stringify({ lang: "uk", recent: [], addonsOffered: true, libraryOffered: true }))
 const doc = join(TMP, basename(docPath))
 copyFileSync(docPath, doc)
 
@@ -31,7 +32,7 @@ const app = await electron.launch({
   executablePath: process.env.NOTA_APP || join(DESK, "node_modules/electron/dist", process.platform === "darwin" ? "Electron.app/Contents/MacOS/Electron" : process.platform === "win32" ? "electron.exe" : "electron"),
   args: ["--no-sandbox", "--mute-audio", `--user-data-dir=${userData}`, ...(process.env.NOTA_APP ? [] : [DESK]), doc],
   cwd: DESK,
-  env: { ...process.env, NOTA_DEBUG: "1" },
+  env: withSounds(),
 })
 const watchdog = setTimeout(() => {
   console.log("✗ перевірка не вклалась у 4 хвилини — програму закрито")

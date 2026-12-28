@@ -1,4 +1,4 @@
-// Партитура-перевірка: кожен інструмент, що їде в самій програмі (desktop/src/main/main.ts), грає по одній ноті, одна за
+// Партитура-перевірка: кожен інструмент бібліотеки (tools/library) грає по одній ноті, одна за
 // одною. Разом з appcmp.py показує, що в зібраній програмі звучить саме той запис, який зібрано, а не загальний банк:
 //   node tools/scan-ts/run.mjs $PWD/tools/sound/real/allscore.ts <all.nota> <plan.json>
 //   node tools/sound/live/run.mjs doctest.ts <all.nota> <вихід> --sec 66                 (розрахунок без програми)

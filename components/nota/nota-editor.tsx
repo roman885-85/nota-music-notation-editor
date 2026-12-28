@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import { AlertTriangle, Download, FileMusic, FilePlus2, FolderOpen, Loader2, Menu as MenuIcon, MousePointerClick, Music, Pause, Play, Printer, Redo2, Save, SlidersHorizontal, Square, Trash2, Type, Undo2, ZoomIn, ZoomOut, Clapperboard, X } from "lucide-react"
 import { useT } from "@/components/i18n/lang-provider"
 import * as E from "@/lib/nota/edit"
@@ -20,7 +20,7 @@ import { parseSign } from "@/lib/nota/score-signs"
 import { PlayerBar } from "./player-bar"
 import { playCursor } from "./play-cursor"
 import { useNotaPlayer } from "./use-nota-player"
-import { downloadAudio, type ExportKind } from "./file-io"
+import { downloadAudio, openTime, type ExportKind } from "./file-io"
 import type { AudioFormat } from "@/lib/nota/audio-export"
 import { EditorHints } from "./editor-hints"
 import { DURATIONS } from "./durations"
@@ -36,11 +36,13 @@ import type { ReviewItem } from "@/lib/nota/omr-agree"
 import { VerseTextDialog } from "./lyrics-editor"
 import { NewScoreDialog } from "./new-score-dialog"
 import { InstrumentDemo } from "./instrument-demo"
+import { MissingSounds } from "./missing-sounds"
 import { ScanProgress } from "./scan-progress"
-import { onScanStatus, openedNotice, type ScanStatus } from "./recognize"
+import { Preparing } from "./preparing"
+import { SCAN_RE, onScanStatus, openedNotice, type ScanStatus } from "./recognize"
 import { useSiteTop } from "./site-top"
 import { useTouchDetected, useTouchHints } from "./touch-ui"
-import { webHost, type EditorCommand, type EditorHost } from "./host"
+import { webHost, type EditorCommand, type EditorHost, type OpenedFile } from "./host"
 import { Menu, cx, primaryButton, secondaryButton } from "./ui"
 
 const DRAFT_KEY = "nota:draft:v1"
@@ -150,6 +152,15 @@ export function NotaEditor({ initial, onSave, saveLabel, noDraft, host = webHost
   const [more, setMore] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
   const player = useNotaPlayer(doc)
+  // «Готуємо ноти…»: читання файлу й малювання — однією смужкою. Вікно, відкрите файлом, показує її з першої миті.
+  const [preparing] = useState(() => {
+    const p = new Preparing()
+    if (host.opening && !SCAN_RE.test(host.opening.name)) p.read(openTime(host.opening.name, host.opening.size))
+    return p
+  })
+  const reading = useSyncExternalStore(preparing.subscribe, preparing.reading, () => false)
+  /** Котрі це ноти в цьому вікні: інші — малюються з чистого аркуша (key у ScoreView), а не поверх попередніх. */
+  const [opened, setOpened] = useState(0)
   const ctx = useMemo(() => measureContexts(doc), [doc])
   const histRef = useRef(history)
   // Пояснення правки (E.EditResult.hint) — показується підказкою після того, як правка лягла.
@@ -216,14 +227,14 @@ export function NotaEditor({ initial, onSave, saveLabel, noDraft, host = webHost
   // Файл не відкрився: повідомлення лишається, доки його не закриють, — розпізнавання триває хвилинами, і людина
   // могла відійти (власник 13.12: «після розпізнавання не відкривається» — причину було видно лише 7 секунд).
   const openFailed = useCallback((reason: string) => setToast({ text: t("Не вдалося відкрити файл: {a}", { a: reason }), bad: true, keep: true }), [t])
-  // ноти щойно відкритого файлу: звідки вони (PDF за набором чи розпізнано зі скану — тоді довше на екрані)
-  const sayOpened = useCallback(
-    (name: string) => {
-      const n = openedNotice(name, t)
-      say(n.text, false, !!n.long)
-    },
-    [say, t],
-  )
+  // ноти щойно відкритого файлу: звідки вони (PDF за набором чи розпізнано зі скану — тоді довше на екрані). Кажемо,
+  // коли їх видно: велика партитура малюється секундами, і «Відкрито» раніше за ноти збивало з пантелику.
+  const openedRef = useRef<{ text: string; long?: boolean } | null>(null)
+  const sayOpened = useCallback(() => {
+    const n = openedRef.current
+    openedRef.current = null
+    if (n) say(n.text, false, !!n.long)
+  }, [say])
   useEffect(() => {
     if (!toast || toast.keep) return
     const timer = setTimeout(() => setToast(null), toast.bad || toast.long ? 7000 : 3500)
@@ -552,11 +563,26 @@ export function NotaEditor({ initial, onSave, saveLabel, noDraft, host = webHost
   const fretStaff = (p: NotaPart | undefined, staff: number | undefined) => !!p && !p.kit && (!!frettedKind(p.program) || (staff !== undefined && !!p.staves[staff]?.tab))
   const guitarInput = hasGuitar && (sel ? fretStaff(selPart, staffOwner(doc, sel.path.s).local) : doc.parts.every((p) => p.kit || fretStaff(p, 0)))
 
-  const replaceDoc = useCallback((d: NotaDoc) => {
-    setHistory(E.historyOf(withGuitarTab(d), { path: { m: 0, s: 0, v: 0, i: 0 } }))
-    setDirty(false)
-    setInputMode(true)
-  }, [])
+  const stopPlayer = player.stop
+  const replaceDoc = useCallback(
+    (d: NotaDoc) => {
+      // Попередні ноти могли грати — за новими вони не їдуть.
+      stopPlayer()
+      setHistory(E.historyOf(withGuitarTab(d), { path: { m: 0, s: 0, v: 0, i: 0 } }))
+      setOpened((n) => n + 1)
+      setDirty(false)
+      setInputMode(true)
+    },
+    [stopPlayer],
+  )
+  /** Прочитаний файл — на екран. */
+  const showFile = useCallback(
+    (f: OpenedFile) => {
+      openedRef.current = openedNotice(f.name, t)
+      replaceDoc(f.doc)
+    },
+    [replaceDoc, t],
+  )
 
   // Програма на комп'ютері сама відкриває файл у новому вікні, якщо в цьому є незбережене.
   const askReplace = useCallback(
@@ -567,28 +593,24 @@ export function NotaEditor({ initial, onSave, saveLabel, noDraft, host = webHost
   const openFile = useCallback(async () => {
     if (!askReplace()) return
     try {
-      const f = await host.open()
-      if (!f) return
-      replaceDoc(f.doc)
-      sayOpened(f.name)
+      const f = await host.open(preparing)
+      if (f) showFile(f)
     } catch (err) {
       openFailed((err as Error).message)
     }
-  }, [askReplace, host, replaceDoc, openFailed, sayOpened])
+  }, [askReplace, host, preparing, showFile, openFailed])
 
   const openDropped = useCallback(
     async (file: File) => {
       if (!askReplace()) return
       try {
-        const f = host.openDropped ? await host.openDropped(file) : null
-        if (!f) return
-        replaceDoc(f.doc)
-        sayOpened(f.name)
+        const f = await host.openDropped?.(file, preparing)
+        if (f) showFile(f)
       } catch (err) {
         openFailed((err as Error).message)
       }
     },
-    [askReplace, host, replaceDoc, openFailed, sayOpened],
+    [askReplace, host, preparing, showFile, openFailed],
   )
 
   // Редактор, встановлений програмою з сайту (Chrome, Edge), відкриває файли нот подвійним
@@ -654,7 +676,7 @@ export function NotaEditor({ initial, onSave, saveLabel, noDraft, host = webHost
   const [audio, setAudio] = useState<AudioFormat | null>(null)
   const exportAudio = useCallback(
     async (format: AudioFormat) => {
-      if (audio) return
+      if (audio || player.needSounds(() => void exportRef.current(format))) return
       setAudio(format)
       say(t("Рахуємо звук…"))
       try {
@@ -676,6 +698,8 @@ export function NotaEditor({ initial, onSave, saveLabel, noDraft, host = webHost
     },
     [audio, player, doc, host.kind, say, t],
   )
+  const exportRef = useRef(exportAudio)
+  exportRef.current = exportAudio
 
   const zoomBy = useCallback((d: number) => savePrefs({ ...prefs, zoom: d === 0 ? 100 : Math.max(60, Math.min(180, prefs.zoom + d)) }), [prefs])
 
@@ -853,11 +877,10 @@ export function NotaEditor({ initial, onSave, saveLabel, noDraft, host = webHost
   useEffect(
     () =>
       host.onOpenFile?.((f) => {
-        if ("error" in f) return openFailed(f.error)
-        replaceDoc(f.doc)
-        sayOpened(f.name)
-      }),
-    [host, replaceDoc, openFailed, sayOpened],
+        if ("error" in f) openFailed(f.error)
+        else showFile(f)
+      }, preparing),
+    [host, preparing, showFile, openFailed],
   )
 
   // ── Клавіатура ──
@@ -1389,7 +1412,7 @@ export function NotaEditor({ initial, onSave, saveLabel, noDraft, host = webHost
 
           <div className={cx("order-1 grid grid-cols-1 gap-3 lg:order-2", wide && soundOpen ? "lg:grid-cols-[minmax(0,1fr)_20rem] 2xl:grid-cols-[minmax(0,1fr)_24rem]" : "lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_24rem]")}>
             <div className="min-w-0 space-y-3">
-              {empty && (
+              {empty && !reading && (
                 <div className="rounded-2xl border border-primary/25 bg-primary/5 p-4 sm:p-5">
                   <h2 className="mb-2 font-heading text-xl font-semibold">{t("З чого почати")}</h2>
                   <ol className="grid gap-2 text-sm text-foreground/85 sm:grid-cols-3">
@@ -1423,7 +1446,7 @@ export function NotaEditor({ initial, onSave, saveLabel, noDraft, host = webHost
               {/* Своя область прокрутки: під час гри за нотою їде лише вона, сторінка стоїть. На комп'ютері — рівно до низу
                   вікна (nota.css .nota-room). */}
               <div className="nota-room max-h-[75vh] overflow-y-auto overscroll-contain print:max-h-none print:overflow-visible rounded-2xl border border-border bg-white p-2 shadow-[0_2px_12px_rgba(60,40,20,0.06)] sm:p-5">
-                <ScoreView doc={doc} selected={selectedIds} cursor={playCursor(player)} onPick={onPick} zoom={prefs.zoom} lines={lines} onDrag={onNoteDrag} onContext={onScoreContext} onZoom={(z) => savePrefs({ ...prefs, zoom: z })} />
+                <ScoreView key={opened} preparing={preparing} onReady={sayOpened} doc={doc} selected={selectedIds} cursor={playCursor(player)} onPick={onPick} zoom={prefs.zoom} lines={lines} onDrag={onNoteDrag} onContext={onScoreContext} onZoom={(z) => savePrefs({ ...prefs, zoom: z })} />
                 {menu && menuView && <ScoreMenu x={menu.x} y={menu.y} title={menuView.title} entries={menuView.entries} onClose={closeMenu} />}
               </div>
               {!wide && !soundOpen && <div className="rounded-2xl border border-border bg-card p-3 sm:p-4">{playerBar}</div>}
@@ -1476,7 +1499,7 @@ export function NotaEditor({ initial, onSave, saveLabel, noDraft, host = webHost
       )}
 
       {sel?.range && (
-        <div className="fixed inset-x-3 bottom-[calc(var(--mobile-nav-h,0px)+0.75rem)] z-40 mx-auto flex max-w-xl flex-wrap items-center gap-2 rounded-2xl border border-border bg-card p-3 shadow-xl">
+        <div className="fixed inset-x-3 bottom-[calc(var(--mobile-nav-h,0px)+var(--nota-hint,0px)+0.75rem)] z-40 mx-auto flex max-w-xl flex-wrap items-center gap-2 rounded-2xl border border-border bg-card p-3 shadow-xl">
           <span className="text-sm font-medium">{t("Виділено такти {a}–{b}", { a: ctx[sel.range[0]].number, b: ctx[sel.range[1]].number })}</span>
           <button type="button" className={cx(secondaryButton, "h-9")} onClick={copy}>
             {t("Копіювати")}
@@ -1498,11 +1521,12 @@ export function NotaEditor({ initial, onSave, saveLabel, noDraft, host = webHost
         </div>
       )}
 
+      <MissingSounds />
       {toast && (
         <div
           role="status"
           className={cx(
-            "fixed bottom-[calc(var(--mobile-nav-h,0px)+1rem)] left-1/2 z-50 flex max-w-[92vw] -translate-x-1/2 items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-medium shadow-xl",
+            "fixed bottom-[calc(var(--mobile-nav-h,0px)+var(--nota-hint,0px)+1rem)] left-1/2 z-50 flex max-w-[92vw] -translate-x-1/2 items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-medium shadow-xl",
             toast.bad ? "bg-destructive text-white" : "bg-foreground text-background",
           )}
         >

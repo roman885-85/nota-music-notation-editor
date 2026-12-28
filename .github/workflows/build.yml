@@ -2,7 +2,9 @@
 #
 # - Кожна правка — самоперевірка на Linux (дешево): програма відкривається, зберігає й вивантажує (npm run smoke);
 #   правки нотного редактора — сценарії й 40 000 випадкових правок (tools/nota-edit/edit-check.ts: такти цілі,
-#   виділення живе); кнопки й клавіші редактора в самій програмі (desktop/scripts/editor-check.mjs).
+#   виділення живе); кнопки й клавіші редактора в самій програмі (desktop/scripts/editor-check.mjs); бібліотека
+#   інструментів (desktop/scripts/library-logic.mts). Звуків ні в репозиторії, ні в програмі немає: вони — у випуску
+#   «library» (tools/library), і самоперевірка завантажує звідти кілька інструментів, як це робить людина.
 # - «[installers]» в описі коміту — три установники: macOS 11+ для Apple M1 і новіших (.dmg і .pkg arm64), macOS 11+
 #   для Intel (.dmg і .pkg x64), Windows 10+ (.exe) — і до кожного доповнення «Розпізнавання без інтернету»
 #   (.tar.gz, desktop/scripts/recognition-module.mjs), як файли збирання (перевірити).
@@ -56,6 +58,8 @@ jobs:
         run: |
           node ../tools/scan-ts/run.mjs ../../scripts/check-nota-edit.mts
           node ../tools/scan-ts/run.mjs ../nota-edit/edit-check.ts 40000 1
+      - name: Бібліотека інструментів — що завантажити, замінити й прибрати (без вікна)
+        run: node ../tools/scan-ts/run.mjs ../../desktop/scripts/library-logic.mts
       - name: Кнопки й клавіші редактора в програмі
         run: xvfb-run -a node scripts/editor-check.mjs
 

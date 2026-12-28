@@ -8,7 +8,7 @@
 .nota-score svg {
   color: #111;
 }
-/* Рядок нот (components/nota/score-view.tsx SvgPages) за межами екрана браузер не розкладає й не малює: партитура на 34
+/* Рядок нот (components/nota/score-rows.ts) за межами екрана браузер не розкладає й не малює: партитура на 34
    партії — 47 рядків по 3–4 тисячі елементів. Висоту тримає aspect-ratio з розмірів рисунка, тож прокрутка не стрибає.
    min-height: 0 — бо інакше найменшою висотою стає вміст, а для рядка за екраном браузер бере його з пам'яті: після
    перемальовування рядок лишався заввишки, як був колишній рисунок, і ноти з'їжджали на сотні пікселів.
@@ -22,6 +22,48 @@
   .nota-page {
     content-visibility: visible;
   }
+}
+/* «Готуємо ноти…» (components/nota/preparing.tsx): з'являється, лише якщо робота затяглась (--nota-wait), і зникає, коли
+   смужка дійшла до кінця. Затримку відлічує браузер — картку видно й тоді, коли сторінка саме зайнята. */
+.nota-preparing {
+  animation: nota-in 0.2s var(--nota-wait, 0ms) ease-out both;
+}
+.nota-preparing.nota-prepared {
+  animation: nota-out 0.22s 0.22s ease-in both;
+}
+@keyframes nota-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+}
+@keyframes nota-out {
+  to {
+    opacity: 0;
+  }
+}
+/* Порожні нотоносці, доки першого рядка ще немає: п'ять ліній через 9 px. */
+.nota-blank {
+  animation: nota-in 0.3s 0.25s ease-out both;
+}
+.nota-blank > div {
+  height: 37px;
+  margin: 1.25rem 0 2.75rem;
+  background: repeating-linear-gradient(to bottom, #0000002e 0 1px, transparent 1px 9px);
+}
+/* Правила, які Verovio кладе в <style> кожного рисунка: раз на всі рядки, з самих рисунків їх прибрано
+   (public/verovio/nota-worker-3.js, lean). */
+.nota-page :is(g.ending, g.fing, g.reh, g.tempo) {
+  font-weight: bold;
+}
+.nota-page :is(g.dir, g.dynam, g.mNum) {
+  font-style: italic;
+}
+.nota-page g.label {
+  font-weight: normal;
+}
+.nota-page :is(ellipse, path, polygon, polyline, rect) {
+  stroke: currentColor;
 }
 /* Текст у нотах (слова, назви партій, темп) — Tinos: вільний шрифт (SIL OFL) з тими ж
    ширинами літер, що й Times, за якими Verovio розставляє слова (lib/nota/text-proxy.ts).

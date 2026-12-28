@@ -3,6 +3,8 @@
  * (main) — назви каналів і вигляд даних. Спільне для обох боків.
  */
 import type { BookTempo, BookWord } from "@/lib/nota/omr-book"
+import type { LivePack } from "@/lib/nota/live/packs"
+import type { LibraryInstrument, LibraryText, SoundItem } from "@/lib/nota/sound-library"
 import type { PdfOriginal } from "@/lib/nota/pdf-text"
 
 export type Lang = "uk" | "ru" | "en"
@@ -27,27 +29,57 @@ export type Boot = {
 
 /** Доповнення (desktop/src/main/addons.ts) — як їх бачить вікно «Доповнення». */
 export type AddonView = {
+  /** sounds:<набір бібліотеки>, old:<набір попередньої версії програми>, recognition. */
   id: string
   kind: "sounds" | "recognition"
-  title: string
-  purpose: string
+  /** Тексти каталогу — всіма мовами; порожня мова — перекласти словником програми. */
+  title: LibraryText
+  purpose: LibraryText
+  /** Група каталогу («Клавішні», «Струнні»…); old — завантажене попередніми версіями програми. */
+  group?: string
+  /** Скільки завантажити (для оновлення — лише змінене). */
   download: number
+  /** Скільки займе на диску. */
   disk: number
   installed: boolean
+  /** Скільки займає зараз. */
   installedDisk: number
+  /** Є новіше за те, що на комп'ютері. */
   update: boolean
+  /** Можна завантажити зараз (є зв'язок). */
   available: boolean
+  /** З'явилося після того, як людина бачила список. */
+  fresh?: boolean
+  /** Пояснення до розміру (наприклад, що Java вже є на комп'ютері). */
   note?: string
   /** Числа для пояснення: {v}. */
   noteVars?: { v: number }
-  /** Набір звуків: які інструменти в ньому. */
+  /** Які інструменти в наборі (номери lib/nota/instruments.ts). */
   programs?: number[]
-  /** Їде в самій програмі: ні встановлювати, ні видаляти. */
-  builtin?: boolean
+  /** Грає нотами живих виконань. */
+  live?: boolean
+  /** Від якого дня запис (РРРР-ММ-ДД). */
+  date?: string
+  /** Чиї записи й на яких умовах. */
+  credit?: string
+  /** Основний набір: завантажується разом із першим інструментом. */
+  base?: boolean
+  /** Записи, які замінили новіші. */
+  previous?: boolean
 }
-export type AddonsList = { addons: AddonView[]; online: boolean }
-export type AddonProgress = { id: string; share: number }
+export type AddonsList = { addons: AddonView[]; groups: { id: string; title: LibraryText }[]; online: boolean }
+/** share — частка набору, all — усього, що завантажується зараз. */
+export type AddonProgress = { id: string; share: number; all: number }
 export type AddonResult = { id: string; error?: string }
+
+/** Що сторінка знає про звуки: чим грають завантажені інструменти і чого ще немає (без мережі). */
+export type SoundsState = {
+  overlays: { program: number; url: string; bank?: number }[]
+  /** Живі ноти: here — пакет завантажено. */
+  live: (LivePack & { program: number; here: boolean })[]
+  items: SoundItem[]
+  instruments: LibraryInstrument[]
+}
 
 /**
  * Розпізнавання PDF чи фото: готові .mxl (і текстовий шар набраного PDF — для звірки, як на сайті),
@@ -98,6 +130,7 @@ export const CH = {
   openFile: "nota:open-file",
   language: "nota:language",
   addonsList: "nota:addons-list",
+  soundsState: "nota:sounds-state",
   addonsInstall: "nota:addons-install",
   addonsRemove: "nota:addons-remove",
   addonsCancel: "nota:addons-cancel",
@@ -130,17 +163,19 @@ export type NotaBridge = {
   onCommand: (cb: (cmd: string) => void) => () => void
   onOpenFile: (cb: (file: FilePayload) => void) => () => void
   onLanguage: (cb: (lang: Lang) => void) => () => void
+  /** Чим грають інструменти і чого ще немає — з диска, без мережі. */
+  sounds: () => Promise<SoundsState>
   addons: {
     list: () => Promise<AddonsList>
     install: (ids: string[]) => Promise<AddonResult[]>
     remove: (id: string) => Promise<void>
     cancel: () => void
-    /** Людина побачила список — нові набори вже не «нові». */
+    /** Людина побачила список — нові інструменти вже не «нові». */
     seen: (ids: string[]) => void
     onProgress: (cb: (p: AddonProgress) => void) => () => void
     /** Програма просить показати вікно «Доповнення» (меню, перший запуск, нові звуки). */
     onShow: (cb: () => void) => () => void
-    /** Набори звуків змінилися — оновити список живих інструментів. */
+    /** Набори звуків змінилися — прочитати sounds() наново. */
     onChanged: (cb: () => void) => () => void
   }
   /** Розпізнати PDF чи фото на комп'ютері (доповнення) або сказати, що через сайт; lang — мова сторінки (програми): якими мовами читати слова. */

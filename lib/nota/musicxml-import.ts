@@ -1615,8 +1615,13 @@ function timewiseToPartwise(root: XmlNode): XmlNode {
 
 // ── .mxl (стиснений MusicXML — zip) ──────────────────────────────────────────
 
-/** Розпаковує .mxl і повертає головний файл MusicXML. */
+/** Розпаковує .mxl і повертає головний файл MusicXML (нестиснений .musicxml — як є). */
 export async function unzipMxl(data: ArrayBuffer): Promise<string> {
+  const head = new Uint8Array(data, 0, Math.min(2, data.byteLength))
+  if (head[0] !== 0x50 || head[1] !== 0x4b) {
+    const text = new TextDecoder().decode(data)
+    if (/<(score-partwise|score-timewise|container)[\s>]/.test(text)) return text
+  }
   const files = await readZip(new Uint8Array(data))
   const container = files.get("META-INF/container.xml")
   let main = ""

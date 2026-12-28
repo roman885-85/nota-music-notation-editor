@@ -7,6 +7,8 @@
 // MusicXML / MIDI / PDF, «падає» й перевіряє, що незбережене повернулося,
 // і закриває вікно з питанням «Зберегти зміни?». Вікна вибору файлів
 // підмінено — усе пишеться в тимчасову теку.
+// Звук: у самій програмі його немає — «Грати» пропонує завантажити інструменти, і програма качає їх зі справжньої
+// бібліотеки на GitHub (випуск «library», tools/library), ~40 МБ. Докладно — library-check.mjs.
 import { _electron as electron } from "playwright-core"
 import { execSync } from "node:child_process"
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs"
@@ -19,7 +21,7 @@ const TMP = mkdtempSync(join(tmpdir(), "nota-smoke-"))
 const userData = join(TMP, "user-data")
 // Мова — українська (перевірка шукає пункти меню за назвами), незалежно від мови системи.
 mkdirSync(userData, { recursive: true })
-writeFileSync(join(userData, "settings.json"), JSON.stringify({ lang: "uk", recent: [], addonsOffered: true }))
+writeFileSync(join(userData, "settings.json"), JSON.stringify({ lang: "uk", recent: [], addonsOffered: true, libraryOffered: true }))
 let failed = 0
 const check = (name, ok, extra = "") => {
   console.log(`${ok ? "✓" : "✗"} ${name}${extra ? ` — ${extra}` : ""}`)
@@ -206,11 +208,11 @@ for (const [pdf, bars, syllables, verses] of [
   check(`PDF за набором: ${pdf}`, opened && !asked.length && nBars === bars && nSyl === syllables && versesOk, `тактів ${nBars} з ${bars}, складів ${nSyl} з ${syllables}${versesNote}${asked.length ? `, спитала: ${asked.join("; ")}` : ""} | ${(await titles(app)).join(" | ")}`)
 }
 
-// Звук: партії флейти, кларнета, струнних і голосу — чотири «живі» банки поверх основного — мусять заграти
-// (банки додаються в синтезатор по одному; разом вони колись «вішали» програвач). Голос (соло) — з файлу в самій
-// програмі (nota-voice-v1.sf3, src/main/bundled.ts VOICE_FILE).
+// Звук: партії пікколо, фагота, струнних і голосу. Записів на комп'ютері ще немає — «Грати» пропонує завантажити саме їх;
+// завантажилось — грає само (банки додаються в синтезатор по одному; разом вони колись «вішали» програвач).
 const sound = join(TMP, "звук.musicxml")
-const parts = [["Flute", 74, "C", 5], ["Clarinet", 72, "G", 4], ["Strings", 49, "C", 4], ["Solo Voice", 86, "E", 5]]
+const parts = [["Piccolo", 73, "C", 5], ["Bassoon", 71, "G", 3], ["Strings", 49, "C", 4], ["Solo Voice", 86, "E", 5]]
+const sets = ["base", "piccolo", "bassoon", "strings", "voice"]
 writeFileSync(
   sound,
   `<?xml version="1.0" encoding="UTF-8"?><score-partwise version="3.1"><part-list>${parts
@@ -225,38 +227,34 @@ await menu(app, "Файл", "Відкрити…")
 const sw = await soundWin
 sw.on("pageerror", (e) => errors.push(e.message))
 await sw.waitForSelector(".nota-score svg", { timeout: 60_000 })
+const ready = await sw.evaluate(() => window.nota.sounds())
+check("звук: у самій програмі записів немає — усі в бібліотеці", !ready.overlays.length && !ready.live.some((l) => l.here) && ready.items.length > 40, `наборів у бібліотеці ${ready.items.length}`)
 await sw.click('button[aria-label="Грати"]')
-const played = await sw
-  .waitForSelector('button[aria-label="Пауза"]', { timeout: 60_000 })
-  .then(() => true)
-  .catch(() => false)
-check("звук: чотири живі інструменти заграли", played, played ? "" : await sw.evaluate(() => document.querySelector('button[aria-label="Грати"]')?.textContent ?? ""))
-// Список живих звуків програми (overlays.json) — сольний голос із вбудованого файлу, і сам файл віддається.
-const voice = await sw.evaluate(async () => {
-  const list = await (await fetch("/soundfonts/overlays.json")).json()
-  const urls = [85, 3085, 5085].map((p) => list.find((x) => x.program === p)?.url ?? "")
-  const size = urls[0] ? (await (await fetch(urls[0])).arrayBuffer()).byteLength : 0
-  return { urls, size }
-})
-check(
-  "звук: «Голос (соло)», чоловічий і попередній — із файлу в самій програмі (nota-voice-v1.sf3)",
-  voice.urls.every((u) => u.endsWith("/nota-voice-v1.sf3")) && voice.size > 100_000,
-  `${voice.urls.join(", ")}; ${voice.size} байт`,
-)
-// Кожен живий інструмент зі списку справді відкривається (28.12: усі записи їдуть у самій програмі) — перші байти файла.
+const card = sw.locator(".nota-missing")
+await card.waitFor({ timeout: 20_000 })
+const offered = (await card.innerText()).replace(/\s+/g, " ")
+const titleOf = (id) => ready.items.find((i) => i.id === id)?.title.uk ?? id
+check("звук: «Грати» пропонує завантажити саме ці інструменти", sets.every((id) => offered.includes(titleOf(id))), offered)
+await card.getByRole("button", { name: /^Завантажити/ }).click()
+// Кнопка «Грати» стала «Пауза» (саму «Пауза» шукати не можна: так зветься й кнопка набору паузи).
+const played = await sw.waitForSelector('button[aria-label="Грати"]', { state: "detached", timeout: 240_000 }).then(() => true, () => false)
+check("звук: завантажено з бібліотеки, і чотири живі інструменти заграли", played, played ? "" : (await card.innerText().catch(() => "підказки немає")).replace(/\s+/g, " "))
+// Кожен завантажений запис справді відкривається сторінкою — перші байти файла.
 const files = await sw.evaluate(async () => {
-  const urls = [...new Set((await (await fetch("/soundfonts/overlays.json")).json()).map((x) => x.url))]
+  const s = await window.nota.sounds()
+  const urls = [...new Set([...s.overlays, ...s.live.filter((l) => l.here)].map((x) => x.url))]
   const bad = []
   for (const url of urls) {
     const res = await fetch(url)
     const reader = res.body?.getReader()
     const first = (await reader?.read())?.value
     await reader?.cancel()
-    if (!res.ok || String.fromCharCode(...(first?.subarray(0, 4) ?? [])) !== "RIFF") bad.push(`${url} (${res.status})`)
+    const head = String.fromCharCode(...(first?.subarray(0, 4) ?? []))
+    if (!res.ok || head !== (url.endsWith(".nlp") ? "NLP1" : "RIFF")) bad.push(`${url} (${res.status}, ${head})`)
   }
-  return { count: urls.length, bad }
+  return { count: urls.length, bad, installed: s.items.filter((i) => i.installed).map((i) => i.id) }
 })
-check("звук: файли всіх живих інструментів програми відкриваються", files.count > 60 && !files.bad.length, files.bad.length ? files.bad.slice(0, 5).join(", ") : `${files.count} файлів`)
+check("звук: завантажені файли відкриваються", files.count >= 6 && !files.bad.length && sets.every((id) => files.installed.includes(id)), files.bad.length ? files.bad.slice(0, 5).join(", ") : `${files.count} файлів; ${files.installed.join(", ")}`)
 await sw.click('button[aria-label="Стоп"]').catch(() => {})
 await sw.close()
 

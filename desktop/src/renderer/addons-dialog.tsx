@@ -1,70 +1,91 @@
 /**
- * Вікно «Доповнення»: що ще можна завантажити в програму — навіщо це і скільки займе. Показується
- * після встановлення, з меню «Файл → Доповнення…» і коли на сайті з'явилося нове. Нічого не
- * качається, поки людина сама не позначить і не натисне «Завантажити».
+ * Вікно «Доповнення»: інструменти (записи справжніх — у самій програмі їх немає) і розпізнавання PDF без інтернету —
+ * навіщо це і скільки займе. Показується після першого запуску, з меню «Файл → Доповнення…», з програвача і коли
+ * з'явилося нове. Нічого не качається, поки людина сама не позначить і не натисне «Завантажити».
+ *
+ * Перелік інструментів приходить з каталогу бібліотеки (src/main/addons.ts), а не з коду: новий запис з'являється тут без
+ * нової версії програми.
  */
 
-import { useCallback, useEffect, useMemo, useState } from "react"
-import { AlertCircle, CheckCircle2, Loader2, Music, RefreshCw, ScanLine, Trash2, WifiOff } from "lucide-react"
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react"
+import { AlertCircle, CheckCircle2, Loader2, Music, RefreshCw, ScanLine, Sparkles, Trash2, WifiOff } from "lucide-react"
 import { useLang, useT } from "@/components/i18n/lang-provider"
+import { DownloadBar, useMb } from "@/components/nota/missing-sounds"
 import { Dialog, cx, primaryButton, secondaryButton } from "@/components/nota/ui"
-import { isPreviousSound } from "@/lib/nota/instruments"
-import type { AddonView, NotaBridge } from "../shared/ipc"
+import { LIVE_PLAY_WORD } from "@/lib/nota/instruments"
+import { neededSounds, type LibraryText } from "@/lib/nota/sound-library"
+import type { AddonsList, AddonView, NotaBridge } from "../shared/ipc"
 
-function useMb() {
-  const lang = useLang()
-  const t = useT()
-  return useCallback(
-    (bytes: number) => {
-      const mb = bytes / 1024 / 1024
-      const n = new Intl.NumberFormat(lang === "uk" ? "uk-UA" : lang === "ru" ? "ru-RU" : "en-US", { maximumFractionDigits: mb < 10 ? 1 : 0 }).format(mb)
-      return `${n} ${t("МБ")}`
-    },
-    [lang, t],
-  )
-}
+const chip = "h-9 rounded-full border border-border bg-background px-3 text-sm font-medium transition-colors hover:border-primary/40 disabled:opacity-50"
+const small = "inline-flex items-center gap-1 text-xs"
+const heading = "flex items-center gap-2 text-[13px] font-semibold uppercase tracking-[0.08em] text-foreground/80"
+
+/** Можна позначити: є що завантажити. */
+const wants = (a: AddonView) => a.available && (!a.installed || a.update)
 
 export function AddonsDialog({ bridge, onClose }: { bridge: NotaBridge; onClose: () => void }) {
   const t = useT()
+  const lang = useLang()
   const mb = useMb()
-  const [addons, setAddons] = useState<AddonView[] | null>(null)
-  const [online, setOnline] = useState(true)
-  const [chosen, setChosen] = useState<Set<string>>(new Set())
+  const [list, setList] = useState<AddonsList | null>(null)
+  const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set())
   const [busy, setBusy] = useState(false)
-  const [progress, setProgress] = useState<Record<string, number>>({})
+  const [progress, setProgress] = useState<{ all: number; items: Record<string, number> }>({ all: 0, items: {} })
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [done, setDone] = useState<string | null>(null)
+  /** Каталог має тексти всіма мовами; решту (порожня мова) перекладає словник програми. */
+  const say = useCallback((text: LibraryText) => text[lang] || t(text.uk), [lang, t])
+  const day = useCallback(
+    (iso: string) => new Intl.DateTimeFormat(lang === "uk" ? "uk-UA" : lang === "ru" ? "ru-RU" : "en-GB", { day: "numeric", month: "numeric", year: "numeric", timeZone: "UTC" }).format(new Date(`${iso}T00:00:00Z`)),
+    [lang],
+  )
 
-  const reload = useCallback(async () => {
-    const r = await bridge.addons.list()
-    setAddons(r.addons)
-    setOnline(r.online)
-    // Оновлення встановленого — позначені одразу; нове — лише якщо людина сама вибере.
-    setChosen(new Set(r.addons.filter((a) => a.update && a.available).map((a) => a.id)))
-    bridge.addons.seen(r.addons.map((a) => a.id))
-  }, [bridge])
+  const reload = useCallback(
+    async (first = false) => {
+      const next = await bridge.addons.list()
+      setList(next)
+      // Перше відкриття: оновлення встановленого й основний набір (без нього не грає нічого) — позначені одразу;
+      // решту людина вибирає сама. Далі — те, що вона позначила й ще не завантажилось.
+      setChosen((prev) => new Set(next.addons.filter((a) => wants(a) && (first ? a.update || a.base : prev.has(a.id))).map((a) => a.id)))
+      bridge.addons.seen(next.addons.map((a) => a.id))
+    },
+    [bridge],
+  )
 
   useEffect(() => {
-    void reload()
-    return bridge.addons.onProgress((p) => setProgress((prev) => ({ ...prev, [p.id]: p.share })))
+    void reload(true)
+    return bridge.addons.onProgress((p) => setProgress((prev) => ({ all: p.all, items: { ...prev.items, [p.id]: p.share } })))
   }, [bridge, reload])
 
-  // Набір із самих попередніх записів — окремо: живі інструменти вже в програмі, а це — лише на вибір.
-  const [sounds, previous] = useMemo(() => {
-    const all = addons?.filter((a) => a.kind === "sounds") ?? []
-    const old = (a: AddonView) => !!a.programs?.length && a.programs.every(isPreviousSound)
-    return [all.filter((a) => !old(a)), all.filter(old)]
-  }, [addons])
-  const recognition = useMemo(() => addons?.filter((a) => a.kind === "recognition") ?? [], [addons])
-  const picked = addons?.filter((a) => chosen.has(a.id)) ?? []
-  const total = picked.reduce((n, a) => n + a.download, 0)
-  const disk = picked.reduce((n, a) => n + (a.installed ? Math.max(0, a.disk - a.installedDisk) : a.disk), 0)
+  const addons = useMemo(() => list?.addons ?? [], [list])
+  const online = list?.online ?? true
+  const recognition = addons.filter((a) => a.kind === "recognition")
+  const sounds = addons.filter((a) => a.kind === "sounds")
+  const base = sounds.find((a) => a.base)
+  /** Групи каталогу за порядком; завантажене попередніми версіями програми — останнім. */
+  const groups = useMemo(() => {
+    const known = [...(list?.groups ?? []), { id: "old", title: { uk: "Завантажене попередніми версіями Nota", ru: "", en: "" } }]
+    return known.map((g) => ({ ...g, items: addons.filter((a) => a.kind === "sounds" && a.group === g.id) })).filter((g) => g.items.length)
+  }, [list, addons])
 
-  const toggle = (id: string) =>
+  // Без основного набору не грає жоден інструмент — він додається до першого ж вибору сам.
+  const withBase = !!base && !base.installed && [...chosen].some((id) => id.startsWith("sounds:"))
+  const picked = addons.filter((a) => chosen.has(a.id) || (withBase && a === base))
+  const total = picked.reduce((n, a) => n + a.download, 0)
+  const disk = picked.reduce((n, a) => n + Math.max(0, a.disk - a.installedDisk), 0)
+  /** Нинішні інструменти, яких ще немає чи які застаріли (попередні записи — лише поштучно, на вибір). */
+  const all = sounds.filter((a) => wants(a) && !a.previous)
+  const needed = useMemo(() => {
+    const programs = new Set(neededSounds())
+    return addons.filter((a) => a.kind === "sounds" && wants(a) && a.programs?.some((p) => programs.has(p)))
+  }, [addons])
+  const sum = (items: readonly AddonView[]) => mb(items.reduce((n, a) => n + a.download, 0))
+
+  const pick = (items: readonly AddonView[], on: boolean) =>
     setChosen((prev) => {
       const next = new Set(prev)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
+      for (const a of items) if (on) next.add(a.id)
+      else next.delete(a.id)
       return next
     })
 
@@ -72,8 +93,8 @@ export function AddonsDialog({ bridge, onClose }: { bridge: NotaBridge; onClose:
     setBusy(true)
     setErrors({})
     setDone(null)
-    setProgress({})
-    const results = await bridge.addons.install([...chosen])
+    setProgress({ all: 0, items: {} })
+    const results = await bridge.addons.install(picked.map((a) => a.id)).catch((err) => picked.map((a) => ({ id: a.id, error: (err as Error).message })))
     const bad = Object.fromEntries(results.filter((r) => r.error).map((r) => [r.id, r.error!]))
     setErrors(bad)
     setBusy(false)
@@ -83,78 +104,118 @@ export function AddonsDialog({ bridge, onClose }: { bridge: NotaBridge; onClose:
 
   const remove = async (a: AddonView) => {
     setBusy(true)
+    setDone(null)
     await bridge.addons.remove(a.id)
     setBusy(false)
     await reload()
   }
 
   const row = (a: AddonView) => {
-    const can = a.available && (!a.installed || a.update)
-    const share = progress[a.id]
+    const can = wants(a)
+    const share = progress.items[a.id]
+    const on = chosen.has(a.id) || (withBase && a === base)
+    const title = say(a.title)
     return (
-      <li key={a.id} className={cx("rounded-xl border p-3", chosen.has(a.id) ? "border-primary/50 bg-primary/5" : "border-border bg-background")}>
-        <div className="flex items-start gap-3">
-          <input
-            type="checkbox"
-            className="mt-1 h-4 w-4 shrink-0 accent-[var(--color-primary)]"
-            checked={chosen.has(a.id)}
-            disabled={!can || busy}
-            onChange={() => toggle(a.id)}
-            aria-label={t(a.title)}
-          />
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <span className="font-semibold">{t(a.title)}</span>
-              {a.installed && !a.update && (
-                <span className="inline-flex items-center gap-1 text-xs text-emerald-700 dark:text-emerald-400">
-                  <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  {t(a.builtin ? "у самій програмі" : "встановлено")}
-                </span>
-              )}
+      <li key={a.id} data-addon={a.id} className={cx("relative rounded-xl border", on ? "border-primary/50 bg-primary/5" : "border-border bg-background")}>
+        {/* Позначити можна натиском будь-де на картці. */}
+        <label className={cx("flex h-full items-start gap-3 p-3", a.installed && "pr-11", can && !busy && "cursor-pointer")}>
+          {can ? (
+            <input type="checkbox" className="mt-1 h-4 w-4 shrink-0 accent-primary" checked={on} disabled={busy || (withBase && a === base)} onChange={() => pick([a], !chosen.has(a.id))} aria-label={title} />
+          ) : (
+            <CheckCircle2 className={cx("mt-1 h-4 w-4 shrink-0", a.installed ? "text-emerald-600 dark:text-emerald-400" : "opacity-0")} aria-hidden="true" />
+          )}
+          <span className="min-w-0 flex-1">
+            <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <span className="font-semibold">{title}</span>
+              {a.live && <span className="text-xs text-muted-foreground">♪ {t(LIVE_PLAY_WORD)}</span>}
+              {a.installed && !a.update && <span className="text-xs text-emerald-700 dark:text-emerald-400">{t("встановлено")}</span>}
               {a.update && (
-                <span className="inline-flex items-center gap-1 text-xs text-primary">
+                <span className={cx(small, "text-primary")}>
                   <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                   {t("є оновлення")}
                 </span>
               )}
-            </div>
-            {a.purpose && <p className="mt-0.5 text-sm text-muted-foreground">{t(a.purpose)}</p>}
-            <p className="mt-1 text-xs text-muted-foreground">
-              {a.installed
-                ? a.update
+              {a.fresh && (
+                <span className={cx(small, "text-primary")}>
+                  <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                  {t("нове")}
+                </span>
+              )}
+            </span>
+            {a.purpose.uk && <span className="mt-0.5 block text-sm leading-snug text-muted-foreground">{say(a.purpose)}</span>}
+            <span className="mt-1 block text-xs text-muted-foreground">
+              {a.installed && !a.update
+                ? t("Займає {a}", { a: mb(a.installedDisk) })
+                : a.installed
                   ? t("Займає {a}; оновлення — завантажити {b}", { a: mb(a.installedDisk), b: mb(a.download) })
-                  : t("Займає {a}", { a: mb(a.installedDisk) })
-                : a.kind === "recognition"
-                  ? t("Завантажити {a}; на диску — близько {b}", { a: mb(a.download), b: mb(a.disk) })
-                  : t("Завантажити {a}; на диску — {b}", { a: mb(a.download), b: mb(a.disk) })}
-            </p>
-            {a.note && (!a.installed || a.update) && <p className="mt-0.5 text-xs text-muted-foreground">{t(a.note, a.noteVars)}</p>}
-            {share !== undefined && busy && (
-              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
-                <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${Math.round(share * 100)}%` }} />
-              </div>
-            )}
+                  : a.kind === "recognition"
+                    ? t("Завантажити {a}; на диску — близько {b}", { a: mb(a.download), b: mb(a.disk) })
+                    : a.download < a.disk
+                      ? t("Завантажити {a} (решта вже на комп'ютері)", { a: mb(a.download) })
+                      : t("Завантажити {a}", { a: mb(a.download) })}
+              {a.date && ` · ${t("запис від {a}", { a: day(a.date) })}`}
+              {a.credit && <span className="mt-0.5 block opacity-80">{a.credit}</span>}
+            </span>
+            {a.note && can && <span className="mt-0.5 block text-xs text-muted-foreground">{t(a.note, a.noteVars)}</span>}
+            {share !== undefined && busy && <DownloadBar share={share} label={title} className="mt-2" />}
             {errors[a.id] && (
-              <p className="mt-1 flex items-center gap-1 text-xs text-destructive">
-                <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />
+              <span role="alert" className={cx(small, "mt-1 text-destructive")}>
+                <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 {errors[a.id]}
-              </p>
+              </span>
             )}
-          </div>
-          {a.installed && !a.builtin && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void remove(a)}
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-destructive disabled:opacity-40"
-              title={t("Видалити з комп'ютера")}
-              aria-label={t("Видалити з комп'ютера")}
-            >
-              <Trash2 className="h-4 w-4" aria-hidden="true" />
-            </button>
-          )}
-        </div>
+          </span>
+        </label>
+        {a.installed && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void remove(a)}
+            className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-destructive disabled:opacity-40"
+            title={t("Видалити з комп'ютера")}
+            aria-label={`${t("Видалити з комп'ютера")}: ${title}`}
+          >
+            <Trash2 className="h-4 w-4" aria-hidden="true" />
+          </button>
+        )}
       </li>
+    )
+  }
+
+  const grid = (items: readonly AddonView[]) => <ul className="grid gap-2 md:grid-cols-2">{items.map(row)}</ul>
+
+  /** Заголовок групи: позначити все в ній разом. */
+  const groupHead = (title: string, items: readonly AddonView[]): ReactNode => {
+    const open = items.filter(wants)
+    const on = open.filter((a) => chosen.has(a.id)).length
+    const here = items.filter((a) => a.installed).length
+    return (
+      <div className="mb-2 mt-5 flex flex-wrap items-center gap-x-3 gap-y-1">
+        <h4 className="text-[15px] font-semibold">
+          {open.length > 1 ? (
+            <label className={cx("flex items-center gap-2.5 pl-3", !busy && "cursor-pointer")}>
+              <input
+                type="checkbox"
+                className="h-4 w-4 accent-primary"
+                ref={(el) => {
+                  if (el) el.indeterminate = on > 0 && on < open.length
+                }}
+                checked={on === open.length}
+                disabled={busy}
+                onChange={() => pick(open, on < open.length)}
+              />
+              {title}
+            </label>
+          ) : (
+            title
+          )}
+        </h4>
+        <span className="text-xs text-muted-foreground">
+          {here > 0 && t("встановлено {a} з {b}", { a: here, b: items.length })}
+          {here > 0 && open.length > 0 && " · "}
+          {open.length > 0 && t("завантажити все — {a}", { a: sum(open) })}
+        </span>
+      </div>
     )
   }
 
@@ -165,11 +226,15 @@ export function AddonsDialog({ bridge, onClose }: { bridge: NotaBridge; onClose:
         if (busy) bridge.addons.cancel()
         onClose()
       }}
-      wide
+      huge
       footer={
         <>
-          <span className="mr-auto text-sm text-muted-foreground">
-            {picked.length ? t("Вибрано: завантажити {a}, на диску — {b}", { a: mb(total), b: mb(disk) }) : t("Нічого не вибрано")}
+          <span className="mr-auto min-w-0 text-sm text-muted-foreground" role="status">
+            {busy && progress.all > 0
+              ? t("Завантажено {a}%", { a: Math.round(progress.all * 100) })
+              : picked.length
+                ? t("Вибрано: завантажити {a}, на диску — {b}", { a: mb(total), b: mb(disk) })
+                : t("Нічого не вибрано")}
           </span>
           {busy ? (
             <button type="button" className={secondaryButton} onClick={() => bridge.addons.cancel()}>
@@ -188,62 +253,79 @@ export function AddonsDialog({ bridge, onClose }: { bridge: NotaBridge; onClose:
       }
     >
       <p className="mb-3 text-[15px] leading-relaxed text-foreground/90">
-        {t("Nota вже працює: ноти можна набирати, слухати, друкувати й зберігати — записи справжніх інструментів у ній самій. Тут — що можна додати. Позначте потрібне: нічого не завантажиться без вашого вибору, а зайве можна будь-коли видалити.")}
+        {base && !base.installed
+          ? t("Nota вже працює: ноти можна набирати, друкувати й зберігати. Щоб їх чути, завантажте інструменти — записи справжніх; один раз, далі вони грають і без інтернету. Позначте потрібні — або нічого не вибирайте зараз: коли натиснете «Грати», Nota сама запропонує те, чого бракує.")
+          : t("Позначте потрібне й натисніть «Завантажити вибране». Нічого не завантажується без вашого вибору, а зайве можна будь-коли видалити. Нові й кращі записи з'являються тут самі — програму для цього оновлювати не треба.")}
       </p>
       {!online && (
         <p className="mb-3 flex items-center gap-2 rounded-lg border border-dashed border-border px-3 py-2 text-sm text-muted-foreground">
           <WifiOff className="h-4 w-4 shrink-0" aria-hidden="true" />
-          {t("Немає зв'язку із сайтом — завантажити зараз не вийде. Встановлене працює й без інтернету.")}
+          {t("Немає зв'язку — завантажити зараз не вийде. Встановлене працює й без інтернету.")}
         </p>
       )}
       {done && (
-        <p className="mb-3 flex items-center gap-2 rounded-lg bg-emerald-500/10 px-3 py-2 text-sm text-emerald-800 dark:text-emerald-300">
+        <p role="status" className="mb-3 flex items-center gap-2 rounded-lg bg-emerald-500/10 px-3 py-2 text-sm text-emerald-800 dark:text-emerald-300">
           <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
           {done}
         </p>
       )}
-      {!addons ? (
+      {!list ? (
         <p className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
           <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-          {t("Питаємо сайт, що є…")}
+          {t("Дивимося, що є…")}
         </p>
       ) : (
-        <div className="space-y-5">
+        <>
           {recognition.length > 0 && (
-            <section>
-              <h3 className="mb-2 flex items-center gap-2 text-[13px] font-semibold uppercase tracking-[0.08em] text-foreground/80">
+            <div>
+              <h3 className={cx(heading, "mb-2")}>
                 <ScanLine className="h-4 w-4 text-primary" aria-hidden="true" />
                 {t("Розпізнавання PDF і фото")}
               </h3>
-              <ul className="space-y-2">{recognition.map(row)}</ul>
-            </section>
+              <ul>{recognition.map(row)}</ul>
+            </div>
           )}
-          {sounds.length > 0 && (
-            <section>
-              <h3 className="mb-1 flex items-center gap-2 text-[13px] font-semibold uppercase tracking-[0.08em] text-foreground/80">
+          {groups.length > 0 && (
+            <div className="mt-6">
+              <h3 className={heading}>
                 <Music className="h-4 w-4 text-primary" aria-hidden="true" />
-                {t("Живі інструменти")}
+                {t("Інструменти")}
               </h3>
-              <p className="mb-2 text-sm text-muted-foreground">
-                {t("Записи справжніх інструментів. Те, що вже в самій програмі, завантажувати не треба — воно грає й без інтернету.")}
-              </p>
-              <ul className="space-y-2">{sounds.map(row)}</ul>
-            </section>
+              {(all.length > 0 || needed.length > 0) && (
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  {needed.length > 0 && (
+                    <button type="button" className={chip} disabled={busy} onClick={() => pick(needed, true)}>
+                      {t("Потрібні відкритим нотам — {a}", { a: sum(needed) })}
+                    </button>
+                  )}
+                  {all.length > 0 && (
+                    <button type="button" className={chip} disabled={busy} onClick={() => pick(all, true)}>
+                      {t("Усі інструменти — {a}", { a: sum(all) })}
+                    </button>
+                  )}
+                  {chosen.size > 0 && (
+                    <button type="button" className={chip} disabled={busy} onClick={() => setChosen(new Set())}>
+                      {t("Зняти вибір")}
+                    </button>
+                  )}
+                </div>
+              )}
+              {groups.map((g) => (
+                <div key={g.id}>
+                  {groupHead(say(g.title), g.items)}
+                  {g.id === "previous" && (
+                    <p className="mb-2 text-sm text-muted-foreground">{t("Записи, які замінили новіші, — якщо хочете вибирати й їх у списку інструментів. Без них усе грає новими.")}</p>
+                  )}
+                  {g.id === "old" && (
+                    <p className="mb-2 text-sm text-muted-foreground">{t("Ці записи грають, доки не завантажено новіші того самого інструмента. Їх можна видалити.")}</p>
+                  )}
+                  {grid(g.items)}
+                </div>
+              ))}
+            </div>
           )}
-          {previous.length > 0 && (
-            <section>
-              <h3 className="mb-1 flex items-center gap-2 text-[13px] font-semibold uppercase tracking-[0.08em] text-foreground/80">
-                <Music className="h-4 w-4 text-primary" aria-hidden="true" />
-                {t("Попередні записи")}
-              </h3>
-              <p className="mb-2 text-sm text-muted-foreground">
-                {t("Записи, які замінили новіші, — якщо хочете вибирати й їх у списку інструментів. Без них усе грає новими.")}
-              </p>
-              <ul className="space-y-2">{previous.map(row)}</ul>
-            </section>
-          )}
-          {!recognition.length && !sounds.length && !previous.length && <p className="py-4 text-sm text-muted-foreground">{t("Поки що доповнень немає.")}</p>}
-        </div>
+          {!recognition.length && !groups.length && <p className="py-4 text-sm text-muted-foreground">{t("Поки що доповнень немає.")}</p>}
+        </>
       )}
     </Dialog>
   )

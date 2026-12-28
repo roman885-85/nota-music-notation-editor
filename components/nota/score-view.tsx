@@ -1,16 +1,18 @@
 "use client"
 
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
-import { Loader2, LocateFixed } from "lucide-react"
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react"
+import { LocateFixed } from "lucide-react"
 import { useT } from "@/components/i18n/lang-provider"
-import { toMei } from "@/lib/nota/mei"
+import { scoreMei, scoreSize } from "@/lib/nota/score-work"
+import type { ScoreMei } from "@/lib/nota/score-protocol"
 import { restoreTexts } from "@/lib/nota/text-proxy"
 import type { NotaDoc } from "@/lib/nota/types"
 import { ZOOM_MAX, ZOOM_MIN } from "./touch-ui"
-import { renderMei } from "./verovio"
+import { drawMei, drawTime } from "./verovio"
 import type { PlayCursor } from "./play-cursor"
 import { PlayStrip } from "./play-strip"
-import { ScoreIndex } from "./score-index"
+import { Preparing, PreparingCard } from "./preparing"
+import { ScoreRows, type ScoreRow } from "./score-rows"
 
 /**
  * Перетягнута нота (власник 25.11: «перетягувати ноти по нотному стану»): угору-вниз — висота на стільки ступенів
@@ -30,6 +32,9 @@ export type ScoreContext = { x: number; y: number; id: string | null; staff: { m
  * менше тактів у рядку й крупніше). Натиск на ноту повідомляє її
  * ідентифікатор (див. eventId у lib/nota/score.ts); виділені й ті, що
  * звучать, підсвічуються класами.
+ *
+ * Інші ноти — інший примірник (key у того, хто показує): їхні рядки стають на сторінку в міру готовності. Ті самі, але
+ * змінені, зі своїм новим масштабом чи шириною міняються разом, щойно готові всі, — до того видно попередній рисунок.
  */
 export function ScoreView({
   doc,
@@ -42,6 +47,8 @@ export function ScoreView({
   onDrag,
   onContext,
   onZoom,
+  preparing,
+  onReady,
 }: {
   doc: NotaDoc
   /** Ідентифікатори виділених подій або нот акорду. */
@@ -63,6 +70,10 @@ export function ScoreView({
   onContext?: (c: ScoreContext) => void
   /** Щипок двома пальцями (сенсорний екран, власник 29.11): новий масштаб нот, відсотки. */
   onZoom?: (zoom: number) => void
+  /** Хід «Готуємо ноти…» — спільний із тим, хто читає файл (редактор); без нього ноти ведуть свій. */
+  preparing?: Preparing
+  /** Ці ноти вперше намальовано цілком. */
+  onReady?: () => void
 }) {
   const t = useT()
   const boxRef = useRef<HTMLDivElement>(null)
@@ -73,26 +84,27 @@ export function ScoreView({
   const glassRef = useRef<HTMLDivElement>(null)
   const backRef = useRef<HTMLButtonElement>(null)
   const stripRef = useRef<PlayStrip | null>(null)
-  const indexRef = useRef<ScoreIndex | null>(null)
-  const index = useCallback(() => (indexRef.current ??= new ScoreIndex(boxRef.current!)), [])
+  const rowsRef = useRef<ScoreRows | null>(null)
+  const rows = useCallback(() => (rowsRef.current ??= new ScoreRows(boxRef.current!)), [])
   const [width, setWidth] = useState(0)
   /** За якої ширини, масштабу й рядків намальовано ноти, що на екрані. */
   const layoutRef = useRef("")
-  const [pages, setPages] = useState<string[] | null>(null)
+  /** Ноти вже було намальовано цілком (доти рядки стають у міру готовності). */
+  const wholeRef = useRef(false)
+  /** Котрий це рисунок: 0 — нічого не намальовано. */
+  const [drawing, setDrawing] = useState(0)
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
   // На вузькому екрані — лише скорочені назви партій ліворуч, щоб у рядок влазило більше тактів.
   const narrow = width > 0 && width < 640
-  // Справжні тексти складів і назв партій: Verovio отримує латинські замінники тієї ж ширини (див. text-proxy.ts).
-  const { mei, texts } = useMemo(() => {
-    const texts = new Map<string, string>()
-    try {
-      return { mei: toMei(doc, { labels: narrow ? "abbr" : "full", texts }), texts }
-    } catch (err) {
-      setError(String((err as Error).message))
-      return { mei: "", texts }
-    }
-  }, [doc, narrow])
+  const [own] = useState(() => new Preparing())
+  const steps = preparing ?? own
+  /** Файл інших нот ще читається. */
+  const reading = useSyncExternalStore(steps.subscribe, steps.reading, no)
+  /** MEI останніх нот: змінили масштаб чи ширину — він той самий. */
+  const meiRef = useRef<{ doc: NotaDoc; narrow: boolean; is: ScoreMei } | null>(null)
+  const readyRef = useRef(onReady)
+  readyRef.current = onReady
 
   useEffect(() => {
     const el = boxRef.current
@@ -108,47 +120,80 @@ export function ScoreView({
   }, [])
 
   useEffect(() => {
-    if (!mei || !width) return
-    let cancelled = false
-    setBusy(true)
+    if (!width || reading) return
+    const gone = new AbortController()
+    const { signal } = gone
     const phone = width < 640
     const scale = Math.round((phone ? 36 : width < 1100 ? 42 : 46) * (zoom / 100))
-    // Коротка пауза: під час набору нот не малюємо на кожне натискання.
-    const timer = setTimeout(() => {
-      renderMei(mei, { width, scale, compact: phone, lines })
-        .then((p) => {
-          if (cancelled) return
-          // Ноти ті самі, а рядки інші (ширина, масштаб) — людина лишається на місці, на яке дивилась.
-          const layout = `${width} ${scale} ${lines}`
-          if (layoutRef.current && layoutRef.current !== layout) stripRef.current?.keep()
+    const layout = `${width} ${scale} ${lines}`
+    const first = !wholeRef.current
+
+    const draw = async () => {
+      setBusy(true)
+      const step = (left: number, done: number, count: number) => steps.step(count ? "draw" : "layout", left, [done, count], first)
+      try {
+        rows().forget()
+        // Справжні тексти складів і назв партій — окремо: Verovio отримує латинські замінники тієї ж ширини (text-proxy.ts).
+        if (meiRef.current?.doc !== doc || meiRef.current.narrow !== narrow) {
+          step(drawTime(scoreSize(doc) * MEI_PER_EVENT, lines), 0, 0)
+          meiRef.current = { doc, narrow, is: await scoreMei(doc, narrow ? "abbr" : "full", signal) }
+        }
+        const { mei, texts } = meiRef.current.is
+        const next: ScoreRow[] = []
+        const row = (svg: string, i: number, count: number) => {
+          const made = (next[i] = rows().make(restoreTexts(svg, texts), i))
+          if (first) {
+            if (!i) rows().clear()
+            rows().append(made)
+            // Перший рядок уже можна читати й натискати на нього.
+            if (!i) shown()
+          } else if (layoutRef.current === layout && count === rows().length && rows().put(made, i)) shown() // правка в рядку — видно одразу
+          else rows().prepare(made, i)
+        }
+        const shown = () => {
           layoutRef.current = layout
-          setPages(p.map((svg) => restoreTexts(svg, texts)))
+          stripRef.current?.drawn()
+          setDrawing((n) => n + 1)
           setError("")
-        })
-        .catch((err: Error) => !cancelled && setError(err.message))
-        .finally(() => !cancelled && setBusy(false))
-    }, pages ? 60 : 0)
+        }
+        // Перемальовуючи, першим — рядок, на який дивляться.
+        const start = () => (first ? 0 : (stripRef.current?.rowInView() ?? 0))
+        await drawMei(mei, { width, scale, compact: phone, lines }, { first: start, row, step }, signal)
+        if (!first) {
+          // Ноти ті самі, а рядки інші (ширина, масштаб) — людина лишається на місці, на яке дивилась.
+          if (layoutRef.current !== layout) stripRef.current?.keep()
+          rows().swap(next)
+        }
+        wholeRef.current = true
+        shown()
+        steps.finish()
+        if (first) readyRef.current?.()
+      } catch (err) {
+        if (signal.aborted) return
+        steps.drop()
+        setError(String((err as Error).message || err))
+      }
+      setBusy(false)
+    }
+    // Коротка пауза: під час набору нот не малюємо на кожне натискання.
+    const timer = setTimeout(draw, first ? 0 : 60)
     return () => {
-      cancelled = true
+      gone.abort()
       clearTimeout(timer)
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mei, texts, width, zoom, lines])
+  }, [doc, narrow, width, zoom, lines, reading, rows, steps])
+  // Ноти прибрали зі сторінки посеред роботи — спільний хід (редактора) далі ведуть ті, що стали замість них.
+  useEffect(() => () => own.drop(), [own])
 
   // ── Місце гри (як у Songsterr) ──
   useLayoutEffect(() => {
-    const strip = new PlayStrip({ frame: frameRef.current!, notes: boxRef.current!, line: lineRef.current!, bar: barRef.current!, glass: glassRef.current!, back: backRef.current! }, index)
+    const strip = new PlayStrip({ frame: frameRef.current!, notes: boxRef.current!, line: lineRef.current!, bar: barRef.current!, glass: glassRef.current!, back: backRef.current! }, rows)
     stripRef.current = strip
     return () => {
       strip.destroy()
       stripRef.current = null
     }
-  }, [index])
-  // Ноти перемальовано — до показу на екрані: ні риска, ні підсвічування не блимають.
-  useLayoutEffect(() => {
-    indexRef.current = null
-    stripRef.current?.drawn()
-  }, [pages])
+  }, [rows])
   const cursorRef = useRef(cursor)
   cursorRef.current = cursor
   useEffect(() => {
@@ -158,11 +203,11 @@ export function ScoreView({
 
   // Виділене: клас на групах SVG з нашими ідентифікаторами.
   useEffect(() => {
-    if (!pages) return
-    const els = selected.flatMap((id) => index().find(id))
+    if (!drawing) return
+    const els = selected.flatMap((id) => rows().find(id))
     for (const el of els) el.classList.add("nota-sel")
     return () => els.forEach((el) => el.classList.remove("nota-sel"))
-  }, [selected, pages, index])
+  }, [selected, drawing, rows])
 
   // ── Перетягування ноти ──
   const drag = useRef<Drag | null>(null)
@@ -431,10 +476,11 @@ export function ScoreView({
         onPointerUp={onDrag || onContext ? (e) => endDrag(e) : undefined}
         onPointerCancel={onDrag || onContext ? (e) => endDrag(e, true) : undefined}
         onContextMenu={onContext ? onContextMenu : undefined}
-        className={`relative z-[1] w-full select-none [&_svg]:h-auto [&_svg]:w-full ${onDrag ? "nota-can-drag" : ""} ${onContext ? "nota-ctx" : ""} ${onZoom ? "nota-pinch" : ""}`}
+        className={`relative z-[1] w-full select-none transition-opacity duration-300 [&_svg]:h-auto [&_svg]:w-full ${reading ? "opacity-35" : ""} ${onDrag ? "nota-can-drag" : ""} ${onContext ? "nota-ctx" : ""} ${onZoom ? "nota-pinch" : ""}`}
         aria-label={t("Ноти")}
+        aria-busy={busy || reading || (!drawing && !error)}
       >
-        {pages && <SvgPages pages={pages} />}
+        {/* Рядки нот ставить сюди score-rows.ts, а не React. */}
       </div>
       {/* Прогорнули ноти, а гра йде деінде — назад до риски (показує й ставить на місце play-strip.ts). */}
       <button
@@ -455,13 +501,15 @@ export function ScoreView({
           aria-hidden="true"
         />
       )}
-      {!pages && !error && (
-        <div className="flex min-h-40 items-center justify-center gap-2 text-sm text-muted-foreground">
-          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-          {t("Малюємо ноти…")}
+      {!drawing && !error && (
+        <div className="nota-blank min-h-[min(60vh,28rem)]" aria-hidden="true">
+          <div />
+          <div />
+          <div />
+          <div />
         </div>
       )}
-      {busy && pages && <Loader2 className="absolute right-2 top-2 h-4 w-4 animate-spin text-muted-foreground" aria-hidden="true" />}
+      <PreparingCard of={steps} />
       {error && <p className="rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">{t("Не вдалося намалювати ноти: {a}", { a: error })}</p>}
     </div>
   )
@@ -471,27 +519,17 @@ export function ScoreView({
 const HIDDEN = { display: "none" } as const
 const INHERIT = { color: "inherit" } as const
 
-/**
- * Рисунки рядків нот — окремим компонентом: стан редактора змінюється часто, а ноти не повинні перевставлятися (інакше
- * зникає підсвічування). Висота — наперед з розмірів рисунка: рядок за екраном браузер не розкладає (nota.css .nota-page).
- */
-const SvgPages = memo(function SvgPages({ pages }: { pages: string[] }) {
-  return (
-    <>
-      {pages.map((svg, i) => {
-        const size = /<svg[^>]*? viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(svg)
-        return <div key={i} className="nota-page" style={size ? { aspectRatio: `${size[1]} / ${size[2]}` } : undefined} dangerouslySetInnerHTML={{ __html: svg }} />
-      })}
-    </>
-  )
-})
+const no = () => false
+
+/** Знаків MEI на одну ноту, акорд чи паузу — для розрахунку, скільки малювати, доки самого MEI ще немає. */
+const MEI_PER_EVENT = 160
 
 /**
  * Рядки нот біля висоти y: ближчі за 60 px, а немає таких — найближчий. Далеких не чіпаємо: за екраном браузер їх не
  * розкладає, і питати їхні розміри — змусити його.
  */
 function rowsNear(root: Element, y: number): Element[] {
-  const rows = [...root.children].map((el) => {
+  const rows = [...root.querySelectorAll(":scope > :not([hidden])")].map((el) => {
     const r = el.getBoundingClientRect()
     return { el, d: Math.max(r.top - y, y - r.bottom, 0) }
   })

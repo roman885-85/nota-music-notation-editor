@@ -1,5 +1,5 @@
 import type { NotaDoc, NotaPart, StaffDef } from "./types"
-import { BASS_CLARINET, LIVE_VERSION, NOTES_OFFSET, isNotesVariant, livePack, notesProgram, notesVariant } from "./live/packs"
+import { BASS_CLARINET, NOTES_OFFSET, isNotesVariant, livePack, notesProgram, notesVariant, packVersion } from "./live/packs"
 
 /**
  * Інструменти для прослуховування нот: назви програм General MIDI для
@@ -140,8 +140,7 @@ export const NOTA_OVERLAYS: { program: number; url: string; bank?: number }[] = 
   { program: 69, url: "/soundfonts/nota-english-horn-v2.sf3" },
   // Флейта-пікколо — VSCO 2 Community Edition (Versilian Studios, CC0): п'ять тягнутих записів (соль другої — соль
   // четвертої октави звучання) і стакато записом (банк 20). Попередній звук загального банку — у тому самому файлі
-  // (банк 1, 1072). Флейтист партії бере пікколо за словом «Piccolo» над нотами (DOUBLINGS, midi.ts). Програма на
-  // комп'ютері везе цей файл у собі (desktop/src/main/bundled.ts BUNDLED_OVERLAYS): у наборах доповнень його ще немає.
+  // (банк 1, 1072). Флейтист партії бере пікколо за словом «Piccolo» над нотами (DOUBLINGS, midi.ts).
   { program: 72, url: "/soundfonts/nota-piccolo-v1.sf3" },
   { program: 1072, url: "/soundfonts/nota-piccolo-v1.sf3" },
   // Фісгармонія — Euterpea Studio Harmonium (Єльський університет, запис Evan Yerburgh; CC0): кожна нота — свій
@@ -1572,29 +1571,33 @@ function voiceDemo(lines: number[][], regs: Register[]): { who: number[]; k: num
   return { who: best.who, k: best.k, shift: best.shift }
 }
 
+/** Перелік, з яким прийшов код: звідси setOverlays бере зсув банку попередніх записів. */
+const DEFAULT_OVERLAYS = NOTA_OVERLAYS.slice()
+
+/** Інструменти, які мають записи справжніх, — і ті, чиї записи програма ще не завантажила. */
+const RECORDED = new Set(DEFAULT_OVERLAYS.map((o) => o.program))
+
 /**
  * Чи звучить цей інструмент записом справжнього (NOTA_OVERLAYS), а не
  * синтезованим банком. Позначка в списках — щоб людина одразу бачила, який
- * вибір дасть живий звук.
+ * вибір дасть живий звук. У програмі запис може бути ще не завантажено (sound-library.ts soundInstalled) — без нього
+ * такий інструмент не грає зовсім, а не грає синтезатором, тож позначка та сама.
  */
 export function isLiveInstrument(program: number): boolean {
   // Живі ноти — записи живих виконань; їхній варіант «окремі ноти» — як сам інструмент банку.
   if (livePack(program)) return true
-  if (isNotesVariant(program)) return NOTA_OVERLAYS.some((o) => o.program === notesProgram(program))
+  if (isNotesVariant(program)) return RECORDED.has(notesProgram(program))
   const legacy = LEGACY_SOUNDS.find((v) => v.program === program)
   if (legacy) return legacy.live
   // Попередні набори ударних (128064, 128065) — свої файли, але це набори загального синтезаторного банку, не записи.
   if (program === kitOverlayProgram(64) || program === kitOverlayProgram(65)) return false
-  return NOTA_OVERLAYS.some((o) => o.program === program)
+  return RECORDED.has(program)
 }
 
-/** Перелік, з яким прийшов код: звідси setOverlays бере зсув банку попередніх записів. */
-const DEFAULT_OVERLAYS = NOTA_OVERLAYS.slice()
-
 /**
- * Замінити список живих інструментів (програма на комп'ютері: лише ті набори, які людина
- * завантажила, і нові з сайту — desktop/src/main/addons.ts). Масив той самий, змінюється вміст.
- * Набори доповнень не знають зсуву банку (bank) — береться з переліку коду для того самого файлу тієї самої
+ * Замінити список живих інструментів (програма на комп'ютері: лише те, що людина завантажила з бібліотеки, —
+ * desktop/src/main/addons.ts). Масив той самий, змінюється вміст.
+ * Набори попередніх версій програми не знають зсуву банку (bank) — береться з переліку коду для того самого файлу тієї самої
  * програми. Без цього (до 15.12) попередній запис зі зсувом (70040 — скрипка v2, банк 70) вантажився з банком 0
  * і, доданий останнім, грав замість нинішньої скрипки в усіх партіях скрипки.
  */
@@ -1611,8 +1614,30 @@ export function setOverlays(list: { program: number; url: string; bank?: number 
 }
 
 /**
- * Набори живих інструментів для програми на комп'ютері — за родинами General MIDI, тож
- * новий запис на сайті сам потрапляє в потрібний набір. Опис — для вікна «Доповнення».
+ * Інструменти, яких не було в коді, коли збирали програму: приходять з каталогом бібліотеки (lib/nota/sound-library.ts)
+ * і стають у ті самі списки. label — українською (як усі назви тут), переклад додає програма.
+ */
+export function addInstruments(list: readonly AddedInstrument[]) {
+  for (const { program, label, group } of list) {
+    if (INSTRUMENTS.some((x) => x.program === program)) continue
+    INSTRUMENTS.push({ program, label, group })
+    ADDED.push({ program, label, group })
+  }
+}
+export type AddedInstrument = { program: number; label: string; group: string }
+const ADDED: AddedInstrument[] = []
+/** Що додав каталог — передати потоку-робітнику (score-work.ts): за назвами інструментів звуться рядки мікшера. */
+export const addedInstruments = (): readonly AddedInstrument[] => ADDED
+
+/** Інструменти бібліотеки, які мають записи (setOverlays каже лише про завантажені). */
+export function addRecorded(programs: Iterable<number>) {
+  for (const p of programs) RECORDED.add(p)
+}
+
+/**
+ * Набори живих інструментів для програм до 1.0.35 (сайт, /api/nota/sounds; новіші мають бібліотеку —
+ * lib/nota/sound-library.ts) — за родинами General MIDI, тож новий запис на сайті сам потрапляє в потрібний набір.
+ * Опис — для вікна «Доповнення».
  */
 export const SOUND_PACKS: { id: string; title: string; purpose: string; programs: [number, number][] }[] = [
   { id: "organ", title: "Орган", purpose: "Церковний трубний орган — справжній запис замість синтезатора.", programs: [[16, 20]] },
@@ -1646,7 +1671,8 @@ export function soundPackOf(program: number): string {
  * іншими виправленими інструментами теж»): видно, що звук новий. Попередні звуки — окремими варіантами.
  */
 export function soundVersion(program: number, livePlay = true): string | null {
-  if (livePlay && livePack(program)) return `v${LIVE_VERSION}`
+  const pack = livePlay ? livePack(program) : undefined
+  if (pack) return packVersion(pack)
   if (isNotesVariant(program)) return null
   if (LEGACY_SOUNDS.some((v) => v.program === program)) return null
   const o = NOTA_OVERLAYS.find((x) => x.program === program)

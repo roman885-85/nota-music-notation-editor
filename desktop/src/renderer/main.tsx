@@ -7,16 +7,14 @@ import "./styles.css"
 import { useEffect, useState } from "react"
 import { createRoot } from "react-dom/client"
 import { NotaEditor } from "@/components/nota/nota-editor"
-import { openFile } from "@/components/nota/file-io"
-import { SCAN_RE, openedNotice } from "@/components/nota/recognize"
 import { warmUp } from "@/components/nota/verovio"
 import { parseNota } from "@/lib/nota/nota-json"
-import { setOverlays } from "@/lib/nota/instruments"
 import type { NotaDoc } from "@/lib/nota/types"
-import type { Boot, FilePayload, Lang, NotaBridge } from "../shared/ipc"
+import type { Boot, Lang, NotaBridge } from "../shared/ipc"
 import { LangProvider, tFor } from "./shims/lang-provider"
 import { createDesktopHost } from "./host"
 import { AddonsDialog } from "./addons-dialog"
+import { startSounds } from "./sounds"
 
 declare global {
   interface Window {
@@ -24,7 +22,7 @@ declare global {
   }
 }
 
-type Start = { initial: NotaDoc | null; notice?: { text: string; bad?: boolean; long?: boolean; keep?: boolean }; pending?: FilePayload }
+type Start = { initial: NotaDoc | null; notice?: { text: string } }
 
 /** Темна тема — як у системі (папір нот лишається білим). */
 function followSystemTheme() {
@@ -45,52 +43,32 @@ function trackTextFocus(bridge: NotaBridge) {
   })
 }
 
-async function prepare(boot: Boot, bridge: NotaBridge): Promise<Start> {
-  const t = tFor(boot.lang)
-  if (boot.recovered) {
-    try {
-      const initial = parseNota(boot.recovered.text)
-      bridge.adopt(boot.recovered.path)
-      return { initial, notice: { text: t("Відновлено незбережені ноти після збою — збережіть їх.") } }
-    } catch {
-      return { initial: null }
-    }
+/** Ноти, з яких починає вікно: порожні чи врятовані після збою. */
+function prepare(boot: Boot, bridge: NotaBridge): Start {
+  if (!boot.recovered) return { initial: null }
+  try {
+    const initial = parseNota(boot.recovered.text)
+    bridge.adopt(boot.recovered.path)
+    return { initial, notice: { text: tFor(boot.lang)("Відновлено незбережені ноти після збою — збережіть їх.") } }
+  } catch {
+    return { initial: null }
   }
-  // PDF і фото розпізнаються хвилинами: спершу показати редактор, а файл відкрити вже в ньому. Раніше вікно
-  // стояло порожнє, доки не закінчиться розпізнавання.
-  if (boot.file && SCAN_RE.test(boot.file.name)) return { initial: null, pending: boot.file }
-  if (boot.file) {
-    try {
-      const initial = await openFile(new File([boot.file.data as BlobPart], boot.file.name))
-      bridge.adopt(boot.file.path)
-      return { initial, notice: openedNotice(boot.file.name, t) }
-    } catch (err) {
-      return { initial: null, notice: { text: t("Не вдалося відкрити файл: {a}", { a: (err as Error).message }), bad: true, keep: true } }
-    }
-  }
-  return { initial: null }
 }
 
-/**
- * Живі інструменти — лише зі встановлених доповнень (програма віддає їх список): інших файлів
- * звуку в програмі немає, і такий інструмент грає простим звуком основного банку.
- */
-async function loadOverlays() {
-  try {
-    const res = await fetch("/soundfonts/overlays.json", { cache: "no-store" })
-    setOverlays(res.ok ? ((await res.json()) as { program: number; url: string }[]) : [])
-  } catch {
-    setOverlays([])
-  }
-}
+/** Відкрити «Доповнення» зі сторінки (програвач: бракує інструментів) — вікно живе в App. */
+let showAddons = () => {}
 
 function App({ boot, start, bridge }: { boot: Boot; start: Start; bridge: NotaBridge }) {
   const [lang, setLang] = useState<Lang>(boot.lang)
-  const [host] = useState(() => createDesktopHost(bridge, start.pending))
+  // Файл, з яким відкрито вікно, читає вже редактор: видно хід — чи то «Готуємо ноти…», чи розпізнавання PDF. Раніше
+  // вікно стояло порожнє, доки файл не прочитано.
+  const [host] = useState(() => createDesktopHost(bridge, (!boot.recovered && boot.file) || undefined))
   const [addons, setAddons] = useState(boot.showAddons)
   useEffect(() => bridge.onLanguage(setLang), [bridge])
   useEffect(() => bridge.addons.onShow(() => setAddons(true)), [bridge])
-  useEffect(() => bridge.addons.onChanged(() => void loadOverlays()), [bridge])
+  useEffect(() => {
+    showAddons = () => setAddons(true)
+  }, [])
   useEffect(() => {
     document.documentElement.lang = lang
   }, [lang])
@@ -116,10 +94,10 @@ async function main() {
   followSystemTheme()
   trackTextFocus(bridge)
   warmUp()
-  const [boot] = await Promise.all([bridge.boot(), loadOverlays()])
+  const [boot] = await Promise.all([bridge.boot(), startSounds(bridge, () => showAddons())])
   document.documentElement.lang = boot.lang
   document.documentElement.dataset.platform = boot.platform
-  const start = await prepare(boot, bridge)
+  const start = prepare(boot, bridge)
   createRoot(document.getElementById("root")!).render(<App boot={boot} start={start} bridge={bridge} />)
 }
 

@@ -50,7 +50,10 @@ export const LIVE_PROCESSOR = "/live/nota-live-processor-v1.js"
 export const LIVE_INDEX = "/live/index.json"
 
 /** Версія пакетів: у назвах файлів; новий запис — нова версія (старі файли програма тоді не чіпає). */
-export const LIVE_VERSION = 1
+const LIVE_VERSION = 1
+
+/** Версія запису — з назви його файла (nota-live-violin-v1.nlp → «v1»). */
+export const packVersion = (p: LivePack): string | null => /-(v\d+)\.nlp$/.exec(p.url)?.[1] ?? null
 
 /** Бас-кларнет — окремий інструмент у переліку: банк 2 програми кларнета (lib/nota/instruments.ts). */
 export const BASS_CLARINET = 2071
@@ -64,7 +67,10 @@ const pack = (inst: string, gain: number, lo: number, hi: number, groups?: reado
   inst, url: `/live/nota-live-${inst}-v${LIVE_VERSION}.nlp`, gain, lo, hi, ...(groups ? { groups } : {}),
 })
 
-/** Програма General MIDI → пакет живих нот. */
+/**
+ * Програма General MIDI → пакет живих нот. Таблиця коду — для сайту й каталогу бібліотеки (tools/library/build.ts);
+ * програма на комп'ютері замінює її тим, що каже каталог (setLivePacks).
+ */
 export const LIVE_PACKS: Record<number, LivePack> = {
   40: pack("violin", 4, 55, 89),
   41: pack("viola", -4, 48, 77),
@@ -121,6 +127,30 @@ export const isNotesVariant = (program: number): boolean =>
 
 /** Програма, якою варіант звучить у синтезаторі: 9040 → 40, 92052 → 2052; решта — як є. */
 export const notesProgram = (program: number): number => (isNotesVariant(program) ? program - (program < NOTES_OFFSET_WIDE ? NOTES_OFFSET : NOTES_OFFSET_WIDE) : program)
+
+let here: number[] | null = null
+const watchers = new Set<() => void>()
+/**
+ * Живі ноти бібліотеки (програма на комп'ютері, lib/nota/sound-library.ts): який інструмент чим грає і чи завантажено
+ * його пакет (here). Таблиця стає рівно такою: чого в каталозі немає, того немає й тут.
+ */
+export function setLivePacks(list: readonly (LivePack & { program: number; here: boolean })[]) {
+  for (const p of Object.keys(LIVE_PACKS)) if (!list.some((l) => l.program === Number(p))) delete LIVE_PACKS[Number(p)]
+  for (const { program, here: _, ...pack } of list) LIVE_PACKS[program] = pack
+  here = list.filter((l) => l.here).map((l) => l.program)
+  for (const cb of [...watchers]) cb()
+}
+/** Нинішня таблиця — передати потоку-робітнику (score-work.ts): у нього свій примірник цього коду. */
+export const livePackList = (): (LivePack & { program: number })[] => Object.entries(LIVE_PACKS).map(([program, p]) => ({ ...p, program: Number(program) }))
+/** Програми, чиї пакети завантажено (null — про це каже сервер: LIVE_INDEX). */
+export const livePacksHere = (): number[] | null => here
+/** Склад живих нот змінився (завантажено чи прибрано набір). */
+export function onLivePacks(cb: () => void): () => void {
+  watchers.add(cb)
+  return () => {
+    watchers.delete(cb)
+  }
+}
 
 /** Пакет живих нот програми (варіант «окремі ноти» його не має). */
 export const livePack = (program: number): LivePack | undefined => LIVE_PACKS[program]

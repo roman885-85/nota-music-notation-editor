@@ -8,7 +8,7 @@ import { join } from "node:path"
 import { runInNewContext } from "node:vm"
 import { Sequencer } from "spessasynth_lib"
 import { CursorGeometry, frameAt, occurrenceAt, planStrip, soundingAt } from "../components/nota/play-cursor"
-import type { ScoreIndex } from "../components/nota/score-index"
+import type { ScoreRows } from "../components/nota/score-rows"
 import { toMidi, type Timeline } from "../lib/nota/midi"
 import { honestClock, playClock } from "../lib/nota/seq-clock"
 import type { NotaDoc, NotaEvent, NotaMeasure } from "../lib/nota/types"
@@ -208,7 +208,7 @@ const find = (id: string): Fake[] => {
   return [shape(x - 5, x + 5, systems[Math.floor(mi / PER_ROW)])]
 }
 const frame = { getBoundingClientRect: () => ({ left: 100, top: -scrolled }) }
-const geo = new CursorGeometry({ find } as unknown as ScoreIndex, frame as unknown as Element)
+const geo = new CursorGeometry({ find } as unknown as ScoreRows, frame as unknown as Element)
 const plans = timeline.measures.map((_, k) => planStrip(geo, timeline, k))
 check("шлях є від кожного такту", plans.every(Boolean))
 {
@@ -250,12 +250,12 @@ check("шлях є від кожного такту", plans.every(Boolean))
 {
   // Оркестр бере долю не мить у мить: десяток нот за 40 мс — одна точка шляху, а не десять ривків.
   const crowd: Timeline = { ...timeline, events: Array.from({ length: 12 }, (_, i) => ({ id: `e0_0_0_${i % 2}`, start: (i % 2) * 0.5 + i * 0.003, end: 1, measure: 0, line: 0, keys: [60] })).sort((a, b) => a.start - b.start), measures: [timeline.measures[0]] }
-  const pts = new CursorGeometry({ find } as unknown as ScoreIndex, frame as unknown as Element).track(crowd, 0)
+  const pts = new CursorGeometry({ find } as unknown as ScoreRows, frame as unknown as Element).track(crowd, 0)
   check("доля, яку беруть не мить у мить, — одна точка", pts.length === 3, pts.map((p) => `${p.t.toFixed(3)}:${p.x.toFixed(0)}`).join(" "))
 }
 {
   // Грали з третього такту, ноти прогорнулись, а тепер — з першого того самого рядка (28.12: риска ставала на 1276 px нижче).
-  const g = new CursorGeometry({ find } as unknown as ScoreIndex, frame as unknown as Element)
+  const g = new CursorGeometry({ find } as unknown as ScoreRows, frame as unknown as Element)
   const late = planStrip(g, timeline, 2)!
   scrolled = 500
   const early = planStrip(g, timeline, 0)!

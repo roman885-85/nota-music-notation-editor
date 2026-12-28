@@ -4,8 +4,8 @@
 > складом, подихом і переходами: `tools/sound/live/README.md`, «Хор»). Банк v3, описаний тут, — варіант «окремі ноти
 > (попередній звук)» (92052, 93052): ним звучать ноти поза діапазоном записаного хору й проба ноти при введенні.
 
-Жіночий (2052) і чоловічий (3052) хор Nota з 15.12.2026 — файли `nota-choir-female-v3.sf3` і `nota-choir-male-v3.sf3`,
-у самій програмі. Там, де хорові групи Sonatina Symphonic Orchestra (SSO) записані (жіноча — від соль першої октави,
+Жіночий (2052) і чоловічий (3052) хор Nota з 15.12.2026 — файли `nota-choir-female-v3.sf3` і `nota-choir-male-v3.sf3`.
+Там, де хорові групи Sonatina Symphonic Orchestra (SSO) записані (жіноча — від соль першої октави,
 чоловіча — до мі першої), звучать вони, як і раніше. Ноти, яких SSO не записав, — низ альтів і верх тенорів — тепер
 співає справжній хор із набору [Choral Singing Dataset](https://zenodo.org/records/1286570) (H. Cuesta, E. Gómez,
 A. Martorell, F. Loáiciga; ICMPC 2018; CC BY 4.0): на кожну ноту — партії, де четверо співаків тягнули її разом, до
@@ -34,9 +34,8 @@ SSO записав, але й вони звучали сиреною — тож 
 2,4 МБ у v2).
 
 У програмі: `lib/nota/instruments.ts` (`NOTA_OVERLAYS`, `PREVIOUS_FEMALE_CHOIR`, `PREVIOUS_MALE_CHOIR`, `LEGATO_TWIN`,
-`LEGACY_SOUNDS`, `CHOIR_SECTION_SOUNDS`), `desktop/src/main/bundled.ts` (`CHOIR_FILES`: у самій програмі й у вікні
-«Доповнення»; набір доповнень «Хор» з v2 поступається новим файлам — `overlays.ts mergeOverlays`),
-`desktop/scripts/assets.mjs`, `lib/nota/onset-lead.ts` (`scripts/nota-onset-table.mts`). Перевірки —
+`LEGACY_SOUNDS`, `CHOIR_SECTION_SOUNDS`), `tools/library/items.ts` (інструмент «Хор» у вікні «Доповнення»),
+`lib/nota/onset-lead.ts` (`scripts/nota-onset-table.mts`). Перевірки —
 `scripts/check-nota-sound.mts` («хор v3»).
 
 ## Як зібрати

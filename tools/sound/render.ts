@@ -7,7 +7,7 @@
 //   node tools/scan-ts/run.mjs ../sound/render.ts <ноти.nota|json> <вихід.f32> [--opt '{"pedal":true}'] [--to секунд]
 //        [--groups <тека>] [--parts 0,3,5]
 //
-// --parts — грати лише ці партії (номери з 0), решта мовчить. Банки — з public/soundfonts (scripts/fetch-sounds.mts).
+// --parts — грати лише ці партії (номери з 0), решта мовчить. Банки — з public/soundfonts (tools/library/fetch.mjs).
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { toMidi, type MidiOptions } from "@/lib/nota/midi"

@@ -119,8 +119,8 @@ University of Iowa MIS, смичкові 2012 року: кожна клавіш�
 
 ## Перевірки
 
-- `node tools/sound/live/run.mjs ../../../scripts/check-nota-sound.mts` — пресети у файлах, номери у списках, набір
-  доповнень поступається вбудованим файлам, попередній запис стоїть під своїм інструментом.
+- `node tools/sound/live/run.mjs ../../../scripts/check-nota-sound.mts` — пресети у файлах, номери у списках,
+  попередній запис стоїть під своїм інструментом.
 - `node tools/sound/live/run.mjs ../../../scripts/nota-onset-table.mts` — після заміни файла банку: розміри файлів
   у `lib/nota/onset-lead.ts` мають збігатися.
 - У самій програмі — чи грає вона саме зібраним записом: `allscore.ts` → `doctest.ts` → `desktop/scripts/live-check.mjs` →

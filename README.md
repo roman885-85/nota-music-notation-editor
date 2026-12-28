@@ -8,8 +8,9 @@
 ![Головне вікно Nota: хорал на чотири голоси зі словами, клавіатура, властивості ноти й програвач](docs/screenshots/editor.png)
 
 **Завантажити:** [останній випуск](../../releases/latest) — macOS 11 і новіші (Apple M1 і новіші та Intel; `.pkg` і
-`.dmg`) і Windows 10/11 (`.exe`), 0,8–0,9 ГБ: усі живі записи всередині, для гри інтернет не потрібен. Програма сама
-пропонує оновлення, щойно тут з'являється новий випуск.
+`.dmg`) і Windows 10/11 (`.exe`), близько 0,1 ГБ. Записи інструментів програма завантажує окремо — ті, що потрібні вашим
+нотам (вікно «Доповнення»); далі вони грають без інтернету. Оновлення програма пропонує сама, щойно тут з'являється новий
+випуск, а нові інструменти приходять просто в «Доповнення», без нової версії програми.
 
 | Коротко | |
 | --- | --- |
@@ -41,8 +42,9 @@
 - Метроном, відлік такту, повтори й вольти, усі куплети, темп і тональність під час гри.
 - Програвач, налаштування й усі партії — колонкою ліворуч від нот: гучність, «слухати лише її», інший інструмент — не
   спиняючи гри.
-- Живі інструменти — у самій програмі, без інтернету: струнні, духові, хор і голос складають партію з нот, які зіграли
+- Живі інструменти — бібліотекою у вікні «Доповнення»: струнні, духові, хор і голос складають партію з нот, які зіграли
   й проспівали живі люди; орган, рояль, гітари, акордеон, ударні — записи справжніх інструментів, нота за нотою.
+  Завантажується лише потрібне: «Грати» саме скаже, чого бракує й скільки це мегабайтів. Завантажене грає без інтернету.
 
 ## Гітара
 
@@ -89,7 +91,7 @@ SHA-256 і ставить, коли програму закривають. Од�
 ```sh
 cd desktop
 npm ci
-npm run build        # вікно й головний процес → dist/ (вперше ще й завантажить живі ноти й записи, 413 МБ)
+npm run build        # вікно й головний процес → dist/
 npm start            # запустити зібране
 npm run typecheck
 npm run smoke        # самоперевірка: набір, збереження, вивантаження, збій, закриття (Linux — xvfb-run -a npm run smoke)
@@ -100,6 +102,8 @@ npm run dist:mac-arm64   # установники: dist:mac-arm64, dist:mac-x64,
 
 ```sh
 node scripts/editor-check.mjs                          # кнопки й клавіші редактора
+node scripts/open-big-check.mjs [<файл нот>]           # велика партитура: хід «Готуємо ноти…», екран не завмирає
+node scripts/library-check.mjs                         # «Доповнення»: завантаження, оновлення, старі набори
 node scripts/column-check.mjs <ноти.nota> <вихід>      # колонка «Інструменти й налаштування» під час гри
 node scripts/cursor-check.mjs <ноти.nota> <вихід>      # риска місця гри: видно, йде зі звуком, сторінка встигає
 node scripts/site-check.mjs <ноти.nota>                # звук шматками, як на сайті: скільки скачано, без мережі, запасні шляхи
@@ -114,9 +118,13 @@ node tools/scan-ts/run.mjs ../../scripts/check-nota-edit.mts      # правки
 node tools/scan-ts/run.mjs ../nota-edit/edit-check.ts 40000 1     # 40 000 випадкових правок
 node tools/scan-ts/run.mjs ../../scripts/check-nota-guitar.mts    # гітара й табулатура
 node tools/sound/live/run.mjs ../../../scripts/check-nota-cursor.mts   # місце гри: годинник, такт, шлях риски
-node tools/scan-ts/run.mjs ../../scripts/fetch-sounds.mts         # попередні записи (115 МБ) — для повної перевірки звуку
+node tools/library/fetch.mjs                                      # записи інструментів (0,94 ГБ) — для перевірок звуку
 node tools/scan-ts/run.mjs ../../scripts/check-nota-sound.mts     # звук; без них — усе, крім їхнього вмісту
 ```
+
+**Новий інструмент — без нової версії програми:** покласти запис у `public/soundfonts` чи `public/live`, описати його в
+`tools/library/items.ts`, зібрати каталог (`node tools/library/build.mjs`) і викласти (`node tools/library/publish.mjs`):
+файли й `library.json` стають у випуск «library», а програми бачать їх у вікні «Доповнення».
 
 **Випуск:** підняти `version` у `desktop/package.json`, дописати зверху розділ у `desktop/CHANGES.md` і закомітити з
 `[release]` в описі. GitHub (`.github/workflows/build.yml`) перевірить, збере установники для Mac і Windows і
@@ -128,7 +136,9 @@ node tools/scan-ts/run.mjs ../../scripts/check-nota-sound.mts     # звук; б
   (SpessaSynth), читання й запис форматів, точне читання PDF.
 - `desktop/` — програма на Electron 37 (остання версія з підтримкою macOS 11): вікна, меню, файли, друк, доповнення,
   оновлення. Докладно — [`desktop/README.md`](desktop/README.md).
-- `public/` — рушій нот Verovio, звуковий рушій, шрифт нот, основний звуковий банк, відгук зали, мініатюри уроків.
+- `public/` — рушій нот Verovio, звуковий рушій, шрифт нот, мініатюри уроків; сюди ж `tools/library/fetch.mjs` кладе
+  записи інструментів.
+- `tools/library/` — бібліотека інструментів: каталог (`library.json`), збирання й викладання.
 - `tools/scan/` — словники форм нот і шрифти URW для точного читання PDF.
 - `scripts/`, `tools/nota-edit/` — перевірки.
 
@@ -149,17 +159,18 @@ every part, guitar with tablature and a fretboard, reading PDFs and photos of sh
 The same editor also runs in the browser.
 
 **Download:** [latest release](../../releases/latest) — macOS 11 or later (Apple Silicon and Intel; `.pkg` and `.dmg`)
-and Windows 10/11 (`.exe`), 0.8–0.9 GB: all the live recordings are inside, playback needs no internet. The app offers
-updates by itself as soon as a new release appears here.
+and Windows 10/11 (`.exe`), about 0.1 GB. Recordings of the instruments are downloaded separately, only the ones your
+score needs (the *Add-ons* window); after that they play offline. The app offers updates by itself as soon as a new
+release appears here, and new instruments simply show up in *Add-ons*, without a new version of the app.
 
 - **Entry:** computer keyboard, on-screen piano, mouse; durations, rests, dots, tuplets, ties, grace notes, chords,
   several voices per staff; lyrics by syllables, several verses.
 - **Markings:** dynamics and hairpins, articulations, fermatas, ornaments, tremolo, repeats and voltas, segno and coda,
   text directions and tempo, chord symbols.
 - **Sound:** every part has its own instrument in a hall; markings and directions are played like a live musician would;
-  metronome, count-in, tempo and key changes. Real instruments are built in and work offline: strings, winds, choir and
-  solo voice are put together from notes that live musicians and singers performed; organ, piano, guitars, accordion and
-  drums are note-by-note recordings of real instruments.
+  metronome, count-in, tempo and key changes. Real instruments come as a downloadable library and then work offline:
+  strings, winds, choir and solo voice are put together from notes that live musicians and singers performed; organ,
+  piano, guitars, accordion and drums are note-by-note recordings of real instruments.
 - **Guitar:** notation with tablature or tablature only, fretboard, chord fingerings, techniques (legato, slides, bends,
   vibrato, palm mute, harmonics, ghost and dead notes, up/down strums, rasgueado); Guitar Pro files open with all
   tracks, tuning and capo.

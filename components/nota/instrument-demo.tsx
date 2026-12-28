@@ -1,11 +1,14 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useSyncExternalStore } from "react"
 import { Volume2 } from "lucide-react"
 import { useT } from "@/components/i18n/lang-provider"
 import { INSTRUMENTS, isLiveInstrument, kitOverlayProgram } from "@/lib/nota/instruments"
 import { instrumentMenu } from "@/lib/nota/instrument-menu"
 import { DRUM_KITS } from "@/lib/nota/drums"
+import { notesProgram } from "@/lib/nota/live/packs"
+import { onSoundLibrary, soundItems } from "@/lib/nota/sound-library"
+import { NotInstalled } from "./missing-sounds"
 import { Dialog, cx, primaryButton, secondaryButton } from "./ui"
 
 /**
@@ -31,6 +34,8 @@ export function InstrumentDemo({
   onTryKit: (kitProgram: number) => void
 }) {
   const t = useT()
+  // Завантажили інструмент — позначка «ще не завантажено» зникає; нові інструменти з'являються.
+  useSyncExternalStore(onSoundLibrary, soundItems, () => null)
   const [picked, setPicked] = useState<number[]>([])
 
   const toggle = (program: number) =>
@@ -91,6 +96,7 @@ export function InstrumentDemo({
                     >
                       {t(i.label)}
                       {isLiveInstrument(i.program) && <span className="ml-1 text-[11px] opacity-70">♪</span>}
+                      <NotInstalled program={notesProgram(i.program)} className="ml-1 opacity-60" />
                     </button>
                     <button
                       type="button"
@@ -125,6 +131,7 @@ export function InstrumentDemo({
               >
                 {t(k.label)}
                 {isLiveInstrument(kitOverlayProgram(k.program)) && <span className="text-[11px] opacity-70">♪</span>}
+                <NotInstalled program={kitOverlayProgram(k.program)} className="opacity-60" />
                 <Volume2 className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
               </button>
             ))}

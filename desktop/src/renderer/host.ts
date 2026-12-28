@@ -4,6 +4,7 @@
  */
 
 import type { EditorCommand, EditorHost, OpenedFile } from "@/components/nota/host"
+import type { Preparing } from "@/components/nota/preparing"
 import { fileBase, openFile, printHtml } from "@/components/nota/file-io"
 import { stringifyNota } from "@/lib/nota/nota-json"
 import { toMusicXml, toMxl } from "@/lib/nota/musicxml-export"
@@ -19,25 +20,26 @@ function baseName(path: string): string {
 export function createDesktopHost(bridge: NotaBridge, pending?: FilePayload): EditorHost {
   let waiting = pending ?? null
   /** Розібрати файл з диска; лише вдалий — стає файлом цього вікна. */
-  const parse = async (f: FilePayload): Promise<OpenedFile> => {
-    const doc = await openFile(new File([f.data as BlobPart], f.name))
+  const parse = async (f: FilePayload, steps: Preparing): Promise<OpenedFile> => {
+    const doc = await openFile(new File([f.data as BlobPart], f.name), steps)
     bridge.adopt(f.path)
     return { doc, name: f.name }
   }
 
   return {
     kind: "desktop",
-    open: async () => {
+    ...(pending ? { opening: { name: pending.name, size: pending.data.byteLength } } : {}),
+    open: async (steps) => {
       const f = await bridge.open()
-      return f ? parse(f) : null
+      return f ? parse(f, steps) : null
     },
-    openDropped: async (file) => {
+    openDropped: async (file, steps) => {
       const path = bridge.pathForFile(file)
       if (path) {
         const f = await bridge.openPath(path)
-        return f ? parse(f) : null
+        return f ? parse(f, steps) : null
       }
-      return { doc: await openFile(file), name: file.name }
+      return { doc: await openFile(file, steps), name: file.name }
     },
     newDocument: () => bridge.newDocument(),
     save: async (doc, opts) => {
@@ -73,9 +75,9 @@ export function createDesktopHost(bridge: NotaBridge, pending?: FilePayload): Ed
     setState: (state) => bridge.setState(state),
     autosave: (doc) => bridge.autosave(doc ? stringifyNota(doc) : null),
     onCommand: (handler) => bridge.onCommand((cmd) => handler(cmd as EditorCommand)),
-    onOpenFile: (handler) => {
-      const open = (f: FilePayload) => void parse(f).then(handler, (err: Error) => handler({ error: err.message }))
-      // Файл, з яким запустили вікно (PDF чи фото): відкривається вже в редакторі — видно хід і «Скасувати».
+    onOpenFile: (handler, steps) => {
+      const open = (f: FilePayload) => void parse(f, steps).then(handler, (err: Error) => handler({ error: err.message }))
+      // Файл, з яким запустили вікно: відкривається вже в редакторі — видно хід (а в PDF і фото — ще й «Скасувати»).
       if (waiting) {
         open(waiting)
         waiting = null

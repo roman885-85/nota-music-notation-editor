@@ -6,17 +6,19 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSy
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
+import { withSounds } from "./test-env.mjs"
 
 const DESK = dirname(dirname(fileURLToPath(import.meta.url)))
 const TMP = mkdtempSync(join(tmpdir(), "nota-editor-"))
 const userData = join(TMP, "user-data")
 mkdirSync(userData, { recursive: true })
-writeFileSync(join(userData, "settings.json"), JSON.stringify({ lang: "uk", recent: [], addonsOffered: true }))
+writeFileSync(join(userData, "settings.json"), JSON.stringify({ lang: "uk", recent: [], addonsOffered: true, libraryOffered: true }))
 const packaged = process.env.NOTA_APP
 const app = await electron.launch({
   executablePath: packaged || join(DESK, "node_modules/electron/dist", process.platform === "win32" ? "electron.exe" : process.platform === "darwin" ? "Electron.app/Contents/MacOS/Electron" : "electron"),
   args: ["--no-sandbox", "--mute-audio", `--user-data-dir=${userData}`, ...(packaged ? [] : [DESK])],
   cwd: DESK,
+  env: withSounds(),
 })
 process.on("uncaughtException", async (e) => {
   console.log("✗ збій перевірки:", e?.message ?? e)
@@ -55,7 +57,20 @@ const docNow = async () => {
 }
 const clickNth = (sel, k) => win.evaluate(([sel, k]) => document.querySelectorAll(`.nota-score ${sel}`)[k]?.dispatchEvent(new MouseEvent("click", { bubbles: true })), [sel, k])
 const ev = (doc, m, i) => doc.measures[m].s[0].v[0][i]
-const toast = () => win.evaluate(() => [...document.querySelectorAll("div.fixed, [role=status]")].map((d) => d.textContent ?? "").join(" ").trim().slice(0, 140))
+// Повідомлення редактора — лише ті, що справді видно: не під підказкою про незавантажені інструменти.
+const toast = () =>
+  win.evaluate(() =>
+    [...document.querySelectorAll("div.fixed, [role=status]")]
+      .filter((d) => {
+        if (d.closest(".nota-missing")) return false
+        const r = d.getBoundingClientRect()
+        return d.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
+      })
+      .map((d) => d.textContent ?? "")
+      .join(" ")
+      .trim()
+      .slice(0, 140),
+  )
 
 // набір: два такти по чотири чверті
 await clickNth("g.mRest, g.rest", 0)

@@ -17,7 +17,7 @@ export function ScanProgress({ scan }: { scan: ScanStatus }) {
   const total = scan.elapsed + scan.eta
   const share = scan.phase === "upload" || !total ? 0.03 : Math.min(0.97, scan.elapsed / total)
   return (
-    <div role="status" aria-live="polite" className="fixed inset-x-3 bottom-4 z-[70] mx-auto max-w-md rounded-2xl border border-border bg-card p-4 shadow-xl sm:bottom-6">
+    <div role="status" aria-live="polite" className="fixed inset-x-3 bottom-[calc(var(--nota-hint,0px)+1rem)] z-[70] mx-auto max-w-md rounded-2xl border border-border bg-card p-4 shadow-xl sm:bottom-[calc(var(--nota-hint,0px)+1.5rem)]">
       <div className="mb-2 flex items-start gap-3">
         <ScanLine className="mt-0.5 h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
         <div className="min-w-0 flex-1">

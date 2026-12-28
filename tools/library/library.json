@@ -1,0 +1,2993 @@
+{
+ "format": 1,
+ "date": "2026-12-28",
+ "groups": [
+  {
+   "id": "base",
+   "title": {
+    "uk": "Основне",
+    "ru": "Основное",
+    "en": "Essentials"
+   }
+  },
+  {
+   "id": "keys",
+   "title": {
+    "uk": "Клавішні",
+    "ru": "Клавишные",
+    "en": "Keyboards"
+   }
+  },
+  {
+   "id": "guitars",
+   "title": {
+    "uk": "Гітари й баси",
+    "ru": "Гитары и басы",
+    "en": "Guitars and basses"
+   }
+  },
+  {
+   "id": "strings",
+   "title": {
+    "uk": "Струнні",
+    "ru": "Струнные",
+    "en": "Strings"
+   }
+  },
+  {
+   "id": "woodwinds",
+   "title": {
+    "uk": "Дерев'яні духові",
+    "ru": "Деревянные духовые",
+    "en": "Woodwinds"
+   }
+  },
+  {
+   "id": "brass",
+   "title": {
+    "uk": "Мідні духові",
+    "ru": "Медные духовые",
+    "en": "Brass"
+   }
+  },
+  {
+   "id": "voices",
+   "title": {
+    "uk": "Хор і голоси",
+    "ru": "Хор и голоса",
+    "en": "Choir and voices"
+   }
+  },
+  {
+   "id": "drums",
+   "title": {
+    "uk": "Ударні",
+    "ru": "Ударные",
+    "en": "Drums"
+   }
+  },
+  {
+   "id": "bells",
+   "title": {
+    "uk": "Дзвони й інше",
+    "ru": "Колокола и другое",
+    "en": "Bells and more"
+   }
+  },
+  {
+   "id": "previous",
+   "title": {
+    "uk": "Попередні записи",
+    "ru": "Предыдущие записи",
+    "en": "Earlier recordings"
+   }
+  }
+ ],
+ "items": [
+  {
+   "id": "base",
+   "group": "base",
+   "title": {
+    "uk": "Основний набір",
+    "ru": "Основной набор",
+    "en": "Basic set"
+   },
+   "purpose": {
+    "uk": "Потрібен програмі для гри: відлуння церкви й прості звуки рідкісних інструментів, яких немає в списку нижче. Завантажується разом із першим інструментом.",
+    "ru": "Нужен программе для игры: отзвук церкви и простые звуки редких инструментов, которых нет в списке ниже. Загружается вместе с первым инструментом.",
+    "en": "Needed for playback: the church reverb and simple sounds for rare instruments that are not listed below. It is downloaded together with the first instrument."
+   },
+   "date": "2026-11-26",
+   "credit": "GeneralUser GS 2.0.3 (S. Christian Collins); HybridReverb2 (Ruhr-Universität Bochum; C. Borß, R. Martin) — CC BY-SA 4.0",
+   "files": [
+    {
+     "name": "nota-gm-v1.sf3",
+     "size": 8869038,
+     "sha256": "ea88571bf3a4418ffab14e20083874e22cbf90e20857748fbffc5da0e8fb01b7"
+    },
+    {
+     "name": "nota-church-ir-v2.wav",
+     "size": 409644,
+     "sha256": "1399689af2dc2627100d1db2362596130ce7f894c6be91b27cddc1a0cad7bd9f"
+    }
+   ],
+   "overlays": [],
+   "base": true
+  },
+  {
+   "id": "piano",
+   "group": "keys",
+   "title": {
+    "uk": "Рояль і світле фортепіано",
+    "ru": "Рояль и светлое фортепиано",
+    "en": "Grand piano and bright piano"
+   },
+   "purpose": {
+    "uk": "Yamaha C5 (Salamander Grand Piano): дев'ять сил удару, кожна нота звучить стільки, скільки звучала струна.",
+    "ru": "Yamaha C5 (Salamander Grand Piano): девять сил удара, каждая нота звучит столько, сколько звучала струна.",
+    "en": "Yamaha C5 (Salamander Grand Piano): nine velocity layers, every note rings as long as the string did."
+   },
+   "date": "2026-12-26",
+   "credit": "Salamander Grand Piano V3 (Alexander Holm) — CC BY 3.0",
+   "files": [
+    {
+     "name": "nota-piano-v3.sf3",
+     "size": 68510654,
+     "sha256": "6d9da32e7b2c192b92a64179e444156a788ff3512d4dc87fd233890f41496fcd"
+    }
+   ],
+   "overlays": [
+    {
+     "program": 1,
+     "file": "nota-piano-v3.sf3"
+    },
+    {
+     "program": 7001,
+     "file": "nota-piano-v3.sf3"
+    },
+    {
+     "program": 0,
+     "file": "nota-piano-v3.sf3"
+    },
+    {
+     "program": 7000,
+     "file": "nota-piano-v3.sf3"
+    }
+   ]
+  },
+  {
+   "id": "piano-kawai",
+   "group": "keys",
+   "title": {
+    "uk": "Рояль Kawai",
+    "ru": "Рояль Kawai",
+    "en": "Kawai grand"
+   },
+   "purpose": {
+    "uk": "М'якший концертний рояль (Versilian Community Sample Library), записи цілком.",
+    "ru": "Более мягкий концертный рояль (Versilian Community Sample Library), записи целиком.",
+    "en": "A softer concert grand (Versilian Community Sample Library), full-length recordings."
+   },
+   "date": "2026-12-26",
+   "credit": "Versilian Community Sample Library (Versilian Studios) — CC0 1.0",
+   "files": [
+    {
+     "name": "nota-piano-kawai-v3.sf3",
+     "size": 25781738,
+     "sha256": "fdba3cfc095c8c2cc329146bb2cde332befd0c1b706dc6931de8a525b659aba0"
+    }
+   ],
+   "overlays": [
+    {
+     "program": 3000,
+     "file": "nota-piano-kawai-v3.sf3"
+    },
+    {
+     "program": 6000,
+     "file": "nota-piano-kawai-v3.sf3"
+    }
+   ]
+  },
+  {
+   "id": "piano-upright",
+   "group": "keys",
+   "title": {
+    "uk": "Піаніно",
+    "ru": "Пианино",
+    "en": "Upright piano"
+   },
+   "purpose": {
+    "uk": "Піаніно Knight: 45 записаних нот, струна тане сама (Versilian Community Sample Library).",
+    "ru": "Пианино Knight: 45 записанных нот, струна затухает сама (Versilian Community Sample Library).",
+    "en": "A Knight upright: 45 recorded notes with natural decay (Versilian Community Sample Library)."
+   },
+   "date": "2026-12-26",
+   "credit": "Versilian Community Sample Library (Versilian Studios) — CC0 1.0",
+   "files": [
+    {
+     "name": "nota-piano-upright-v3.sf3",
+     "size": 16436190,
+     "sha256": "6c56f3c544d21d8c60346a2e55f3c07cb172ef741f9c229b2c4f6e3dee6d390a"
+    }
+   ],
+   "overlays": [
+    {
+     "program": 2000,
+     "file": "nota-piano-upright-v3.sf3"
+    },
+    {
+     "program": 5000,
+     "file": "nota-piano-upright-v3.sf3"
+    }
+   ]
+  },
+  {
+   "id": "organ",
+   "group": "keys",
+   "title": {
+    "uk": "Орган (церковний)",
+    "ru": "Орган (церковный)",
+    "en": "Church organ"
+   },
+   "purpose": {
+    "uk": "Трубний орган у церкві — записи VS Chamber Orchestra 2.",
+    "ru": "Трубный орган в церкви — записи VS Chamber Orchestra 2.",
+    "en": "A pipe organ recorded in a church — VS Chamber Orchestra 2."
+   },
+   "date": "2026-10-04",
+   "credit": "VS Chamber Orchestra 2 CE (Versilian Studios) — CC0 1.0",
+   "files": [
+    {
+     "name": "nota-organ-v2.sf3",
+     "size": 4518094,
+     "sha256": "eb4c11fc2cff00e72d16c7861cf52fe092e0287e8e20ca9fdb7a67a8c60762a5"
+    }
+   ],
+   "overlays": [
+    {
+     "program": 19,
+     "file": "nota-organ-v2.sf3"
+    }
+   ]
+  },
+  {
+   "id": "harmonium",
+   "group": "keys",
+   "title": {
+    "uk": "Фісгармонія",
+    "ru": "Фисгармония",
+    "en": "Reed organ"
+   },
+   "purpose": {
+    "uk": "Euterpea Studio Harmonium: кожна нота своїм записом.",
+    "ru": "Euterpea Studio Harmonium: каждая нота своей записью.",
+    "en": "Euterpea Studio Harmonium: every note has its own recording."
+   },
+   "date": "2026-10-04",
+   "credit": "Euterpea Studio Harmonium — CC0 1.0",
+   "files": [
+    {
+     "name": "nota-harmonium-v1.sf3",
+     "size": 3404048,
+     "sha256": "4635f222151bf8e9b53a7a4b93eb0b7333c5c3ea103817197424baedcdeab6d9"
+    }
+   ],
+   "overlays": [
+    {
+     "program": 20,
+     "file": "nota-harmonium-v1.sf3"
+    }
+   ]
+  },
+  {
+   "id": "harpsichord",
+   "group": "keys",
+   "title": {
+    "uk": "Клавесин",
+    "ru": "Клавесин",
+    "en": "Harpsichord"
+   },
+   "purpose": {
+    "uk": "Три звучання: регістр 8′, регістр 4′ і обидва разом (Versilian Community Sample Library).",
+    "ru": "Три звучания: регистр 8′, регистр 4′ и оба вместе (Versilian Community Sample Library).",
+    "en": "Three sounds: the 8′ stop, the 4′ stop and both together (Versilian Community Sample Library)."
+   },
+   "date": "2026-10-04",
+   "credit": "Versilian Community Sample Library (Versilian Studios) — CC0 1.0",
+   "files": [
+    {
+     "name": "nota-harpsichord-v1.sf3",
+     "size": 3582026,
+     "sha256": "3e76e4b3cc48c62d9ef267efa9af4939f4ca5858b08d190a9caeb01c1a1a01dc"
+    }
+   ],
+   "overlays": [
+    {
+     "program": 6,
+     "file": "nota-harpsichord-v1.sf3"
+    },
+    {
+     "program": 2006,
+     "file": "nota-harpsichord-v1.sf3"
+    },
+    {
+     "program": 3006,
+     "file": "nota-harpsichord-v1.sf3"
+    }
+   ]
+  },
+  {
+   "id": "accordion",
+   "group": "keys",
+   "title": {
+    "uk": "Акордеон",
+    "ru": "Аккордеон",
+    "en": "Accordion"
+   },
+   "purpose": {
+    "uk": "Концертний акордеон: кожна нота своїм записом, три сили звуку (TinySOL, IRCAM).",
+    "ru": "Концертный аккордеон: каждая нота своей записью, три силы звука (TinySOL, IRCAM).",
+    "en": "A concert accordion: every note recorded at three dynamics (TinySOL, IRCAM)."
+   },
+   "date": "2026-10-04",
+   "credit": "TinySOL (Ircam; C.-E. Cella, D. Ghisi, V. Lostanlen, F. Lévy, J. Fineberg, Y. Maresz) — CC BY 4.0",
+   "files": [
+    {
+     "name": "nota-accordion-v1.sf3",
+     "size": 7399674,
+     "sha256": "b802f175b311a73f4a0a0d4b0ed8879f966e4f1874408306ffd81a452c542dd0"
+    }
+   ],
+   "overlays": [
+    {
+     "program": 21,
+     "file": "nota-accordion-v1.sf3"
+    }
+   ]
+  },
+  {
+   "id": "bayan",
+   "group": "keys",
+   "title": {
+    "uk": "Баян",
+    "ru": "Баян",
+    "en": "Bayan (button accordion)"
+   },
+   "purpose": {
+    "uk": "Кожна нота своїм записом, три сили звуку (TinySOL, IRCAM).",
+    "ru": "Каждая нота своей записью, три силы звука (TinySOL, IRCAM).",
+    "en": "Every note recorded at three dynamics (TinySOL, IRCAM)."
+   },
+   "date": "2026-10-04",
+   "credit": "TinySOL (Ircam; C.-E. Cella, D. Ghisi, V. Lostanlen, F. Lévy, J. Fineberg, Y. Maresz) — CC BY 4.0",
+   "files": [
+    {
+     "name": "nota-bayan-v1.sf3",
+     "size": 7039778,
+     "sha256": "5dca561304c23d9b6530e8bcbacd2d87d868a1dd5702116c693fdc843c065805"
+    }
+   ],
+   "overlays": [
+    {
+     "program": 23,
+     "file": "nota-bayan-v1.sf3"
+    }
+   ]
+  },
+  {
+   "id": "guitar-nylon",
+   "group": "guitars",
+   "title": {
+    "uk": "Гітара (нейлон)",
+    "ru": "Гитара (нейлон)",
+    "en": "Nylon guitar"
+   },
+   "purpose": {
+    "uk": "Класична гітара Raimundo 118: кожен лад кожної струни (University of Iowa).",
+    "ru": "Классическая гитара Raimundo 118: каждый лад каждой струны (University of Iowa).",
+    "en": "A Raimundo 118 classical guitar: every fret of every string (University of Iowa)."
+   },
+   "date": "2026-10-04",
+   "credit": "University of Iowa Electronic Music Studios, MIS; FreePats — CC0 1.0",
+   "files": [
+    {
+     "name": "nota-guitar-nylon-v3.sf3",
+     "size": 16444038,
+     "sha256": "575dcb143b976f25701c8ad788665746ed733a90fde1012c044902190f7f2de1"
+    }
+   ],
+   "overlays": [
+    {
+     "program": 24,
+     "file": "nota-guitar-nylon-v3.sf3"
+    },
+    {
+     "program": 1024,
+     "file": "nota-guitar-nylon-v3.sf3"
+    }
+   ]
+  },
+  {
+   "id": "guitar-steel",
+   "group": "guitars",
+   "title": {
+    "uk": "Гітара (метал) і 12-струнна",
+    "ru": "Гитара (металл) и 12-струнная",
+    "en": "Steel guitar and 12-string"
+   },
+   "purpose": {
+    "uk": "Акустична гітара Taylor: кожен лад кожної струни (AG-PT-set).",
+    "ru": "Акустическая гитара Taylor: каждый лад каждой струны (AG-PT-set).",
+    "en": "A Taylor acoustic guitar: every fret of every string (AG-PT-set)."
+   },
+   "date": "2026-12-08",
+   "credit": "AG-PT-set (D. Stefani, L. Turchet) — CC BY 4.0",
+   "files": [
+    {
+     "name": "nota-guitar-steel-v4.sf3",
+     "size": 9290880,
+     "sha256": "6e36ba23ea697218190646bf54cfb9236a51e864697c813bbb6ad3c2d7610dc7"
+    }
+   ],
+   "overlays": [
+    {
+     "program": 25,
+     "file": "nota-guitar-steel-v4.sf3"
+    },
+    {
+     "program": 106025,
+     "file": "nota-guitar-steel-v4.sf3"
+    }
+   ]
+  },
+  {
+   "id": "guitar-archtop",
+   "group": "guitars",
+   "title": {
+    "uk": "Гітара акустична (арктоп)",
+    "ru": "Гитара акустическая (арктоп)",
+    "en": "Acoustic guitar (archtop)"
+   },
+   "purpose": {
+    "uk": "Чотири сили удару (Shinyguitar, Karoryfer Samples).",
+    "ru": "Четыре силы удара (Shinyguitar, Karoryfer Samples).",
+    "en": "Four dynamic layers (Shinyguitar, Karoryfer Samples)."
+   },
+   "date": "2026-10-04",
+   "credit": "Karoryfer Samples (D. Smolken) — CC0 1.0",
+   "files": [
+    {
+     "name": "nota-guitar-archtop-v1.sf3",
+     "size": 2919806,
+     "sha256": "c5ebbbea27e275301ade5a792d8acdd07abaf74e3113a22607958af2961cb216"
+    }
+   ],
+   "overlays": [
+    {
+     "program": 2025,
+     "file": "nota-guitar-archtop-v1.sf3"
+    }
+   ]
+  },
+  {
+   "id": "guitar-clean",
+   "group": "guitars",
+   "title": {
+    "uk": "Електрогітара (чиста)",
+    "ru": "Электрогитара (чистая)",
+    "en": "Electric guitar (clean)"
+   },
+   "purpose": {
+    "uk": "Записи EG-IPT: відкриті струни, приглушення долонею й флажолети — як їх зіграно.",
+    "ru": "Записи EG-IPT: открытые струны, приглушение ладонью и флажолеты — как их сыграли.",
+    "en": "EG-IPT recordings: open strings, palm mutes and harmonics exactly as played."
+   },
+   "date": "2026-12-26",
+   "credit": "EG-IPT (M. Fiorini, N. Brochec, J. Borg, R. Pasini) — CC BY 4.0",
+   "files": [
+    {
+     "name": "nota-guitar-clean-v5.sf3",
+     "size": 8532118,
+     "sha256": "4ac46e5f8380abdccfd7f7502ee873d5ae3d4276f0dc1846eb3c067480bc58dd"
+    }
+   ],
+   "overlays": [
+    {
+     "program": 27,
+     "file": "nota-guitar-clean-v5.sf3"
+    }
+   ]
+  },
+  {
+   "id": "guitar-jazz",
+   "group": "guitars",
+   "title": {
+    "uk": "Електрогітара (джаз)",
+    "ru": "Электрогитара (джаз)",
+    "en": "Electric guitar (jazz)"
+   },
+   "purpose": {
+    "uk": "Грифовий звукознімач: записи EG-IPT з приглушенням долонею й флажолетами.",
+    "ru": "Грифовый звукосниматель: записи EG-IPT с приглушением ладонью и флажолетами.",
+    "en": "Neck pickup: EG-IPT recordings with palm mutes and harmonics."
+   },
+   "date": "2026-12-26",
+   "credit": "EG-IPT (M. Fiorini, N. Brochec, J. Borg, R. Pasini) — CC BY 4.0",
+   "files": [
+    {
+     "name": "nota-guitar-jazz-v5.sf3",
+     "size": 9444544,
+     "sha256": "7e9ee877c531f32f194b5e4a9f47e4961645d9a681a42b244c282b247590bbed"
+    }
+   ],
+   "overlays": [
+    {
+     "program": 26,
+     "file": "nota-guitar-jazz-v5.sf3"
+    }
+   ]
+  },
+  {
+   "id": "guitar-muted",
+   "group": "guitars",
+   "title": {
+    "uk": "Електрогітара (приглушена)",
+    "ru": "Электрогитара (приглушённая)",
+    "en": "Electric guitar (muted)"
+   },
+   "purpose": {
+    "uk": "Приглушення долонею — записи цілком (EG-IPT).",
+    "ru": "Приглушение ладонью — записи целиком (EG-IPT).",
+    "en": "Palm mutes, full-length recordings (EG-IPT)."
+   },
+   "date": "2026-12-26",
+   "credit": "EG-IPT (M. Fiorini, N. Brochec, J. Borg, R. Pasini) — CC BY 4.0",
+   "files": [
+    {
+     "name": "nota-guitar-muted-v3.sf3",
+     "size": 1255664,
+     "sha256": "6cc0390e2ee07f200f8a320d2b7b56d0acb3c938c18c2665ff6d991b0cc97679"
+    }
+   ],
+   "overlays": [
+    {
+     "program": 28,
+     "file": "nota-guitar-muted-v3.sf3"
+    }
+   ]
+  },
+  {
+   "id": "guitar-overdrive",
+   "group": "guitars",
+   "title": {
+    "uk": "Електрогітара (овердрайв)",
+    "ru": "Электрогитара (овердрайв)",
+    "en": "Electric guitar (overdrive)"
+   },
+   "purpose": {
+    "uk": "Ноти, зіграні через справжню педаль Boss BD-2 (EGFxSet); приглушення й флажолети — EG-IPT.",
+    "ru": "Ноты, сыгранные через настоящую педаль Boss BD-2 (EGFxSet); приглушение и флажолеты — EG-IPT.",
+    "en": "Notes played through a real Boss BD-2 pedal (EGFxSet); mutes and harmonics from EG-IPT."
+   },
+   "date": "2026-12-26",
+   "credit": "EGFxSet (H. Pedroza, G. Meza, I. R. Roman) — CC BY 4.0; EG-IPT (M. Fiorini, N. Brochec, J. Borg, R. Pasini) — CC BY 4.0; GeneralUser GS 2.0.3 (S. Christian Collins)",
+   "files": [
+    {
+     "name": "nota-guitar-overdrive-v6.sf3",
+     "size": 12941636,
+     "sha256": "50976e79835806dc6d8a623a2a1290a6f4594039059a57c022e0f6d9e515a2d0"
+    }
+   ],
+   "overlays": [
+    {
+     "program": 29,
+     "file": "nota-guitar-overdrive-v6.sf3"
+    },
+    {
+     "program": 5029,
+     "file": "nota-guitar-overdrive-v6.sf3"
+    },
+    {
+     "program": 7029,
+     "file": "nota-guitar-overdrive-v6.sf3"
+    }
+   ]
+  },
+  {
+   "id": "guitar-distortion",
+   "group": "guitars",
+   "title": {
+    "uk": "Електрогітара (дисторшн)",
+    "ru": "Электрогитара (дисторшн)",
+    "en": "Electric guitar (distortion)"
+   },
+   "purpose": {
+    "uk": "Ноти, зіграні через справжню педаль ProCo RAT 2 (EGFxSet); приглушення й флажолети — EG-IPT.",
+    "ru": "Ноты, сыгранные через настоящую педаль ProCo RAT 2 (EGFxSet); приглушение и флажолеты — EG-IPT.",
+    "en": "Notes played through a real ProCo RAT 2 pedal (EGFxSet); mutes and harmonics from EG-IPT."
+   },
+   "date": "2026-12-26",
+   "credit": "EGFxSet (H. Pedroza, G. Meza, I. R. Roman) — CC BY 4.0; EG-IPT (M. Fiorini, N. Brochec, J. Borg, R. Pasini) — CC BY 4.0; GeneralUser GS 2.0.3 (S. Christian Collins)",
+   "files": [
+    {
+     "name": "nota-guitar-distortion-v6.sf3",
+     "size": 13466420,
+     "sha256": "d90215a280cdeccac8edfb9fba30c78e36446fa715dcafb64ea959c694a1790e"
+    }
+   ],
+   "overlays": [
+    {
+     "program": 30,
+     "file": "nota-guitar-distortion-v6.sf3"
+    },
+    {
+     "program": 5030,
+     "file": "nota-guitar-distortion-v6.sf3"
+    },
+    {
+     "program": 7030,
+     "file": "nota-guitar-distortion-v6.sf3"
+    }
+   ]
+  },
+  {
+   "id": "bass-finger",
+   "group": "guitars",
+   "title": {
+    "uk": "Бас-гітара (пальцями)",
+    "ru": "Бас-гитара (пальцами)",
+    "en": "Bass guitar (fingered)"
+   },
+   "purpose": {
+    "uk": "Бас «Thunderbird» (Black And Blue Basses, Karoryfer Samples).",
+    "ru": "Бас «Thunderbird» (Black And Blue Basses, Karoryfer Samples).",
+    "en": "A “Thunderbird” bass (Black And Blue Basses, Karoryfer Samples)."
+   },
+   "date": "2026-12-15",
+   "credit": "Karoryfer Samples (D. Smolken) — CC0 1.0",
+   "files": [
+    {
+     "name": "nota-bass-finger-v6.sf3",
+     "size": 8148870,
+     "sha256": "9e09d92f719d89c09e8d7e7a129c773139e5c727a4844dfc6b3746686df1895f"
+    }
+   ],
+   "overlays": [
+    {
+     "program": 33,
+     "file": "nota-bass-finger-v6.sf3"
+    },
+    {
+     "program": 5033,
+     "file": "nota-bass-finger-v6.sf3"
+    }
+   ]
+  },
+  {
+   "id": "bass-pick",
+   "group": "guitars",
+   "title": {
+    "uk": "Бас-гітара (медіатором)",
+    "ru": "Бас-гитара (медиатором)",
+    "en": "Bass guitar (picked)"
+   },
+   "purpose": {
+    "uk": "Black And Blue Basses (Karoryfer Samples).",
+    "ru": "Black And Blue Basses (Karoryfer Samples).",
+    "en": "Black And Blue Basses (Karoryfer Samples)."
+   },
+   "date": "2026-10-04",
+   "credit": "Karoryfer Samples (D. Smolken) — CC0 1.0",
+   "files": [
+    {
+     "name": "nota-bass-pick-v3.sf3",
+     "size": 2843420,
+     "sha256": "efd1ffdaad6819ab70d04c70d2053dd33b245c3f911405627b80a9cf036a6375"
+    }
+   ],
+   "overlays": [
+    {
+     "program": 34,
+     "file": "nota-bass-pick-v3.sf3"
+    }
+   ]
+  },
+  {
+   "id": "violin",
+   "group": "strings",
+   "title": {
+    "uk": "Скрипка",
+    "ru": "Скрипка",
+    "en": "Violin"
+   },
+   "purpose": {
+    "uk": "Жива гра: партія складається з нот, які зіграли музиканти у справжніх виконаннях, — з їхнім подихом, вібрато й переходами. Прийоми гри й проба ноти — окремі записи (TinySOL, University of Iowa).",
+    "ru": "Живая игра: партия складывается из нот, которые сыграли музыканты в настоящих исполнениях, — с их дыханием, вибрато и переходами. Приёмы игры и проба ноты — отдельные записи (TinySOL, University of Iowa).",
+    "en": "Live playing: the part is built from notes musicians played in real performances — with their breath, vibrato and transitions. Techniques and single notes use separate recordings (TinySOL, University of Iowa)."
+   },
+   "date": "2026-12-26",
+   "credit": "URMP (University of Rochester; B. Li, X. Liu, K. Dinesh, Z. Duan, G. Sharma) — CC0 1.0; TinySOL (Ircam; C.-E. Cella, D. Ghisi, V. Lostanlen, F. Lévy, J. Fineberg, Y. Maresz) — CC BY 4.0; University of Iowa Electronic Music Studios, MIS; VS Chamber Orchestra 2 CE (Versilian Studios) — CC0 1.0; GeneralUser GS 2.0.3 (S. Christian Collins)",
+   "files": [
+    {
+     "name": "nota-violin-v8.sf3",
+     "size": 27481934,
+     "sha256": "bd9a450541b2bce56c5a2186730e64a5cc59ab931b976a1527912ad29440f598"
+    },
+    {
+     "name": "nota-live-violin-v1.nlp",
+     "size": 49091974,
+     "sha256": "fdd294721b2dc9ce70533a69fd2fa398e0c46f169dcdf9846334c6aa2bc72deb"
+    }
+   ],
+   "overlays": [
+    {
+     "program": 40,
+     "file": "nota-violin-v8.sf3"
+    },
+    {
+     "program": 5040,
+     "file": "nota-violin-v8.sf3"
+    },
+    {
+     "program": 6040,
+     "file": "nota-violin-v8.sf3"
+    },
+    {
+     "program": 7040,
+     "file": "nota-violin-v8.sf3"
+    }
+   ],
+   "live": [
+    {
+     "program": 40,
+     "file": "nota-live-violin-v1.nlp",
+     "inst": "violin",
+     "gain": 4,
+     "lo": 55,
+     "hi": 89
+    }
+   ]
+  },
+  {
+   "id": "viola",
+   "group": "strings",
+   "title": {
+    "uk": "Альт",
+    "ru": "Альт",
+    "en": "Viola"
+   },
+   "purpose": {
+    "uk": "Жива гра: партія складається з нот, які зіграли музиканти у справжніх виконаннях, — з їхнім подихом, вібрато й переходами. Прийоми гри й проба ноти — окремі записи (TinySOL, University of Iowa).",
+    "ru": "Живая игра: партия складывается из нот, которые сыграли музыканты в настоящих исполнениях, — с их дыханием, вибрато и переходами. Приёмы игры и проба ноты — отдельные записи (TinySOL, University of Iowa).",
+    "en": "Live playing: the part is built from notes musicians played in real performances — with their breath, vibrato and transitions. Techniques and single notes use separate recordings (TinySOL, University of Iowa)."
+   },
+   "date": "2026-12-26",
+   "credit": "URMP (University of Rochester; B. Li, X. Liu, K. Dinesh, Z. Duan, G. Sharma) — CC0 1.0; TinySOL (Ircam; C.-E. Cella, D. Ghisi, V. Lostanlen, F. Lévy, J. Fineberg, Y. Maresz) — CC BY 4.0; University of Iowa Electronic Music Studios, MIS; VS Chamber Orchestra 2 CE (Versilian Studios) — CC0 1.0; GeneralUser GS 2.0.3 (S. Christian Collins)",
+   "files": [
+    {
+     "name": "nota-viola-v8.sf3",
+     "size": 20801476,
+     "sha256": "2a16868ce2960ade40bd2c5a908d15b50b03291ba1d7487f09887b44c536f7ac"
+    },
+    {
+     "name": "nota-live-viola-v1.nlp",
+     "size": 18123007,
+     "sha256": "b2a4dc8d1196a486fe3906227cae5d8dece58714b2f0e39bb982145be94f6a7e"
+    }
+   ],
+   "overlays": [
+    {
+     "program": 41,
+     "file": "nota-viola-v8.sf3"
+    },
+    {
+     "program": 5041,
+     "file": "nota-viola-v8.sf3"
+    },
+    {
+     "program": 7041,
+     "file": "nota-viola-v8.sf3"
+    }
+   ],
+   "live": [
+    {
+     "program": 41,
+     "file": "nota-live-viola-v1.nlp",
+     "inst": "viola",
+     "gain": -4,
+     "lo": 48,
+     "hi": 77
+    }
+   ]
+  },
+  {
+   "id": "cello",
+   "group": "strings",
+   "title": {
+    "uk": "Віолончель",
+    "ru": "Виолончель",
+    "en": "Cello"
+   },
+   "purpose": {
+    "uk": "Жива гра: партія складається з нот, які зіграли музиканти у справжніх виконаннях, — з їхнім подихом, вібрато й переходами. Прийоми гри й проба ноти — окремі записи (TinySOL, University of Iowa).",
+    "ru": "Живая игра: партия складывается из нот, которые сыграли музыканты в настоящих исполнениях, — с их дыханием, вибрато и переходами. Приёмы игры и проба ноты — отдельные записи (TinySOL, University of Iowa).",
+    "en": "Live playing: the part is built from notes musicians played in real performances — with their breath, vibrato and transitions. Techniques and single notes use separate recordings (TinySOL, University of Iowa)."
+   },
+   "date": "2026-12-26",
+   "credit": "URMP (University of Rochester; B. Li, X. Liu, K. Dinesh, Z. Duan, G. Sharma) — CC0 1.0; TinySOL (Ircam; C.-E. Cella, D. Ghisi, V. Lostanlen, F. Lévy, J. Fineberg, Y. Maresz) — CC BY 4.0; University of Iowa Electronic Music Studios, MIS; VS Chamber Orchestra 2 CE (Versilian Studios) — CC0 1.0; GeneralUser GS 2.0.3 (S. Christian Collins)",
+   "files": [
+    {
+     "name": "nota-cello-v8.sf3",
+     "size": 30357164,
+     "sha256": "422717f98032d0b3dbaaabb5e422216173d96564be82f769fa90bb1913a5a529"
+    },
+    {
+     "name": "nota-live-cello-v1.nlp",
+     "size": 15315623,
+     "sha256": "6e0cd48565431b09a5f0f4636e0243f2428437ce9a0e02641745e8bcd2ee410d"
+    }
+   ],
+   "overlays": [
+    {
+     "program": 42,
+     "file": "nota-cello-v8.sf3"
+    },
+    {
+     "program": 5042,
+     "file": "nota-cello-v8.sf3"
+    },
+    {
+     "program": 6042,
+     "file": "nota-cello-v8.sf3"
+    },
+    {
+     "program": 7042,
+     "file": "nota-cello-v8.sf3"
+    }
+   ],
+   "live": [
+    {
+     "program": 42,
+     "file": "nota-live-cello-v1.nlp",
+     "inst": "cello",
+     "gain": 0.5,
+     "lo": 36,
+     "hi": 65
+    }
+   ]
+  },
+  {
+   "id": "contrabass",
+   "group": "strings",
+   "title": {
+    "uk": "Контрабас (смичок і щипок)",
+    "ru": "Контрабас (смычок и щипок)",
+    "en": "Double bass (bowed and plucked)"
+   },
+   "purpose": {
+    "uk": "Жива гра: партія складається з нот, які зіграли музиканти у справжніх виконаннях, — з їхнім подихом, вібрато й переходами. Щипок — кожна нота своїм записом, три сили (University of Iowa).",
+    "ru": "Живая игра: партия складывается из нот, которые сыграли музыканты в настоящих исполнениях, — с их дыханием, вибрато и переходами. Щипок — каждая нота своей записью, три силы (University of Iowa).",
+    "en": "Live playing: the part is built from notes musicians played in real performances — with their breath, vibrato and transitions. Pizzicato: every note recorded at three dynamics (University of Iowa)."
+   },
+   "date": "2026-12-27",
+   "credit": "URMP (University of Rochester; B. Li, X. Liu, K. Dinesh, Z. Duan, G. Sharma) — CC0 1.0; TinySOL (Ircam; C.-E. Cella, D. Ghisi, V. Lostanlen, F. Lévy, J. Fineberg, Y. Maresz) — CC BY 4.0; University of Iowa Electronic Music Studios, MIS; VS Chamber Orchestra 2 CE (Versilian Studios) — CC0 1.0; GeneralUser GS 2.0.3 (S. Christian Collins)",
+   "files": [
+    {
+     "name": "nota-contrabass-v10.sf3",
+     "size": 15166496,
+     "sha256": "33e1a96784ff776d273a741398715a7cdb75bcf8d9d565751fa116b68a6df8e1"
+    },
+    {
+     "name": "nota-contrabass-pizz-v4.sf3",
+     "size": 11819804,
+     "sha256": "1644598ef7abb906c62212b21939ff9389f82c94a6923755948d03556857fae6"
+    },
+    {
+     "name": "nota-live-doublebass-v1.nlp",
+     "size": 4492267,
+     "sha256": "38d075e1cc3c33a483066ca78abde2352224495b9c05f03f55f0270f5d65f265"
+    }
+   ],
+   "overlays": [
+    {
+     "program": 43,
+     "file": "nota-contrabass-v10.sf3"
+    },
+    {
+     "program": 5043,
+     "file": "nota-contrabass-v10.sf3"
+    },
+    {
+     "program": 6043,
+     "file": "nota-contrabass-v10.sf3"
+    },
+    {
+     "program": 7043,
+     "file": "nota-contrabass-v10.sf3"
+    },
+    {
+     "program": 32,
+     "file": "nota-contrabass-pizz-v4.sf3"
+    },
+    {
+     "program": 7032,
+     "file": "nota-contrabass-pizz-v4.sf3"
+    }
+   ],
+   "live": [
+    {
+     "program": 43,
+     "file": "nota-live-doublebass-v1.nlp",
+     "inst": "doublebass",
+     "gain": 0,
+     "lo": 33,
+     "hi": 57
+    }
+   ]
+  },
+  {
+   "id": "strings",
+   "group": "strings",
+   "title": {
+    "uk": "Струнний оркестр і піцикато",
+    "ru": "Струнный оркестр и пиццикато",
+    "en": "String ensemble and pizzicato"
+   },
+   "purpose": {
+    "uk": "Групи смичкових цілком — записи VS Chamber Orchestra 2.",
+    "ru": "Группы смычковых целиком — записи VS Chamber Orchestra 2.",
+    "en": "Whole string sections — VS Chamber Orchestra 2."
+   },
+   "date": "2026-11-26",
+   "credit": "VS Chamber Orchestra 2 CE (Versilian Studios) — CC0 1.0",
+   "files": [
+    {
+     "name": "nota-strings-v5.sf3",
+     "size": 7004156,
+     "sha256": "4f153d30579cbff23d4618b40e0517abff3103196fc8110bda1196c76d46a553"
+    },
+    {
+     "name": "nota-pizzicato-v2.sf3",
+     "size": 910376,
+     "sha256": "f3b33fb107ddf5b6f2e93e964b74f36880e6c680e889914a1fd9d454a28e6782"
+    }
+   ],
+   "overlays": [
+    {
+     "program": 48,
+     "file": "nota-strings-v5.sf3"
+    },
+    {
+     "program": 49,
+     "file": "nota-strings-v5.sf3"
+    },
+    {
+     "program": 45,
+     "file": "nota-pizzicato-v2.sf3"
+    }
+   ]
+  },
+  {
+   "id": "harp",
+   "group": "strings",
+   "title": {
+    "uk": "Арфа",
+    "ru": "Арфа",
+    "en": "Harp"
+   },
+   "purpose": {
+    "uk": "Концертна арфа: дві сили щипка, струна тане сама (Versilian Community Sample Library).",
+    "ru": "Концертная арфа: две силы щипка, струна затухает сама (Versilian Community Sample Library).",
+    "en": "A concert harp: two dynamic layers with natural decay (Versilian Community Sample Library)."
+   },
+   "date": "2026-12-26",
+   "credit": "Versilian Community Sample Library (Versilian Studios) — CC0 1.0",
+   "files": [
+    {
+     "name": "nota-harp-v3.sf3",
+     "size": 6952704,
+     "sha256": "d9df2af0dfc37cf55c416022524c194d35b478e7f878a614439c8420f2fb387b"
+    }
+   ],
+   "overlays": [
+    {
+     "program": 46,
+     "file": "nota-harp-v3.sf3"
+    },
+    {
+     "program": 7046,
+     "file": "nota-harp-v3.sf3"
+    }
+   ]
+  },
+  {
+   "id": "mandolin",
+   "group": "strings",
+   "title": {
+    "uk": "Мандоліна / домра",
+    "ru": "Мандолина / домра",
+    "en": "Mandolin / domra"
+   },
+   "purpose": {
+    "uk": "G-Town Church Sampling Project.",
+    "ru": "G-Town Church Sampling Project.",
+    "en": "G-Town Church Sampling Project."
+   },
+   "date": "2026-10-04",
+   "credit": "G-Town Church Sampling Project (Tobias Marberger) — CC Sampling Plus 1.0",
+   "files": [
+    {
+     "name": "nota-mandolin-v1.sf3",
+     "size": 807798,
+     "sha256": "3911800442314106e976fcdbc0dd4f431f95a2226a4441c5fd6a9edab0798538"
+    }
+   ],
+   "overlays": [
+    {
+     "program": 107,
+     "file": "nota-mandolin-v1.sf3"
+    }
+   ]
+  },
+  {
+   "id": "piccolo",
+   "group": "woodwinds",
+   "title": {
+    "uk": "Флейта-пікколо",
+    "ru": "Флейта-пикколо",
+    "en": "Piccolo"
+   },
+   "purpose": {
+    "uk": "VS Chamber Orchestra 2; її бере й третя флейта за словом «Piccolo» над нотами.",
+    "ru": "VS Chamber Orchestra 2; её берёт и третья флейта по слову «Piccolo» над нотами.",
+    "en": "VS Chamber Orchestra 2; also used by the third flute where the score says “Piccolo”."
+   },
+   "date": "2026-12-13",
+   "credit": "VS Chamber Orchestra 2 CE (Versilian Studios) — CC0 1.0; GeneralUser GS 2.0.3 (S. Christian Collins)",
+   "files": [
+    {
+     "name": "nota-piccolo-v1.sf3",
+     "size": 609650,
+     "sha256": "ccc589549190e0601a29c218c0449834e9f2257edabaa3a295aac2cd4931d981"
+    }
+   ],
+   "overlays": [
+    {
+     "program": 72,
+     "file": "nota-piccolo-v1.sf3"
+    },
+    {
+     "program": 1072,
+     "file": "nota-piccolo-v1.sf3"
+    }
+   ]
+  },
+  {
+   "id": "flute",
+   "group": "woodwinds",
+   "title": {
+    "uk": "Флейта",
+    "ru": "Флейта",
+    "en": "Flute"
+   },
+   "purpose": {
+    "uk": "Жива гра: партія складається з нот, які зіграли музиканти у справжніх виконаннях, — з їхнім подихом, вібрато й переходами.",
+    "ru": "Живая игра: партия складывается из нот, которые сыграли музыканты в настоящих исполнениях, — с их дыханием, вибрато и переходами.",
+    "en": "Live playing: the part is built from notes musicians played in real performances — with their breath, vibrato and transitions."
+   },
+   "date": "2026-12-26",
+   "credit": "URMP (University of Rochester; B. Li, X. Liu, K. Dinesh, Z. Duan, G. Sharma) — CC0 1.0; ChoraleBricks (S. Balke, A. Berndt, M. Müller) — CC BY 4.0; VS Chamber Orchestra 2 CE (Versilian Studios) — CC0 1.0; University of Iowa Electronic Music Studios, MIS",
+   "files": [
+    {
+     "name": "nota-flute-v7.sf3",
+     "size": 4648278,
+     "sha256": "8fdf7fcaa943f3e1cca19cf6f1f5652f99949e02914098165f928319439b18d4"
+    },
+    {
+     "name": "nota-live-flute-v1.nlp",
+     "size": 29835838,
+     "sha256": "aff9f718c981d1100459c29d072e0139eb51fb4f71c2a33eeaa0762394822c03"
+    }
+   ],
+   "overlays": [
+    {
+     "program": 73,
+     "file": "nota-flute-v7.sf3"
+    },
+    {
+     "program": 5073,
+     "file": "nota-flute-v7.sf3"
+    },
+    {
+     "program": 6073,
+     "file": "nota-flute-v7.sf3"
+    }
+   ],
+   "live": [
+    {
+     "program": 73,
+     "file": "nota-live-flute-v1.nlp",
+     "inst": "flute",
+     "gain": 4.5,
+     "lo": 62,
+     "hi": 94
+    }
+   ]
+  },
+  {
+   "id": "recorder",
+   "group": "woodwinds",
+   "title": {
+    "uk": "Блокфлейта",
+    "ru": "Блокфлейта",
+    "en": "Recorder"
+   },
+   "purpose": {
+    "uk": "Versilian Community Sample Library.",
+    "ru": "Versilian Community Sample Library.",
+    "en": "Versilian Community Sample Library."
+   },
+   "date": "2026-11-26",
+   "credit": "Versilian Community Sample Library (Versilian Studios) — CC0 1.0",
+   "files": [
+    {
+     "name": "nota-recorder-v2.sf3",
+     "size": 1923360,
+     "sha256": "30b25c280c0bd44eaae41fbd1631424409cab546db4245368b3ac282d40e63d4"
+    }
+   ],
+   "overlays": [
+    {
+     "program": 74,
+     "file": "nota-recorder-v2.sf3"
+    }
+   ]
+  },
+  {
+   "id": "oboe",
+   "group": "woodwinds",
+   "title": {
+    "uk": "Гобой",
+    "ru": "Гобой",
+    "en": "Oboe"
+   },
+   "purpose": {
+    "uk": "Жива гра: партія складається з нот, які зіграли музиканти у справжніх виконаннях, — з їхнім подихом, вібрато й переходами.",
+    "ru": "Живая игра: партия складывается из нот, которые сыграли музыканты в настоящих исполнениях, — с их дыханием, вибрато и переходами.",
+    "en": "Live playing: the part is built from notes musicians played in real performances — with their breath, vibrato and transitions."
+   },
+   "date": "2026-12-26",
+   "credit": "URMP (University of Rochester; B. Li, X. Liu, K. Dinesh, Z. Duan, G. Sharma) — CC0 1.0; ChoraleBricks (S. Balke, A. Berndt, M. Müller) — CC BY 4.0; University of Iowa Electronic Music Studios, MIS; VS Chamber Orchestra 2 CE (Versilian Studios) — CC0 1.0",
+   "files": [
+    {
+     "name": "nota-oboe-v5.sf3",
+     "size": 4143666,
+     "sha256": "b77a5b1757dd03dd076eb915d9b86747db7e11d877e7a2dd570c6afeda51820a"
+    },
+    {
+     "name": "nota-live-oboe-v1.nlp",
+     "size": 15126063,
+     "sha256": "4acf0ad4f5d9ec9084ef988918b3ff16b20992e866e792c12aec190889188432"
+    }
+   ],
+   "overlays": [
+    {
+     "program": 68,
+     "file": "nota-oboe-v5.sf3"
+    },
+    {
+     "program": 1068,
+     "file": "nota-oboe-v5.sf3"
+    },
+    {
+     "program": 5068,
+     "file": "nota-oboe-v5.sf3"
+    }
+   ],
+   "live": [
+    {
+     "program": 68,
+     "file": "nota-live-oboe-v1.nlp",
+     "inst": "oboe",
+     "gain": 2,
+     "lo": 58,
+     "hi": 86
+    }
+   ]
+  },
+  {
+   "id": "english-horn",
+   "group": "woodwinds",
+   "title": {
+    "uk": "Англійський ріжок",
+    "ru": "Английский рожок",
+    "en": "English horn"
+   },
+   "purpose": {
+    "uk": "Жива гра: партія складається з нот, які зіграли музиканти у справжніх виконаннях, — з їхнім подихом, вібрато й переходами.",
+    "ru": "Живая игра: партия складывается из нот, которые сыграли музыканты в настоящих исполнениях, — с их дыханием, вибрато и переходами.",
+    "en": "Live playing: the part is built from notes musicians played in real performances — with their breath, vibrato and transitions."
+   },
+   "date": "2026-12-26",
+   "credit": "ChoraleBricks (S. Balke, A. Berndt, M. Müller) — CC BY 4.0; Sonatina Symphonic Orchestra (Mattias Westlund) — CC Sampling Plus 1.0",
+   "files": [
+    {
+     "name": "nota-english-horn-v2.sf3",
+     "size": 915838,
+     "sha256": "b5045ba6243bdedd4d2ba030d051cef25f778640042e4a901b0d6c4113a02fde"
+    },
+    {
+     "name": "nota-live-englishhorn-v1.nlp",
+     "size": 5832275,
+     "sha256": "1f9191ad2b5ddfc0b4df37cfb6e872b06c1de120d68ed3b5fef0c41257797e45"
+    }
+   ],
+   "overlays": [
+    {
+     "program": 69,
+     "file": "nota-english-horn-v2.sf3"
+    }
+   ],
+   "live": [
+    {
+     "program": 69,
+     "file": "nota-live-englishhorn-v1.nlp",
+     "inst": "englishhorn",
+     "gain": -16.5,
+     "lo": 55,
+     "hi": 71
+    }
+   ]
+  },
+  {
+   "id": "clarinet",
+   "group": "woodwinds",
+   "title": {
+    "uk": "Кларнет",
+    "ru": "Кларнет",
+    "en": "Clarinet"
+   },
+   "purpose": {
+    "uk": "Жива гра: партія складається з нот, які зіграли музиканти у справжніх виконаннях, — з їхнім подихом, вібрато й переходами.",
+    "ru": "Живая игра: партия складывается из нот, которые сыграли музыканты в настоящих исполнениях, — с их дыханием, вибрато и переходами.",
+    "en": "Live playing: the part is built from notes musicians played in real performances — with their breath, vibrato and transitions."
+   },
+   "date": "2026-12-26",
+   "credit": "URMP (University of Rochester; B. Li, X. Liu, K. Dinesh, Z. Duan, G. Sharma) — CC0 1.0; ChoraleBricks (S. Balke, A. Berndt, M. Müller) — CC BY 4.0; University of Iowa Electronic Music Studios, MIS; VS Chamber Orchestra 2 CE (Versilian Studios) — CC0 1.0",
+   "files": [
+    {
+     "name": "nota-clarinet-v6.sf3",
+     "size": 5979126,
+     "sha256": "bb0f8b057e88a127ee1268ea5adc98a5273a1ecda1c42612934c6038617b4e02"
+    },
+    {
+     "name": "nota-live-clarinet-v1.nlp",
+     "size": 25573756,
+     "sha256": "cce69fe91b1970c772023b2d7cf6305e562c29ac24c49fe8bec531eb573073d1"
+    }
+   ],
+   "overlays": [
+    {
+     "program": 71,
+     "file": "nota-clarinet-v6.sf3"
+    },
+    {
+     "program": 1071,
+     "file": "nota-clarinet-v6.sf3"
+    },
+    {
+     "program": 5071,
+     "file": "nota-clarinet-v6.sf3"
+    }
+   ],
+   "live": [
+    {
+     "program": 71,
+     "file": "nota-live-clarinet-v1.nlp",
+     "inst": "clarinet",
+     "gain": 1.5,
+     "lo": 50,
+     "hi": 81
+    }
+   ]
+  },
+  {
+   "id": "bass-clarinet",
+   "group": "woodwinds",
+   "title": {
+    "uk": "Бас-кларнет",
+    "ru": "Бас-кларнет",
+    "en": "Bass clarinet"
+   },
+   "purpose": {
+    "uk": "Жива гра: партія складається з нот, які зіграли музиканти у справжніх виконаннях, — з їхнім подихом, вібрато й переходами.",
+    "ru": "Живая игра: партия складывается из нот, которые сыграли музыканты в настоящих исполнениях, — с их дыханием, вибрато и переходами.",
+    "en": "Live playing: the part is built from notes musicians played in real performances — with their breath, vibrato and transitions."
+   },
+   "date": "2026-12-26",
+   "credit": "ChoraleBricks (S. Balke, A. Berndt, M. Müller) — CC BY 4.0; University of Iowa Electronic Music Studios, MIS",
+   "files": [
+    {
+     "name": "nota-bass-clarinet-v1.sf3",
+     "size": 3054022,
+     "sha256": "6cad09bd3a4925c3cd1020519cb2cf73c5f2e27764dc549eabdaa29812415d83"
+    },
+    {
+     "name": "nota-live-bassclarinet-v1.nlp",
+     "size": 6762884,
+     "sha256": "e32a73be59dcb7631624166048b960995d029fe35deb33c51883cf2f31cb507c"
+    }
+   ],
+   "overlays": [
+    {
+     "program": 2071,
+     "file": "nota-bass-clarinet-v1.sf3"
+    }
+   ],
+   "live": [
+    {
+     "program": 2071,
+     "file": "nota-live-bassclarinet-v1.nlp",
+     "inst": "bassclarinet",
+     "gain": -10,
+     "lo": 40,
+     "hi": 62
+    }
+   ]
+  },
+  {
+   "id": "bassoon",
+   "group": "woodwinds",
+   "title": {
+    "uk": "Фагот",
+    "ru": "Фагот",
+    "en": "Bassoon"
+   },
+   "purpose": {
+    "uk": "Жива гра: партія складається з нот, які зіграли музиканти у справжніх виконаннях, — з їхнім подихом, вібрато й переходами.",
+    "ru": "Живая игра: партия складывается из нот, которые сыграли музыканты в настоящих исполнениях, — с их дыханием, вибрато и переходами.",
+    "en": "Live playing: the part is built from notes musicians played in real performances — with their breath, vibrato and transitions."
+   },
+   "date": "2026-12-26",
+   "credit": "URMP (University of Rochester; B. Li, X. Liu, K. Dinesh, Z. Duan, G. Sharma) — CC0 1.0; VS Chamber Orchestra 2 CE (Versilian Studios) — CC0 1.0",
+   "files": [
+    {
+     "name": "nota-bassoon-v5.sf3",
+     "size": 2610944,
+     "sha256": "54b83b326e261002543f97d8763984aef8eff222203530e1e345a7ed347d3f16"
+    },
+    {
+     "name": "nota-live-bassoon-v1.nlp",
+     "size": 2992972,
+     "sha256": "5eedf93e3eb2d8e8335a5ce3eaa4e01fc1d03d6a58bf5a06d8652540a807166e"
+    }
+   ],
+   "overlays": [
+    {
+     "program": 70,
+     "file": "nota-bassoon-v5.sf3"
+    },
+    {
+     "program": 1070,
+     "file": "nota-bassoon-v5.sf3"
+    }
+   ],
+   "live": [
+    {
+     "program": 70,
+     "file": "nota-live-bassoon-v1.nlp",
+     "inst": "bassoon",
+     "gain": -2.5,
+     "lo": 43,
+     "hi": 67
+    }
+   ]
+  },
+  {
+   "id": "sax-soprano",
+   "group": "woodwinds",
+   "title": {
+    "uk": "Саксофон сопрано",
+    "ru": "Саксофон сопрано",
+    "en": "Soprano sax"
+   },
+   "purpose": {
+    "uk": "Окремі ноти MTG Solo Saxophones.",
+    "ru": "Отдельные ноты MTG Solo Saxophones.",
+    "en": "Single notes from MTG Solo Saxophones."
+   },
+   "date": "2026-11-26",
+   "credit": "MTG Solo Saxophones (Music Technology Group, Universitat Pompeu Fabra) — CC BY 4.0",
+   "files": [
+    {
+     "name": "nota-sax-soprano-v2.sf3",
+     "size": 1849596,
+     "sha256": "233d7c3dd81eef8b23ac05fa8828b60c2d99686789a481bf89f83640f13e72cc"
+    }
+   ],
+   "overlays": [
+    {
+     "program": 64,
+     "file": "nota-sax-soprano-v2.sf3"
+    }
+   ]
+  },
+  {
+   "id": "sax-alto",
+   "group": "woodwinds",
+   "title": {
+    "uk": "Саксофон альт",
+    "ru": "Альт-саксофон",
+    "en": "Alto saxophone"
+   },
+   "purpose": {
+    "uk": "Жива гра: партія складається з нот, які зіграли музиканти у справжніх виконаннях, — з їхнім подихом, вібрато й переходами.",
+    "ru": "Живая игра: партия складывается из нот, которые сыграли музыканты в настоящих исполнениях, — с их дыханием, вибрато и переходами.",
+    "en": "Live playing: the part is built from notes musicians played in real performances — with their breath, vibrato and transitions."
+   },
+   "date": "2026-12-26",
+   "credit": "URMP (University of Rochester; B. Li, X. Liu, K. Dinesh, Z. Duan, G. Sharma) — CC0 1.0; ChoraleBricks (S. Balke, A. Berndt, M. Müller) — CC BY 4.0; MTG Solo Saxophones (Music Technology Group, Universitat Pompeu Fabra) — CC BY 4.0",
+   "files": [
+    {
+     "name": "nota-sax-alto-v2.sf3",
+     "size": 1926938,
+     "sha256": "2432a5877c24e4f4aaba8f4c4999866d7ba1b8c5d97c417988bce924c5ea08d5"
+    },
+    {
+     "name": "nota-live-saxalto-v1.nlp",
+     "size": 23395963,
+     "sha256": "83529a168ec1adb08a4b2a903c2aee80f7efa6dfe1794f101bdba1ce3f79f5a5"
+    }
+   ],
+   "overlays": [
+    {
+     "program": 65,
+     "file": "nota-sax-alto-v2.sf3"
+    }
+   ],
+   "live": [
+    {
+     "program": 65,
+     "file": "nota-live-saxalto-v1.nlp",
+     "inst": "saxalto",
+     "gain": -4.5,
+     "lo": 50,
+     "hi": 81
+    }
+   ]
+  },
+  {
+   "id": "sax-tenor",
+   "group": "woodwinds",
+   "title": {
+    "uk": "Саксофон тенор",
+    "ru": "Саксофон тенор",
+    "en": "Tenor sax"
+   },
+   "purpose": {
+    "uk": "Окремі ноти MTG Solo Saxophones; варіант із живим вібрато й стакато — Versilian Community Sample Library.",
+    "ru": "Отдельные ноты MTG Solo Saxophones; вариант с живым вибрато и стаккато — Versilian Community Sample Library.",
+    "en": "Single notes from MTG Solo Saxophones; a variant with live vibrato and staccato — Versilian Community Sample Library."
+   },
+   "date": "2026-11-26",
+   "credit": "MTG Solo Saxophones (Music Technology Group, Universitat Pompeu Fabra) — CC BY 4.0; Versilian Community Sample Library (Versilian Studios) — CC0 1.0",
+   "files": [
+    {
+     "name": "nota-sax-tenor-v2.sf3",
+     "size": 2013694,
+     "sha256": "7465ddb83582ea8b78b96d66ccc80bc736542d9e50f3a07a47d45a6066a51df2"
+    },
+    {
+     "name": "nota-sax-tenor-vib-v1.sf3",
+     "size": 2142424,
+     "sha256": "5d15fc8e70f284adac0ba638b414ff06a43e7c0f3dde5579098d3faa648b6f1a"
+    }
+   ],
+   "overlays": [
+    {
+     "program": 66,
+     "file": "nota-sax-tenor-v2.sf3"
+    },
+    {
+     "program": 2066,
+     "file": "nota-sax-tenor-vib-v1.sf3"
+    }
+   ]
+  },
+  {
+   "id": "sax-baritone",
+   "group": "woodwinds",
+   "title": {
+    "uk": "Саксофон баритон",
+    "ru": "Саксофон баритон",
+    "en": "Baritone sax"
+   },
+   "purpose": {
+    "uk": "Жива гра: партія складається з нот, які зіграли музиканти у справжніх виконаннях, — з їхнім подихом, вібрато й переходами.",
+    "ru": "Живая игра: партия складывается из нот, которые сыграли музыканты в настоящих исполнениях, — с их дыханием, вибрато и переходами.",
+    "en": "Live playing: the part is built from notes musicians played in real performances — with their breath, vibrato and transitions."
+   },
+   "date": "2026-12-26",
+   "credit": "ChoraleBricks (S. Balke, A. Berndt, M. Müller) — CC BY 4.0; MTG Solo Saxophones (Music Technology Group, Universitat Pompeu Fabra) — CC BY 4.0",
+   "files": [
+    {
+     "name": "nota-sax-baritone-v2.sf3",
+     "size": 2612560,
+     "sha256": "164b2edac4265872c6b96f526f4a1b1f90e53fc0546e8be9aa31aa1d84143cf5"
+    },
+    {
+     "name": "nota-live-saxbaritone-v1.nlp",
+     "size": 9868625,
+     "sha256": "7af2820876b76c03dc868fbc3f2b3a8b279276ecf6334dbf3c6b33d0f617c6c3"
+    }
+   ],
+   "overlays": [
+    {
+     "program": 67,
+     "file": "nota-sax-baritone-v2.sf3"
+    }
+   ],
+   "live": [
+    {
+     "program": 67,
+     "file": "nota-live-saxbaritone-v1.nlp",
+     "inst": "saxbaritone",
+     "gain": -14,
+     "lo": 40,
+     "hi": 66
+    }
+   ]
+  },
+  {
+   "id": "harmonica",
+   "group": "woodwinds",
+   "title": {
+    "uk": "Губна гармоніка",
+    "ru": "Губная гармошка",
+    "en": "Harmonica"
+   },
+   "purpose": {
+    "uk": "Із живим вібрато (Versilian Community Sample Library).",
+    "ru": "С живым вибрато (Versilian Community Sample Library).",
+    "en": "With live vibrato (Versilian Community Sample Library)."
+   },
+   "date": "2026-10-04",
+   "credit": "Versilian Community Sample Library (Versilian Studios) — CC0 1.0",
+   "files": [
+    {
+     "name": "nota-harmonica-v1.sf3",
+     "size": 1238378,
+     "sha256": "f92620401c012d7eeab9a9267275adcb7f01fd14c0e1fca148f427a68442431a"
+    }
+   ],
+   "overlays": [
+    {
+     "program": 22,
+     "file": "nota-harmonica-v1.sf3"
+    }
+   ]
+  },
+  {
+   "id": "trumpet",
+   "group": "brass",
+   "title": {
+    "uk": "Труба",
+    "ru": "Труба",
+    "en": "Trumpet"
+   },
+   "purpose": {
+    "uk": "Жива гра: партія складається з нот, які зіграли музиканти у справжніх виконаннях, — з їхнім подихом, вібрато й переходами.",
+    "ru": "Живая игра: партия складывается из нот, которые сыграли музыканты в настоящих исполнениях, — с их дыханием, вибрато и переходами.",
+    "en": "Live playing: the part is built from notes musicians played in real performances — with their breath, vibrato and transitions."
+   },
+   "date": "2026-12-26",
+   "credit": "URMP (University of Rochester; B. Li, X. Liu, K. Dinesh, Z. Duan, G. Sharma) — CC0 1.0; ChoraleBricks (S. Balke, A. Berndt, M. Müller) — CC BY 4.0; University of Iowa Electronic Music Studios, MIS; VS Chamber Orchestra 2 CE (Versilian Studios) — CC0 1.0",
+   "files": [
+    {
+     "name": "nota-trumpet-v4.sf3",
+     "size": 7888576,
+     "sha256": "bd435d3ebd05b059d6a131d0fd3f42ce6408e3809406917c69579a425df22e33"
+    },
+    {
+     "name": "nota-trumpet-sec-v1.sf3",
+     "size": 2281290,
+     "sha256": "360cc7289bfa0e6f42342c08dfe85271e519d6e75aa61550e9a2098bb2fb6ca0"
+    },
+    {
+     "name": "nota-live-trumpet-v1.nlp",
+     "size": 43437424,
+     "sha256": "86209fce85544f1f46ceaf9cadc054c61d6f7b194f5dae99ff05d0a537edb322"
+    }
+   ],
+   "overlays": [
+    {
+     "program": 56,
+     "file": "nota-trumpet-v4.sf3"
+    },
+    {
+     "program": 5056,
+     "file": "nota-trumpet-v4.sf3"
+    },
+    {
+     "program": 2056,
+     "file": "nota-trumpet-sec-v1.sf3"
+    }
+   ],
+   "live": [
+    {
+     "program": 56,
+     "file": "nota-live-trumpet-v1.nlp",
+     "inst": "trumpet",
+     "gain": -1.5,
+     "lo": 51,
+     "hi": 82
+    }
+   ]
+  },
+  {
+   "id": "trombone",
+   "group": "brass",
+   "title": {
+    "uk": "Тромбон",
+    "ru": "Тромбон",
+    "en": "Trombone"
+   },
+   "purpose": {
+    "uk": "Жива гра: партія складається з нот, які зіграли музиканти у справжніх виконаннях, — з їхнім подихом, вібрато й переходами.",
+    "ru": "Живая игра: партия складывается из нот, которые сыграли музыканты в настоящих исполнениях, — с их дыханием, вибрато и переходами.",
+    "en": "Live playing: the part is built from notes musicians played in real performances — with their breath, vibrato and transitions."
+   },
+   "date": "2026-12-26",
+   "credit": "URMP (University of Rochester; B. Li, X. Liu, K. Dinesh, Z. Duan, G. Sharma) — CC0 1.0; ChoraleBricks (S. Balke, A. Berndt, M. Müller) — CC BY 4.0; University of Iowa Electronic Music Studios, MIS; VS Chamber Orchestra 2 CE (Versilian Studios) — CC0 1.0",
+   "files": [
+    {
+     "name": "nota-trombone-v4.sf3",
+     "size": 4537586,
+     "sha256": "c3d0305d4fd978d650d50d1f7523c39ba5a8292fec05963599dba031d484194c"
+    },
+    {
+     "name": "nota-trombone-sec-v1.sf3",
+     "size": 1830342,
+     "sha256": "f2486145125e898c67e2d503838f430e6d2053b147925397bfaf7f19598c7119"
+    },
+    {
+     "name": "nota-live-trombone-v1.nlp",
+     "size": 16621567,
+     "sha256": "6e9f21065faaceea504efe4bf55bfcc12f40b244150616f9fe38c5f585798765"
+    }
+   ],
+   "overlays": [
+    {
+     "program": 57,
+     "file": "nota-trombone-v4.sf3"
+    },
+    {
+     "program": 5057,
+     "file": "nota-trombone-v4.sf3"
+    },
+    {
+     "program": 2057,
+     "file": "nota-trombone-sec-v1.sf3"
+    }
+   ],
+   "live": [
+    {
+     "program": 57,
+     "file": "nota-live-trombone-v1.nlp",
+     "inst": "trombone",
+     "gain": -6,
+     "lo": 40,
+     "hi": 67
+    }
+   ]
+  },
+  {
+   "id": "horn",
+   "group": "brass",
+   "title": {
+    "uk": "Валторна",
+    "ru": "Валторна",
+    "en": "French horn"
+   },
+   "purpose": {
+    "uk": "Жива гра: партія складається з нот, які зіграли музиканти у справжніх виконаннях, — з їхнім подихом, вібрато й переходами.",
+    "ru": "Живая игра: партия складывается из нот, которые сыграли музыканты в настоящих исполнениях, — с их дыханием, вибрато и переходами.",
+    "en": "Live playing: the part is built from notes musicians played in real performances — with their breath, vibrato and transitions."
+   },
+   "date": "2026-12-26",
+   "credit": "URMP (University of Rochester; B. Li, X. Liu, K. Dinesh, Z. Duan, G. Sharma) — CC0 1.0; ChoraleBricks (S. Balke, A. Berndt, M. Müller) — CC BY 4.0; VS Chamber Orchestra 2 CE (Versilian Studios) — CC0 1.0",
+   "files": [
+    {
+     "name": "nota-horn-v3.sf3",
+     "size": 3428180,
+     "sha256": "b286af06f0cc1dfd9ba4ea40d86df5a83632ae6e8d5d8b137ac6d634bba18969"
+    },
+    {
+     "name": "nota-horn-sec-v1.sf3",
+     "size": 1606622,
+     "sha256": "031c3e6ba0f6303e8e5f11bd7f24e088908b695f27677f2e26603ae1e4bef964"
+    },
+    {
+     "name": "nota-live-horn-v1.nlp",
+     "size": 13705655,
+     "sha256": "66525c78b5a8cea97a57d19af290484703f378c7b06df692666eb32cd8827ad9"
+    }
+   ],
+   "overlays": [
+    {
+     "program": 60,
+     "file": "nota-horn-v3.sf3"
+    },
+    {
+     "program": 2060,
+     "file": "nota-horn-sec-v1.sf3"
+    }
+   ],
+   "live": [
+    {
+     "program": 60,
+     "file": "nota-live-horn-v1.nlp",
+     "inst": "horn",
+     "gain": 4,
+     "lo": 47,
+     "hi": 71
+    }
+   ]
+  },
+  {
+   "id": "tuba",
+   "group": "brass",
+   "title": {
+    "uk": "Туба",
+    "ru": "Туба",
+    "en": "Tuba"
+   },
+   "purpose": {
+    "uk": "Жива гра: партія складається з нот, які зіграли музиканти у справжніх виконаннях, — з їхнім подихом, вібрато й переходами.",
+    "ru": "Живая игра: партия складывается из нот, которые сыграли музыканты в настоящих исполнениях, — с их дыханием, вибрато и переходами.",
+    "en": "Live playing: the part is built from notes musicians played in real performances — with their breath, vibrato and transitions."
+   },
+   "date": "2026-12-26",
+   "credit": "URMP (University of Rochester; B. Li, X. Liu, K. Dinesh, Z. Duan, G. Sharma) — CC0 1.0; ChoraleBricks (S. Balke, A. Berndt, M. Müller) — CC BY 4.0; VS Chamber Orchestra 2 CE (Versilian Studios) — CC0 1.0; TinySOL (Ircam; C.-E. Cella, D. Ghisi, V. Lostanlen, F. Lévy, J. Fineberg, Y. Maresz) — CC BY 4.0",
+   "files": [
+    {
+     "name": "nota-tuba-v5.sf3",
+     "size": 3804880,
+     "sha256": "521e50dd0dd63f499edefbba9feb5ea159773f7cdd7e0cb1ab41a2f34910c6cf"
+    },
+    {
+     "name": "nota-tuba-sec-v2.sf3",
+     "size": 2197632,
+     "sha256": "f93fd54f9db75d0b22a9e32aab3165f65f0b6264699f91e5df6709ea8f8d41b1"
+    },
+    {
+     "name": "nota-live-tuba-v1.nlp",
+     "size": 10720579,
+     "sha256": "207144ff8e89d512b1c94bf13169db0253df7dcb1d141692711a446c11d6ebf9"
+    }
+   ],
+   "overlays": [
+    {
+     "program": 58,
+     "file": "nota-tuba-v5.sf3"
+    },
+    {
+     "program": 5058,
+     "file": "nota-tuba-v5.sf3"
+    },
+    {
+     "program": 2058,
+     "file": "nota-tuba-sec-v2.sf3"
+    }
+   ],
+   "live": [
+    {
+     "program": 58,
+     "file": "nota-live-tuba-v1.nlp",
+     "inst": "tuba",
+     "gain": -9.5,
+     "lo": 28,
+     "hi": 55
+    }
+   ]
+  },
+  {
+   "id": "brass-section",
+   "group": "brass",
+   "title": {
+    "uk": "Мідна група",
+    "ru": "Медная группа",
+    "en": "Brass section"
+   },
+   "purpose": {
+    "uk": "Мідь разом — записи VS Chamber Orchestra 2.",
+    "ru": "Медь вместе — записи VS Chamber Orchestra 2.",
+    "en": "The brass together — VS Chamber Orchestra 2."
+   },
+   "date": "2026-10-04",
+   "credit": "VS Chamber Orchestra 2 CE (Versilian Studios) — CC0 1.0",
+   "files": [
+    {
+     "name": "nota-brass-section-v1.sf3",
+     "size": 5379598,
+     "sha256": "a5adfb9ae63a0c2e98925ecc0b60396fd9a51bf2905af6d8756d6de745d51c5e"
+    }
+   ],
+   "overlays": [
+    {
+     "program": 61,
+     "file": "nota-brass-section-v1.sf3"
+    }
+   ]
+  },
+  {
+   "id": "choir",
+   "group": "voices",
+   "title": {
+    "uk": "Хор: мішаний, жіночий, чоловічий",
+    "ru": "Хор: смешанный, женский, мужской",
+    "en": "Choir: mixed, female, male"
+   },
+   "purpose": {
+    "uk": "Живий спів: справжній хор, по четверо співаків на партію, — з подихом, переходами й складами творів, які він співав (Choral Singing Dataset).",
+    "ru": "Живое пение: настоящий хор, по четыре певца на партию, — с дыханием, переходами и слогами произведений, которые он пел (Choral Singing Dataset).",
+    "en": "Live singing: a real choir, four singers to a part, with the breath, transitions and syllables of the pieces it sang (Choral Singing Dataset)."
+   },
+   "date": "2026-12-26",
+   "credit": "Choral Singing Dataset (H. Cuesta, E. Gómez, A. Martorell, F. Loáiciga) — CC BY 4.0; Sonatina Symphonic Orchestra (Mattias Westlund) — CC Sampling Plus 1.0; GeneralUser GS 2.0.3 (S. Christian Collins)",
+   "files": [
+    {
+     "name": "nota-choir-ens-v2.sf3",
+     "size": 198134,
+     "sha256": "5cc9272e6d076485606d48e53019d398b76960dbee3eb8a9a3efd045585b02e1"
+    },
+    {
+     "name": "nota-choir-female-v3.sf3",
+     "size": 2769776,
+     "sha256": "e04963f2b291f083589be43f6b2fdf545f4ac3cedec1aa11318d7a08290e7d4e"
+    },
+    {
+     "name": "nota-choir-male-v3.sf3",
+     "size": 2581108,
+     "sha256": "530af9ccfaf555f58632bc894235e9cc770067533959b2c576239c52d0da6a06"
+    },
+    {
+     "name": "nota-live-choir-v1.nlp",
+     "size": 17293779,
+     "sha256": "c000c1a522ab08b790a1b0a92e4aefa9fc05d19c57b02fb3962349d947bbb103"
+    }
+   ],
+   "overlays": [
+    {
+     "program": 52,
+     "file": "nota-choir-ens-v2.sf3"
+    },
+    {
+     "program": 53,
+     "file": "nota-choir-ens-v2.sf3"
+    },
+    {
+     "program": 2052,
+     "file": "nota-choir-female-v3.sf3"
+    },
+    {
+     "program": 3052,
+     "file": "nota-choir-male-v3.sf3"
+    },
+    {
+     "program": 5052,
+     "file": "nota-choir-female-v3.sf3"
+    },
+    {
+     "program": 6052,
+     "file": "nota-choir-male-v3.sf3"
+    }
+   ],
+   "live": [
+    {
+     "program": 52,
+     "file": "nota-live-choir-v1.nlp",
+     "inst": "choir",
+     "gain": 1,
+     "lo": 41,
+     "hi": 79
+    },
+    {
+     "program": 53,
+     "file": "nota-live-choir-v1.nlp",
+     "inst": "choir",
+     "gain": 1,
+     "lo": 41,
+     "hi": 79
+    },
+    {
+     "program": 2052,
+     "file": "nota-live-choir-v1.nlp",
+     "inst": "choir",
+     "gain": 1,
+     "lo": 48,
+     "hi": 79,
+     "groups": [
+      "soprano",
+      "alto"
+     ]
+    },
+    {
+     "program": 3052,
+     "file": "nota-live-choir-v1.nlp",
+     "inst": "choir",
+     "gain": 0.5,
+     "lo": 41,
+     "hi": 70,
+     "groups": [
+      "tenor",
+      "bass"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "voice",
+   "group": "voices",
+   "title": {
+    "uk": "Голос (соло): жіночий і чоловічий",
+    "ru": "Голос (соло): женский и мужской",
+    "en": "Solo voice: female and male"
+   },
+   "purpose": {
+    "uk": "Живий спів на «а»: сопрано й тенор (VocalSet).",
+    "ru": "Живое пение на «а»: сопрано и тенор (VocalSet).",
+    "en": "Live singing on “ah”: soprano and tenor (VocalSet)."
+   },
+   "date": "2026-12-26",
+   "credit": "VocalSet (J. Wilkins, P. Seetharaman, A. Wahl, B. Pardo) — CC BY 4.0; GeneralUser GS 2.0.3 (S. Christian Collins)",
+   "files": [
+    {
+     "name": "nota-voice-v1.sf3",
+     "size": 660334,
+     "sha256": "441977a2d51059699b97c2b0d924e50de9ebd4c471cf43a663ec4065c655f9f9"
+    },
+    {
+     "name": "nota-live-voicefemale-v1.nlp",
+     "size": 2450241,
+     "sha256": "e75047c61bce101287fd1beaf555fb8b2129ee21259efe4b734394ccf3358e4d"
+    },
+    {
+     "name": "nota-live-voicemale-v1.nlp",
+     "size": 2574933,
+     "sha256": "9e7c69bfddeb73fb9aa5015bc2624d2a421cec74a1580dbb9097d033b0678162"
+    }
+   ],
+   "overlays": [
+    {
+     "program": 85,
+     "file": "nota-voice-v1.sf3"
+    },
+    {
+     "program": 3085,
+     "file": "nota-voice-v1.sf3"
+    },
+    {
+     "program": 5085,
+     "file": "nota-voice-v1.sf3"
+    }
+   ],
+   "live": [
+    {
+     "program": 85,
+     "file": "nota-live-voicefemale-v1.nlp",
+     "inst": "voicefemale",
+     "gain": -3.5,
+     "lo": 60,
+     "hi": 79,
+     "reach": 12
+    },
+    {
+     "program": 3085,
+     "file": "nota-live-voicemale-v1.nlp",
+     "inst": "voicemale",
+     "gain": -9.5,
+     "lo": 47,
+     "hi": 67,
+     "reach": 12
+    }
+   ]
+  },
+  {
+   "id": "drums",
+   "group": "drums",
+   "title": {
+    "uk": "Ударна установка",
+    "ru": "Ударная установка",
+    "en": "Drum kit"
+   },
+   "purpose": {
+    "uk": "Установка Black Pearl (AVL Drumkits); нею клацає й метроном.",
+    "ru": "Установка Black Pearl (AVL Drumkits); ею щёлкает и метроном.",
+    "en": "The Black Pearl kit (AVL Drumkits); the metronome uses it too."
+   },
+   "date": "2026-12-26",
+   "credit": "AVL Drumkits (Glen MacArthur) — CC BY-SA 3.0; Versilian Community Sample Library (Versilian Studios) — CC0 1.0; GeneralUser GS 2.0.3 (S. Christian Collins)",
+   "files": [
+    {
+     "name": "nota-drums-pearl-v2.sf3",
+     "size": 5001048,
+     "sha256": "a5b4e5f8cf55ac7f8a70c414e47d7292b89a73d209441c108a212f20ebeb1221"
+    }
+   ],
+   "overlays": [
+    {
+     "program": 128000,
+     "file": "nota-drums-pearl-v2.sf3"
+    }
+   ]
+  },
+  {
+   "id": "drums-room",
+   "group": "drums",
+   "title": {
+    "uk": "Установка велика (кімната)",
+    "ru": "Установка большая (комната)",
+    "en": "Big kit (room)"
+   },
+   "purpose": {
+    "uk": "AVL Drumkits.",
+    "ru": "AVL Drumkits.",
+    "en": "AVL Drumkits."
+   },
+   "date": "2026-12-26",
+   "credit": "AVL Drumkits (Glen MacArthur) — CC BY-SA 3.0; Versilian Community Sample Library (Versilian Studios) — CC0 1.0; GeneralUser GS 2.0.3 (S. Christian Collins)",
+   "files": [
+    {
+     "name": "nota-drums-zeppelin-v2.sf3",
+     "size": 5661970,
+     "sha256": "09b1c047fda4ab7f3f1fd437db11fceff813df40ed615f8718587e28226bd3b3"
+    }
+   ],
+   "overlays": [
+    {
+     "program": 128008,
+     "file": "nota-drums-zeppelin-v2.sf3"
+    }
+   ]
+  },
+  {
+   "id": "drums-rock",
+   "group": "drums",
+   "title": {
+    "uk": "Рок-установка",
+    "ru": "Рок-установка",
+    "en": "Rock kit"
+   },
+   "purpose": {
+    "uk": "MuldjordKit.",
+    "ru": "MuldjordKit.",
+    "en": "MuldjordKit."
+   },
+   "date": "2026-12-26",
+   "credit": "MuldjordKit (Lars Muldjord) — CC BY 4.0; Versilian Community Sample Library (Versilian Studios) — CC0 1.0; GeneralUser GS 2.0.3 (S. Christian Collins)",
+   "files": [
+    {
+     "name": "nota-drums-muldjord-v2.sf3",
+     "size": 7362968,
+     "sha256": "6c90e2cd1b91d522b4c51c0e6dda8cf46c46ed4079586ca286916c4521fd7aa3"
+    }
+   ],
+   "overlays": [
+    {
+     "program": 128016,
+     "file": "nota-drums-muldjord-v2.sf3"
+    }
+   ]
+  },
+  {
+   "id": "drums-jazz",
+   "group": "drums",
+   "title": {
+    "uk": "Джазова установка",
+    "ru": "Джазовая установка",
+    "en": "Jazz kit"
+   },
+   "purpose": {
+    "uk": "AVL Drumkits.",
+    "ru": "AVL Drumkits.",
+    "en": "AVL Drumkits."
+   },
+   "date": "2026-12-26",
+   "credit": "AVL Drumkits (Glen MacArthur) — CC BY-SA 3.0; Versilian Community Sample Library (Versilian Studios) — CC0 1.0; GeneralUser GS 2.0.3 (S. Christian Collins)",
+   "files": [
+    {
+     "name": "nota-drums-bop-v2.sf3",
+     "size": 6389780,
+     "sha256": "df4bf5bd7d890dd1f1d5d9ea3ce6a2b0e5658308e21c0478006b60fffe5d0461"
+    }
+   ],
+   "overlays": [
+    {
+     "program": 128032,
+     "file": "nota-drums-bop-v2.sf3"
+    }
+   ]
+  },
+  {
+   "id": "drums-rods",
+   "group": "drums",
+   "title": {
+    "uk": "Джазова, м'які палички",
+    "ru": "Джазовая, мягкие палочки",
+    "en": "Jazz kit, hot rods"
+   },
+   "purpose": {
+    "uk": "AVL Drumkits.",
+    "ru": "AVL Drumkits.",
+    "en": "AVL Drumkits."
+   },
+   "date": "2026-12-26",
+   "credit": "AVL Drumkits (Glen MacArthur) — CC BY-SA 3.0; Versilian Community Sample Library (Versilian Studios) — CC0 1.0; GeneralUser GS 2.0.3 (S. Christian Collins)",
+   "files": [
+    {
+     "name": "nota-drums-rods-v2.sf3",
+     "size": 6084314,
+     "sha256": "d27e3bab9305280e82d3204292df20c9f1468c24a3a593b0051b77b4a7c0fb07"
+    }
+   ],
+   "overlays": [
+    {
+     "program": 128040,
+     "file": "nota-drums-rods-v2.sf3"
+    }
+   ]
+  },
+  {
+   "id": "drums-hand",
+   "group": "drums",
+   "title": {
+    "uk": "Ручна перкусія (кахон, конги)",
+    "ru": "Ручная перкуссия (кахон, конги)",
+    "en": "Hand percussion (cajon, congas)"
+   },
+   "purpose": {
+    "uk": "Versilian Community Sample Library.",
+    "ru": "Versilian Community Sample Library.",
+    "en": "Versilian Community Sample Library."
+   },
+   "date": "2026-12-26",
+   "credit": "Versilian Community Sample Library (Versilian Studios) — CC0 1.0; GeneralUser GS 2.0.3 (S. Christian Collins)",
+   "files": [
+    {
+     "name": "nota-drums-hand-v2.sf3",
+     "size": 7013302,
+     "sha256": "781cbbc137a0ba5f6233b382d61ac152edc94594a1b38a5baa4c022aca5ea9f8"
+    }
+   ],
+   "overlays": [
+    {
+     "program": 128060,
+     "file": "nota-drums-hand-v2.sf3"
+    }
+   ]
+  },
+  {
+   "id": "drums-orchestra",
+   "group": "drums",
+   "title": {
+    "uk": "Оркестрові ударні",
+    "ru": "Оркестровые ударные",
+    "en": "Orchestral percussion"
+   },
+   "purpose": {
+    "uk": "Великий і малий барабани, тарілки, гонг, литаври (Versilian Community Sample Library).",
+    "ru": "Большой и малый барабаны, тарелки, гонг, литавры (Versilian Community Sample Library).",
+    "en": "Bass and snare drums, cymbals, gong, timpani (Versilian Community Sample Library)."
+   },
+   "date": "2026-12-26",
+   "credit": "Versilian Community Sample Library (Versilian Studios) — CC0 1.0; GeneralUser GS 2.0.3 (S. Christian Collins)",
+   "files": [
+    {
+     "name": "nota-drums-orchestra-v2.sf3",
+     "size": 11272222,
+     "sha256": "694ed3e0801b7468d5fd3ead7672470b3f49c4e9fbf3ce3b1c4a97c8a36ac262"
+    }
+   ],
+   "overlays": [
+    {
+     "program": 128048,
+     "file": "nota-drums-orchestra-v2.sf3"
+    }
+   ]
+  },
+  {
+   "id": "timpani",
+   "group": "bells",
+   "title": {
+    "uk": "Литаври",
+    "ru": "Литавры",
+    "en": "Timpani"
+   },
+   "purpose": {
+    "uk": "Три сили удару й повтори (Versilian Community Sample Library).",
+    "ru": "Три силы удара и повторы (Versilian Community Sample Library).",
+    "en": "Three dynamic layers with round robins (Versilian Community Sample Library)."
+   },
+   "date": "2026-12-26",
+   "credit": "Versilian Community Sample Library (Versilian Studios) — CC0 1.0",
+   "files": [
+    {
+     "name": "nota-timpani-v4.sf3",
+     "size": 3442686,
+     "sha256": "412f02abdc57203be05c5b5aec8263455ae4441ded8dbd3ce76ec4cba0142adc"
+    }
+   ],
+   "overlays": [
+    {
+     "program": 47,
+     "file": "nota-timpani-v4.sf3"
+    }
+   ]
+  },
+  {
+   "id": "bells",
+   "group": "bells",
+   "title": {
+    "uk": "Дзвони",
+    "ru": "Колокола",
+    "en": "Tubular bells"
+   },
+   "purpose": {
+    "uk": "Оркестрові дзвони: дві сили удару, нота тане сама (Versilian Community Sample Library).",
+    "ru": "Оркестровые колокола: две силы удара, нота затухает сама (Versilian Community Sample Library).",
+    "en": "Orchestral bells: two dynamic layers with natural decay (Versilian Community Sample Library)."
+   },
+   "date": "2026-12-27",
+   "credit": "Versilian Community Sample Library (Versilian Studios) — CC0 1.0",
+   "files": [
+    {
+     "name": "nota-bells-v2.sf3",
+     "size": 4075200,
+     "sha256": "337b0feb0c25a6f1e8766793645b6dff094bec619efa44e48b86fa97d4250861"
+    }
+   ],
+   "overlays": [
+    {
+     "program": 14,
+     "file": "nota-bells-v2.sf3"
+    },
+    {
+     "program": 7014,
+     "file": "nota-bells-v2.sf3"
+    }
+   ]
+  },
+  {
+   "id": "glockenspiel",
+   "group": "bells",
+   "title": {
+    "uk": "Дзвіночки",
+    "ru": "Колокольчики",
+    "en": "Glockenspiel"
+   },
+   "purpose": {
+    "uk": "Кожна пластина своїм записом, дві сили удару (University of Iowa).",
+    "ru": "Каждая пластина своей записью, две силы удара (University of Iowa).",
+    "en": "Every bar recorded at two dynamics (University of Iowa)."
+   },
+   "date": "2026-12-27",
+   "credit": "University of Iowa Electronic Music Studios, MIS; Versilian Community Sample Library (Versilian Studios) — CC0 1.0",
+   "files": [
+    {
+     "name": "nota-glockenspiel-v2.sf3",
+     "size": 5225944,
+     "sha256": "73bc2e80352c70a051b44f1ce3f9f50ddb8b841c92eccbab48b0c7c21d5965a8"
+    }
+   ],
+   "overlays": [
+    {
+     "program": 9,
+     "file": "nota-glockenspiel-v2.sf3"
+    },
+    {
+     "program": 7009,
+     "file": "nota-glockenspiel-v2.sf3"
+    }
+   ]
+  },
+  {
+   "id": "vibraphone",
+   "group": "bells",
+   "title": {
+    "uk": "Вібрафон",
+    "ru": "Вибрафон",
+    "en": "Vibraphone"
+   },
+   "purpose": {
+    "uk": "Тверді й м'які палички та смичок: кожна пластина своїм записом (University of Iowa).",
+    "ru": "Твёрдые и мягкие палочки и смычок: каждая пластина своей записью (University of Iowa).",
+    "en": "Hard and soft mallets and bowed: every bar has its own recording (University of Iowa)."
+   },
+   "date": "2026-12-27",
+   "credit": "University of Iowa Electronic Music Studios, MIS; Versilian Community Sample Library (Versilian Studios) — CC0 1.0",
+   "files": [
+    {
+     "name": "nota-vibraphone-v2.sf3",
+     "size": 18444862,
+     "sha256": "f0f76b148ba0c5516946883daacc2da4da55f936f32741eb5538e48a738c69b1"
+    }
+   ],
+   "overlays": [
+    {
+     "program": 11,
+     "file": "nota-vibraphone-v2.sf3"
+    },
+    {
+     "program": 2011,
+     "file": "nota-vibraphone-v2.sf3"
+    },
+    {
+     "program": 3011,
+     "file": "nota-vibraphone-v2.sf3"
+    },
+    {
+     "program": 7011,
+     "file": "nota-vibraphone-v2.sf3"
+    },
+    {
+     "program": 8011,
+     "file": "nota-vibraphone-v2.sf3"
+    }
+   ]
+  },
+  {
+   "id": "woodblock",
+   "group": "bells",
+   "title": {
+    "uk": "Дерев'яна коробочка",
+    "ru": "Деревянная коробочка",
+    "en": "Woodblock"
+   },
+   "purpose": {
+    "uk": "Versilian Community Sample Library.",
+    "ru": "Versilian Community Sample Library.",
+    "en": "Versilian Community Sample Library."
+   },
+   "date": "2026-12-26",
+   "credit": "Versilian Community Sample Library (Versilian Studios) — CC0 1.0",
+   "files": [
+    {
+     "name": "nota-woodblock-v1.sf3",
+     "size": 155498,
+     "sha256": "2f441250d92ffc26c200a610869f58e74afc0912fcc9954f603c361cea4926ef"
+    }
+   ],
+   "overlays": [
+    {
+     "program": 115,
+     "file": "nota-woodblock-v1.sf3"
+    }
+   ]
+  },
+  {
+   "id": "previous-general",
+   "group": "previous",
+   "title": {
+    "uk": "Загальний банк: рояль, хор, орган, клавесин, ударні…",
+    "ru": "Общий банк: рояль, хор, орган, клавесин, ударные…",
+    "en": "General bank: piano, choir, organ, harpsichord, drums…"
+   },
+   "purpose": {
+    "uk": "Прості звуки, якими програма грала спочатку.",
+    "ru": "Простые звуки, которыми программа играла вначале.",
+    "en": "The simple sounds the program used at first."
+   },
+   "date": "2026-10-04",
+   "credit": "GeneralUser GS 2.0.3 (S. Christian Collins); Versilian Community Sample Library (Versilian Studios) — CC0 1.0",
+   "files": [
+    {
+     "name": "nota-legacy-v1.sf3",
+     "size": 3601460,
+     "sha256": "96e35f391611902161e19121425afbf7766a48124fdad808f1e8d96bafdca83c"
+    },
+    {
+     "name": "nota-legacy-keys-v1.sf3",
+     "size": 750304,
+     "sha256": "3128b7320da451c827f7c73c1216083bbd92f16b7172ffb32f7608d901121fca"
+    },
+    {
+     "name": "nota-legacy-more-v1.sf3",
+     "size": 280828,
+     "sha256": "0873b838d72811c88a0d96590f3592f38bd99099fc4402b811fd6502bd9a0376"
+    },
+    {
+     "name": "nota-legacy-reeds-v1.sf3",
+     "size": 127868,
+     "sha256": "c62f5bb78ba7ce4f0672ee83c50612a2da954682051e371aa0a5777004a41e99"
+    },
+    {
+     "name": "nota-legacy-sax-v1.sf3",
+     "size": 148542,
+     "sha256": "45e96cc2b4527f805ab307c660e422460004c4708047066797b8bd10373b77b1"
+    },
+    {
+     "name": "nota-legacy-guitar-v1.sf3",
+     "size": 28480,
+     "sha256": "962ea1893e89d81034a5e7027bbeaa85330377133bb95ee79b9d5e228424d1a9"
+    },
+    {
+     "name": "nota-legacy-perc-v1.sf3",
+     "size": 11794,
+     "sha256": "013b6ef8e7946a31c04dfed55c15206b660ecc883c960b05be2512b7bc2b94f1"
+    },
+    {
+     "name": "nota-drums-legacy-v1.sf3",
+     "size": 728580,
+     "sha256": "87219f04c7fce95131eb0169ce8b876efaf20435053330b607ada0e31a1a2f55"
+    },
+    {
+     "name": "nota-drums-legacy-orch-v1.sf3",
+     "size": 624264,
+     "sha256": "55095b4ff317f4d11d6eda2f50caf53203fd50345eb7adf00c712802aba1ede0"
+    },
+    {
+     "name": "nota-choir-ens-v1.sf3",
+     "size": 194068,
+     "sha256": "57733d759bfc176b94505aec8669da22acb42e13f57d997409f50832e54f0f9f"
+    }
+   ],
+   "overlays": [
+    {
+     "program": 128064,
+     "file": "nota-drums-legacy-v1.sf3"
+    },
+    {
+     "program": 128065,
+     "file": "nota-drums-legacy-orch-v1.sf3"
+    },
+    {
+     "program": 1065,
+     "file": "nota-legacy-sax-v1.sf3"
+    },
+    {
+     "program": 1006,
+     "file": "nota-legacy-more-v1.sf3"
+    },
+    {
+     "program": 1011,
+     "file": "nota-legacy-more-v1.sf3"
+    },
+    {
+     "program": 1074,
+     "file": "nota-legacy-more-v1.sf3"
+    },
+    {
+     "program": 1021,
+     "file": "nota-legacy-reeds-v1.sf3"
+    },
+    {
+     "program": 1022,
+     "file": "nota-legacy-reeds-v1.sf3"
+    },
+    {
+     "program": 1023,
+     "file": "nota-legacy-reeds-v1.sf3"
+    },
+    {
+     "program": 1001,
+     "file": "nota-legacy-keys-v1.sf3"
+    },
+    {
+     "program": 1107,
+     "file": "nota-legacy-keys-v1.sf3"
+    },
+    {
+     "program": 1020,
+     "file": "nota-legacy-keys-v1.sf3"
+    },
+    {
+     "program": 1061,
+     "file": "nota-legacy-keys-v1.sf3"
+    },
+    {
+     "program": 1069,
+     "file": "nota-legacy-more-v1.sf3"
+    },
+    {
+     "program": 1052,
+     "file": "nota-legacy-v1.sf3"
+    },
+    {
+     "program": 1053,
+     "file": "nota-legacy-v1.sf3"
+    },
+    {
+     "program": 1000,
+     "file": "nota-legacy-v1.sf3"
+    },
+    {
+     "program": 1019,
+     "file": "nota-legacy-v1.sf3"
+    },
+    {
+     "program": 1115,
+     "file": "nota-legacy-perc-v1.sf3"
+    },
+    {
+     "program": 1028,
+     "file": "nota-legacy-guitar-v1.sf3"
+    },
+    {
+     "program": 70052,
+     "file": "nota-choir-ens-v1.sf3",
+     "bank": 70
+    },
+    {
+     "program": 70053,
+     "file": "nota-choir-ens-v1.sf3",
+     "bank": 70
+    }
+   ],
+   "previous": true
+  },
+  {
+   "id": "previous-guitars",
+   "group": "previous",
+   "title": {
+    "uk": "Гітари й баси: попередні версії",
+    "ru": "Гитары и басы: предыдущие версии",
+    "en": "Guitars and basses: earlier versions"
+   },
+   "purpose": {
+    "uk": "Записи, які замінили новіші, — нейлон v2 і v4, метал v1–v3, електрогітари й баси v1–v3.",
+    "ru": "Записи, которые заменили более новые, — нейлон v2 и v4, металл v1–v3, электрогитары и басы v1–v3.",
+    "en": "Recordings replaced by newer ones: nylon v2 and v4, steel v1–v3, electric guitars and basses v1–v3."
+   },
+   "date": "2026-12-08",
+   "credit": "FreePats — CC0 1.0; Discord SFZ GM Bank, Martin HD28 (Jeff Learman) — CC0 1.0; Ella Gitauru 5 (Malaclypse the Younger) — MIT; University of Iowa Electronic Music Studios, MIS; Karoryfer Samples (D. Smolken) — CC0 1.0",
+   "files": [
+    {
+     "name": "nota-guitar-nylon-v2.sf3",
+     "size": 16074952,
+     "sha256": "7fb4bb041fce06f004a16f567e162dd50c2d738d748d0a16c7ff795556af3878"
+    },
+    {
+     "name": "nota-guitar-nylon-v4.sf3",
+     "size": 15200474,
+     "sha256": "979afe9ddab3b5d4a834c2c95c6259b00090ecbe982a7318733ebe5cce1e991e"
+    },
+    {
+     "name": "nota-guitar-steel-v1.sf3",
+     "size": 346056,
+     "sha256": "5c383c9bdddd199891bcd214f567a0aecf85411287ed5beba97bf7bcd181c4fc"
+    },
+    {
+     "name": "nota-guitar-steel-v2.sf3",
+     "size": 370968,
+     "sha256": "63dfabdf6bcad9d8a417ee7f96d4b1b3c068daa9c0c7cdbae1f2ac4160a7eda6"
+    },
+    {
+     "name": "nota-guitar-steel-v3.sf3",
+     "size": 5663404,
+     "sha256": "75d8cc9008665da65af2c0c751494695174a1454517342f4ccb21a86f02e9861"
+    },
+    {
+     "name": "nota-guitar-jazz-v1.sf3",
+     "size": 925252,
+     "sha256": "562e9682a68177776e11d6e9e6c114683318b1b4982e4c4e5a1690f4d061f9f8"
+    },
+    {
+     "name": "nota-guitar-jazz-v3.sf3",
+     "size": 1216506,
+     "sha256": "d9a93763ed1acb927dd65a125372b97e5a481c1acab64d5856c488116f78c686"
+    },
+    {
+     "name": "nota-guitar-clean-v1.sf3",
+     "size": 1701172,
+     "sha256": "153ba4f8c2c7cf9694f5cf40186d9ccbac5988960de39ab647b53eea5afe510a"
+    },
+    {
+     "name": "nota-guitar-clean-v3.sf3",
+     "size": 2329328,
+     "sha256": "0a0283d57e9d23d8f5771fa64dda4edd2208871604c1089df145686d2112f8c4"
+    },
+    {
+     "name": "nota-guitar-muted-v1.sf3",
+     "size": 238996,
+     "sha256": "ca29d38dfc01002538e8e46e8974bb0054cb85650661e0ed158d73ee50aac858"
+    },
+    {
+     "name": "nota-guitar-overdrive-v1.sf3",
+     "size": 1352542,
+     "sha256": "5f5507446161675d32623b4df87ade8339895945c9727c3bb247da977f48c3b9"
+    },
+    {
+     "name": "nota-guitar-overdrive-v3.sf3",
+     "size": 1352584,
+     "sha256": "6646618e98b3ab4d69c3a26c06c1511e2ff7bcc71ae1344ab668c142b7f11e43"
+    },
+    {
+     "name": "nota-guitar-distortion-v1.sf3",
+     "size": 1015858,
+     "sha256": "bc8533af481c1d001d9a9b1b1ee187429b511ed3301862eeacf20f6628ca5ee3"
+    },
+    {
+     "name": "nota-guitar-distortion-v3.sf3",
+     "size": 1011748,
+     "sha256": "61af57ed157332912148eb1b05c3d8abe490c1b198a9620fcbb921307c2f458a"
+    },
+    {
+     "name": "nota-bass-finger-v1.sf3",
+     "size": 271242,
+     "sha256": "1b4702d027db125dab48fdc5274b0dd322b5423e8d52d9b6cbee42b4c99dbc19"
+    },
+    {
+     "name": "nota-bass-finger-v3.sf3",
+     "size": 494896,
+     "sha256": "7df4b61c1c7bbcca5cb455f2dbf9d3a5ce9b52e5f3e7ae0b02b3d52a68622da7"
+    },
+    {
+     "name": "nota-bass-pick-v1.sf3",
+     "size": 284462,
+     "sha256": "b24a1eea12b8d31ca292fbcaa39c797b2824685eb36399ad6e54a0812d9d46a8"
+    }
+   ],
+   "overlays": [
+    {
+     "program": 57025,
+     "file": "nota-guitar-steel-v2.sf3",
+     "bank": 57
+    },
+    {
+     "program": 30025,
+     "file": "nota-guitar-steel-v3.sf3",
+     "bank": 30
+    },
+    {
+     "program": 57026,
+     "file": "nota-guitar-jazz-v3.sf3",
+     "bank": 57
+    },
+    {
+     "program": 57027,
+     "file": "nota-guitar-clean-v3.sf3",
+     "bank": 57
+    },
+    {
+     "program": 57028,
+     "file": "nota-guitar-muted-v1.sf3",
+     "bank": 57
+    },
+    {
+     "program": 57029,
+     "file": "nota-guitar-overdrive-v3.sf3",
+     "bank": 57
+    },
+    {
+     "program": 57030,
+     "file": "nota-guitar-distortion-v3.sf3",
+     "bank": 57
+    },
+    {
+     "program": 70024,
+     "file": "nota-guitar-nylon-v2.sf3",
+     "bank": 70
+    },
+    {
+     "program": 57024,
+     "file": "nota-guitar-nylon-v4.sf3",
+     "bank": 57
+    },
+    {
+     "program": 70033,
+     "file": "nota-bass-finger-v1.sf3",
+     "bank": 70
+    },
+    {
+     "program": 70025,
+     "file": "nota-guitar-steel-v1.sf3",
+     "bank": 70
+    },
+    {
+     "program": 70034,
+     "file": "nota-bass-pick-v1.sf3",
+     "bank": 70
+    },
+    {
+     "program": 104033,
+     "file": "nota-bass-finger-v3.sf3",
+     "bank": 104
+    },
+    {
+     "program": 70026,
+     "file": "nota-guitar-jazz-v1.sf3",
+     "bank": 70
+    },
+    {
+     "program": 70027,
+     "file": "nota-guitar-clean-v1.sf3",
+     "bank": 70
+    },
+    {
+     "program": 70029,
+     "file": "nota-guitar-overdrive-v1.sf3",
+     "bank": 70
+    },
+    {
+     "program": 70030,
+     "file": "nota-guitar-distortion-v1.sf3",
+     "bank": 70
+    }
+   ],
+   "previous": true
+  },
+  {
+   "id": "previous-strings",
+   "group": "previous",
+   "title": {
+    "uk": "Струнні, арфа й литаври: попередні версії",
+    "ru": "Струнные, арфа и литавры: предыдущие версии",
+    "en": "Strings, harp and timpani: earlier versions"
+   },
+   "purpose": {
+    "uk": "Записи, які замінили новіші.",
+    "ru": "Записи, которые заменили более новые.",
+    "en": "Recordings replaced by newer ones."
+   },
+   "date": "2026-11-26",
+   "credit": "VS Chamber Orchestra 2 CE (Versilian Studios) — CC0 1.0",
+   "files": [
+    {
+     "name": "nota-violin-v2.sf3",
+     "size": 3163622,
+     "sha256": "b2e6c4bb159d550170d1a12719e8ff58c08386c4f411703ed2302d28ad8b2aad"
+    },
+    {
+     "name": "nota-violin-v4.sf3",
+     "size": 6727264,
+     "sha256": "88df3d2c124d8a01ac4b2ff0399ef43c80d2827dea0c9d6196a3a0b64ecfd279"
+    },
+    {
+     "name": "nota-viola-v2.sf3",
+     "size": 3008620,
+     "sha256": "dfd2565d88ad99b5b9970b8e0b65725a95f75107d6becb5f2c97b7f28efd8e35"
+    },
+    {
+     "name": "nota-viola-v4.sf3",
+     "size": 5500108,
+     "sha256": "b308d020c49761a3e61ad34c4b455d3ba7ae0f16c8c2227c534cff7a16519035"
+    },
+    {
+     "name": "nota-cello-v2.sf3",
+     "size": 2506322,
+     "sha256": "9bca13cd1cb9b2859d8187fdffacf5a22112104d3a92d1143ba0924ca88c5fb4"
+    },
+    {
+     "name": "nota-cello-v4.sf3",
+     "size": 5730640,
+     "sha256": "83b1ff760d9767bbb983cedd1c7b2595deed652aec75a4d3d83954538793e255"
+    },
+    {
+     "name": "nota-contrabass-v5.sf3",
+     "size": 1924624,
+     "sha256": "dd8ded79c294a212282268a73f8799f52da146dd970a213301775b94b39a5fe9"
+    },
+    {
+     "name": "nota-contrabass-pizz-v1.sf3",
+     "size": 813058,
+     "sha256": "7cf1c76722cd5f91d4cc3919a993e91c6176f12d5fdda890574807fb6923077c"
+    },
+    {
+     "name": "nota-strings-v2.sf3",
+     "size": 4085670,
+     "sha256": "0b5db7d15f9be125d29bd06bc2ccac40078f7fa4d10a98d5460e6af3b4852345"
+    },
+    {
+     "name": "nota-strings-v4.sf3",
+     "size": 6945668,
+     "sha256": "27950466e10e4885a75a77d34aab4a8eb411dff34f313ba70b155c2da99ddc7d"
+    },
+    {
+     "name": "nota-pizzicato-v1.sf3",
+     "size": 908962,
+     "sha256": "b5da97a5f25d76e88d093ef41c37ce7ccd5ee80211e1bb4a0f24e857c05c2e10"
+    },
+    {
+     "name": "nota-harp-v1.sf3",
+     "size": 1820296,
+     "sha256": "104c94bf4eb128ea4509ae7dbdef7ab22a5247d0133cce3122c0c0ca700de82b"
+    },
+    {
+     "name": "nota-timpani-v1.sf3",
+     "size": 604130,
+     "sha256": "57806934db520ad8de438c5eb1bfdf1f825b796f62f1ed57bbd18a7572b8443e"
+    }
+   ],
+   "overlays": [
+    {
+     "program": 70042,
+     "file": "nota-cello-v2.sf3",
+     "bank": 70
+    },
+    {
+     "program": 70041,
+     "file": "nota-viola-v2.sf3",
+     "bank": 70
+    },
+    {
+     "program": 70040,
+     "file": "nota-violin-v2.sf3",
+     "bank": 70
+    },
+    {
+     "program": 70048,
+     "file": "nota-strings-v2.sf3",
+     "bank": 70
+    },
+    {
+     "program": 70049,
+     "file": "nota-strings-v2.sf3",
+     "bank": 70
+    },
+    {
+     "program": 104042,
+     "file": "nota-cello-v4.sf3",
+     "bank": 104
+    },
+    {
+     "program": 104041,
+     "file": "nota-viola-v4.sf3",
+     "bank": 104
+    },
+    {
+     "program": 104040,
+     "file": "nota-violin-v4.sf3",
+     "bank": 104
+    },
+    {
+     "program": 104048,
+     "file": "nota-strings-v4.sf3",
+     "bank": 104
+    },
+    {
+     "program": 104049,
+     "file": "nota-strings-v4.sf3",
+     "bank": 104
+    },
+    {
+     "program": 70043,
+     "file": "nota-contrabass-v5.sf3",
+     "bank": 70
+    },
+    {
+     "program": 70032,
+     "file": "nota-contrabass-pizz-v1.sf3",
+     "bank": 70
+    },
+    {
+     "program": 70045,
+     "file": "nota-pizzicato-v1.sf3",
+     "bank": 70
+    },
+    {
+     "program": 70046,
+     "file": "nota-harp-v1.sf3",
+     "bank": 70
+    },
+    {
+     "program": 70047,
+     "file": "nota-timpani-v1.sf3",
+     "bank": 70
+    }
+   ],
+   "previous": true
+  },
+  {
+   "id": "previous-winds",
+   "group": "previous",
+   "title": {
+    "uk": "Духові: попередні версії",
+    "ru": "Духовые: предыдущие версии",
+    "en": "Winds: earlier versions"
+   },
+   "purpose": {
+    "uk": "Записи, які замінили новіші.",
+    "ru": "Записи, которые заменили более новые.",
+    "en": "Recordings replaced by newer ones."
+   },
+   "date": "2026-11-26",
+   "credit": "VS Chamber Orchestra 2 CE (Versilian Studios) — CC0 1.0",
+   "files": [
+    {
+     "name": "nota-flute-v1.sf3",
+     "size": 1828718,
+     "sha256": "18d67d8050a9ffd39af83d0cdf281763934d5ed96220d41489f83525dcbeb76c"
+    },
+    {
+     "name": "nota-flute-v3.sf3",
+     "size": 2132774,
+     "sha256": "804798d8c6558540ef1b9837a47b2c35ac3ab036c5d82a254829ecf480b93ad3"
+    },
+    {
+     "name": "nota-clarinet-v4.sf3",
+     "size": 2917072,
+     "sha256": "544ba54c86c9f1dcb025f8d0279253fdd3cab08acabaab21aaa6e0502cbd1c4b"
+    },
+    {
+     "name": "nota-horn-v1.sf3",
+     "size": 1495426,
+     "sha256": "21ab981bf2db74682082a9d81b5eb311a5799032a23b63b08e29d55c8e4be81a"
+    },
+    {
+     "name": "nota-trumpet-v1.sf3",
+     "size": 2106262,
+     "sha256": "5e42750cbf2505d6de924f2eace18a57dbf519ac308c8f9d58e7a0abea6b4aab"
+    },
+    {
+     "name": "nota-trombone-v1.sf3",
+     "size": 1927334,
+     "sha256": "8886451121b9a229a273a478ebb0b645e3271dba5541de624d06c99283d3010f"
+    },
+    {
+     "name": "nota-tuba-v1.sf3",
+     "size": 1271056,
+     "sha256": "45e4dd6198197b5ded161844d170e2c60a2d27b83951217dbfe3ec78534bb59e"
+    },
+    {
+     "name": "nota-tuba-v3.sf3",
+     "size": 1628842,
+     "sha256": "1a7dff98e5063a19fb1456de375a4ff4caf0151b0591ebfee3856805369318fd"
+    },
+    {
+     "name": "nota-tuba-sec-v1.sf3",
+     "size": 1269428,
+     "sha256": "37bc9b72e74a2378276ff945c0914643a9c700010fc47b78c9db877de2e1e2c3"
+    }
+   ],
+   "overlays": [
+    {
+     "program": 70073,
+     "file": "nota-flute-v1.sf3",
+     "bank": 70
+    },
+    {
+     "program": 104073,
+     "file": "nota-flute-v3.sf3",
+     "bank": 104
+    },
+    {
+     "program": 104071,
+     "file": "nota-clarinet-v4.sf3",
+     "bank": 104
+    },
+    {
+     "program": 70060,
+     "file": "nota-horn-v1.sf3",
+     "bank": 70
+    },
+    {
+     "program": 70057,
+     "file": "nota-trombone-v1.sf3",
+     "bank": 70
+    },
+    {
+     "program": 70056,
+     "file": "nota-trumpet-v1.sf3",
+     "bank": 70
+    },
+    {
+     "program": 70058,
+     "file": "nota-tuba-v1.sf3",
+     "bank": 70
+    },
+    {
+     "program": 104058,
+     "file": "nota-tuba-v3.sf3",
+     "bank": 104
+    },
+    {
+     "program": 106058,
+     "file": "nota-tuba-sec-v1.sf3",
+     "bank": 104
+    }
+   ],
+   "previous": true
+  }
+ ]
+}

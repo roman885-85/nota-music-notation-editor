@@ -5,7 +5,7 @@
  */
 import type { Timeline, TimelineEvent } from "@/lib/nota/midi"
 import type { PlayClock } from "@/lib/nota/seq-clock"
-import type { ScoreIndex } from "./score-index"
+import type { ScoreRows } from "./score-rows"
 import type { NotaPlayer } from "./use-nota-player"
 
 /** Що треба курсору від програвача. */
@@ -48,7 +48,7 @@ export class CursorGeometry {
   private points = new Map<number, Point[]>()
   private timeline: Timeline | null = null
   constructor(
-    private index: ScoreIndex,
+    private index: ScoreRows,
     /** Відносно чого стоїть курсор (його батько, position: relative). */
     private frame: Element,
   ) {}

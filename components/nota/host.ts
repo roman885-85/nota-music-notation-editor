@@ -9,6 +9,7 @@
 
 import type { NotaDoc } from "@/lib/nota/types"
 import { OPEN_ACCEPT, exportDoc, openFile, type ExportKind } from "./file-io"
+import type { Preparing } from "./preparing"
 import type { AudioFormat } from "@/lib/nota/audio-export"
 
 export type OpenedFile = { doc: NotaDoc; name: string }
@@ -53,10 +54,15 @@ export type DocState = { dirty: boolean; title: string; empty: boolean; touch?: 
 
 export type EditorHost = {
   kind: "web" | "desktop"
-  /** Відкрити файл (вікно вибору). null — людина передумала (або програма відкрила його в новому вікні). */
-  open: () => Promise<OpenedFile | null>
+  /**
+   * Відкрити файл (вікно вибору). null — людина передумала (або програма відкрила його в новому вікні).
+   * steps — «Готуємо ноти…»: іде, щойно файл почали читати.
+   */
+  open: (steps: Preparing) => Promise<OpenedFile | null>
   /** Файл, перетягнутий у вікно. Без цього — як звичайний вибір файлу. */
-  openDropped?: (file: File) => Promise<OpenedFile | null>
+  openDropped?: (file: File, steps: Preparing) => Promise<OpenedFile | null>
+  /** Файл, з яким відкрилось вікно (програма): його прочитають, щойно редактор підпишеться (onOpenFile). */
+  opening?: { name: string; size: number }
   /** Нові ноти: програма сама вирішує — у цьому вікні (порожньому) чи в новому. Без цього — вікно шаблонів тут. */
   newDocument?: () => void
   /** Зберегти партитуру: на сайті — файл .nota у «Завантаження», у програмі — на диск. */
@@ -78,13 +84,13 @@ export type EditorHost = {
   /** Підписатися на команди з меню програми. Повертає відписку. */
   onCommand?: (handler: (cmd: EditorCommand) => void) => () => void
   /** Файл, який програму попросили відкрити (подвійний клік по .nota) — або чому не вийшло. */
-  onOpenFile?: (handler: (file: OpenedFile | { error: string }) => void) => () => void
+  onOpenFile?: (handler: (file: OpenedFile | { error: string }) => void, steps: Preparing) => () => void
 }
 
 /** Сайт: вибір файлу через браузер, збереження — завантаженням. */
 export const webHost: EditorHost = {
   kind: "web",
-  open: () =>
+  open: (steps) =>
     new Promise((resolve, reject) => {
       const input = document.createElement("input")
       input.type = "file"
@@ -93,11 +99,11 @@ export const webHost: EditorHost = {
         const file = input.files?.[0]
         if (!file) return resolve(null)
         // Помилку (не той файл) показує редактор.
-        openFile(file).then((doc) => resolve({ doc, name: file.name }), reject)
+        openFile(file, steps).then((doc) => resolve({ doc, name: file.name }), reject)
       }
       input.click()
     }),
-  openDropped: async (file) => ({ doc: await openFile(file), name: file.name }),
+  openDropped: async (file, steps) => ({ doc: await openFile(file, steps), name: file.name }),
   save: async (doc) => {
     await exportDoc(doc, "nota")
     return { name: `${doc.meta.title}.nota` }

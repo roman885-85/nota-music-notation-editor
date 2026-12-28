@@ -18,7 +18,7 @@
  */
 import { CursorGeometry, LINGER, frameAt, occurrenceAt, planStrip, soundingAt, type PlayCursor, type StripFrame, type StripPlan } from "./play-cursor"
 import type { PlayClock } from "@/lib/nota/seq-clock"
-import type { ScoreIndex } from "./score-index"
+import type { ScoreRows } from "./score-rows"
 
 /** Блок нот, самі ноти, риска, підсвічений такт, прозоре «скло» над нотами (visibleBand) і кнопка «До місця гри». */
 type Parts = { frame: HTMLElement; notes: HTMLElement; line: HTMLElement; bar: HTMLElement; glass: HTMLElement; back: HTMLElement }
@@ -63,9 +63,12 @@ export class PlayStrip {
 
   constructor(
     private el: Parts,
-    private index: () => ScoreIndex,
+    private index: () => ScoreRows,
   ) {
     this.resize = new ResizeObserver(() => {
+      // Нижче стали ще рядки (велика партитура малюється в міру готовності) — нота, якої досі не було видно, могла вже
+      // звучати.
+      for (const [id, els] of this.lit) if (!els.length) this.lit.delete(id)
       this.rescale()
       this.geo = null
       this.plan = null
@@ -110,6 +113,12 @@ export class PlayStrip {
     this.offerBack()
   }
 
+  /** Котрий рядок нот зараз перед очима — посередині видимої частини. */
+  rowInView(): number {
+    const band = this.visibleBand()
+    return Math.max(0, nearest(this.index().elements.map((p) => p.getBoundingClientRect()), (band.top + band.bottom) / 2))
+  }
+
   /**
    * Зараз ноти перемалюють іншими рядками чи більшими: запам'ятати, на що людина дивиться, — такт риски, якщо її видно,
    * інакше такт посередині. Після малювання (drawn) він стоятиме там само.
@@ -141,7 +150,7 @@ export class PlayStrip {
     this.geo = null
     this.plan = null
     this.sys = null
-    this.kept.clear()
+    this.letGo()
     this.box = undefined
     const { hold } = this
     this.hold = null
@@ -192,6 +201,11 @@ export class PlayStrip {
     this.el.back.style.display = "none"
     this.plan = null
     this.sys = null
+    this.letGo()
+  }
+
+  /** Рядків, готових заздалегідь (keepNext), більше не треба. */
+  private letGo(): void {
     for (const p of this.kept) p.style.contentVisibility = ""
     this.kept.clear()
   }
@@ -360,7 +374,7 @@ export class PlayStrip {
 
   /** Рядок нот на висоті y вікна: спершу сторінка рисунка (її розмір відомий і без розкладання), тоді рядок у ній. */
   private systemAt(y: number): Element | undefined {
-    const pages = [...this.el.notes.children]
+    const pages = this.index().elements
     const page = pages[nearest(pages.map((p) => p.getBoundingClientRect()), y)]
     const systems = [...(page?.querySelectorAll("g.system") ?? [])]
     return systems[nearest(systems.map((s) => s.getBoundingClientRect()), y)]
@@ -398,7 +412,7 @@ export class PlayStrip {
     let k = occurrence
     while (k < measures.length && index.systemOf(measures[k].index) === sys) k++
     const next = k < measures.length ? index.systemOf(measures[k].index) : null
-    const page = (s: Element | null) => [...this.el.notes.children].find((p) => s && p.contains(s)) as HTMLElement | undefined
+    const page = (s: Element | null) => this.index().elements.find((p) => s && p.contains(s))
     const now = page(sys)
     const then = page(next)
     if (then) {

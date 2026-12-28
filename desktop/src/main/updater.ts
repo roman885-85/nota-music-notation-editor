@@ -14,8 +14,8 @@
 import { app, net } from "electron"
 import { spawn } from "node:child_process"
 import { createHash } from "node:crypto"
-import { constants, createWriteStream, writeFileSync } from "node:fs"
-import { access, mkdir, readdir, readFile, rename, rm, stat } from "node:fs/promises"
+import { constants, createReadStream, createWriteStream, writeFileSync } from "node:fs"
+import { access, mkdir, readdir, rename, rm, stat } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { basename, dirname, join, resolve } from "node:path"
 
@@ -123,7 +123,9 @@ function macBundle(): string {
 }
 
 async function hashOf(path: string): Promise<string> {
-  return createHash("sha256").update(await readFile(path)).digest("hex")
+  const hash = createHash("sha256")
+  for await (const chunk of createReadStream(path)) hash.update(chunk as Buffer)
+  return hash.digest("hex")
 }
 
 async function good(path: string, file: UpdateFile): Promise<boolean> {
@@ -148,49 +150,79 @@ export async function download(version: string, file: UpdateFile, onProgress: (s
   return target
 }
 
+/** Стільки мілісекунд без жодного байта — з'єднання вважаємо обірваним. */
+const STALLED = 45_000
+
 /**
  * Завантажити файл у target: спершу в target.part, звірити розмір і sha256 (якщо сайт його
  * дав), лише тоді перейменувати. Спільне для оновлень і доповнень (addons.ts).
+ * tries — скільки разів продовжити з місця, де обірвалось (сервер дає файл шматками).
  */
-export async function downloadFile(file: UpdateFile, target: string, onProgress: (share: number) => void, signal?: AbortSignal): Promise<void> {
+export async function downloadFile(file: UpdateFile, target: string, onProgress: (share: number) => void, signal?: AbortSignal, { tries = 1 }: { tries?: number } = {}): Promise<void> {
   await mkdir(dirname(target), { recursive: true })
   const part = `${target}.part`
-  const res = await net.fetch(file.url, { headers: { "User-Agent": userAgent() }, cache: "no-store", signal })
-  if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`)
-  const hash = createHash("sha256")
-  const out = createWriteStream(part)
-  let failed: Error | null = null
-  out.on("error", (err) => (failed = err))
-  let got = 0
-  try {
-    const reader = res.body.getReader()
-    for (;;) {
-      const { done, value } = await reader.read()
-      if (done || failed) break
-      hash.update(value)
-      got += value.byteLength
-      if (!out.write(value)) await new Promise<void>((r) => out.once("drain", () => r()))
-      onProgress(Math.min(1, got / file.size))
+  await rm(part, { force: true })
+  for (let left = tries; ; left--) {
+    try {
+      await fetchInto(file, part, onProgress, signal)
+      break
+    } catch (err) {
+      if (left <= 1 || signal?.aborted || (err as { final?: boolean }).final) {
+        await rm(part, { force: true })
+        throw err
+      }
+      await new Promise((r) => setTimeout(r, 1500))
     }
-  } catch (err) {
-    await new Promise<void>((r) => out.end(r))
-    await rm(part, { force: true })
-    throw err
   }
-  await new Promise<void>((r) => out.end(r))
-  if (failed) {
-    await rm(part, { force: true })
-    throw new Error(`не вдалося записати файл: ${(failed as Error).message}`)
-  }
-  if (got !== file.size) {
-    await rm(part, { force: true })
-    throw new Error(`файл обірвався (${got} з ${file.size} байт)`)
-  }
-  if (file.sha256 && hash.digest("hex") !== file.sha256) {
+  if (file.sha256 && (await hashOf(part)) !== file.sha256) {
     await rm(part, { force: true })
     throw new Error("контрольна сума не збіглася — файл пошкоджений")
   }
   await rename(part, target)
+}
+
+/** Докачати file у part: з того місця, де він зараз. */
+async function fetchInto(file: UpdateFile, part: string, onProgress: (share: number) => void, signal?: AbortSignal): Promise<void> {
+  let got = await stat(part).then((s) => s.size).catch(() => 0)
+  const stalled = new AbortController()
+  let timer = setTimeout(() => stalled.abort(), STALLED)
+  const alive = () => {
+    clearTimeout(timer)
+    timer = setTimeout(() => stalled.abort(), STALLED)
+  }
+  try {
+    const res = await net.fetch(file.url, {
+      headers: { "User-Agent": userAgent(), ...(got ? { Range: `bytes=${got}-` } : {}) },
+      cache: "no-store",
+      signal: signal ? AbortSignal.any([signal, stalled.signal]) : stalled.signal,
+    })
+    // Відповідь «такого немає» повторювати нема чого; решта (перевантажений сервер) — може вдатися за мить.
+    if (!res.ok || !res.body) throw Object.assign(new Error(`HTTP ${res.status}`), { final: res.status >= 400 && res.status < 500 && res.status !== 429 })
+    // Продовжити сервер не вміє — віддає файл спочатку.
+    if (got && res.status !== 206) got = 0
+    const out = createWriteStream(part, { flags: got ? "a" : "w" })
+    let failed: Error | null = null
+    out.on("error", (err) => (failed = err))
+    try {
+      const reader = res.body.getReader()
+      for (;;) {
+        const { done, value } = await reader.read()
+        if (done || failed) break
+        alive()
+        got += value.byteLength
+        if (!out.write(value)) await new Promise<void>((r) => out.once("drain", () => r()))
+        onProgress(Math.min(1, got / file.size))
+      }
+    } finally {
+      await new Promise<void>((r) => out.end(r))
+    }
+    if (failed) throw Object.assign(new Error(`не вдалося записати файл: ${(failed as Error).message}`), { final: true })
+    if (got !== file.size) throw Object.assign(new Error(`файл обірвався (${got} з ${file.size} байт)`), { final: got > file.size })
+  } catch (err) {
+    throw stalled.signal.aborted && !signal?.aborted ? new Error("сервер перестав відповідати") : err
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 let pending: string | null = null

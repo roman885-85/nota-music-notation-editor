@@ -203,14 +203,25 @@ export function perform(input: PerfInput): { tick: number; qpm: number }[] {
 
   // ── Артикуляція ──
   const byLine = new Map<SoundLine, PerfNote[]>()
-  for (const n of notes) byLine.set(n.line, [...(byLine.get(n.line) ?? []), n])
+  for (const n of notes) {
+    const own = byLine.get(n.line)
+    if (own) own.push(n)
+    else byLine.set(n.line, [n])
+  }
   // Вдих: кінці фраз зі знаком у тексті (усі партії разом); цезура після фермати.
-  const breaths = new Set<number>()
-  for (const n of notes) if (n.syl && /[,.;:!?…]\s*[-_]?$/u.test(n.syl)) breaths.add(n.due)
-  const fermataEnds = new Set(input.fermatas.map((f) => f.tick + f.len))
-  const near = (set: Set<number>, t: number, tol: number) => {
-    for (const x of set) if (Math.abs(x - t) <= tol) return true
-    return false
+  const up = (ticks: Iterable<number>) => [...new Set(ticks)].sort((a, b) => a - b)
+  const breaths = up(notes.filter((n) => n.syl && /[,.;:!?…]\s*[-_]?$/u.test(n.syl)).map((n) => n.due))
+  const fermataEnds = up(input.fermatas.map((f) => f.tick + f.len))
+  /** Є мить не далі як за tol тіків (список — за зростанням). */
+  const near = (sorted: number[], t: number, tol: number) => {
+    let lo = 0
+    let hi = sorted.length
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1
+      if (sorted[mid] < t - tol) lo = mid + 1
+      else hi = mid
+    }
+    return lo < sorted.length && sorted[lo] - t <= tol
   }
   for (const [line, list] of byLine) {
     list.sort((a, b) => a.start - b.start || a.pitch - b.pitch)

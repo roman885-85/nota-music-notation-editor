@@ -144,6 +144,8 @@ export type Engine = {
   /** Гучність «сухого» звуку й відлуння залу (див. makeHall). */
   dry?: GainNode
   wet?: GainNode
+  /** Завантажити відгук справжньої церкви, якщо його ще немає (makeHall). */
+  church?: () => void
   /** Присутність: «дзвін» EQ на весь звук перед залом (setPresence). */
   presence?: BiquadFilterNode
   /**
@@ -212,7 +214,7 @@ let engine: Promise<Engine> | null = null
  * згасає (ближче до церковної зали, ніж до кімнати): невелика затримка
  * перед відлунням, м'які верхи, час згасання близько двох секунд.
  */
-function makeHall(ctx: AudioContext): { dry: GainNode; wet: GainNode } {
+function makeHall(ctx: AudioContext): { dry: GainNode; wet: GainNode; church: () => void } {
   const dry = ctx.createGain()
   dry.gain.value = 1
   dry.connect(ctx.destination)
@@ -237,16 +239,25 @@ function makeHall(ctx: AudioContext): { dry: GainNode; wet: GainNode } {
   wet.connect(lowCut).connect(pre).connect(soft).connect(conv).connect(out).connect(ctx.destination)
   // Щойно прийде виміряний відгук справжньої церкви — звучить він (у ньому вже є і
   // затримка перших відбиттів, і природні верхи), а згенерований шум лишається запасом.
-  void fetch(CHURCH_IR)
-    .then((res) => (res.ok ? res.arrayBuffer() : Promise.reject(new Error(String(res.status)))))
-    .then((data) => ctx.decodeAudioData(data))
-    .then((ir) => {
-      conv.buffer = ir
-      pre.delayTime.value = 0
-      soft.frequency.value = 20000
-    })
-    .catch(() => {})
-  return { dry, wet }
+  // Не прийшов (обірвався зв'язок, у програмі ще не завантажено основного набору) — ще раз із наступними звуками.
+  let asked = false
+  const church = () => {
+    if (asked) return
+    asked = true
+    void fetch(CHURCH_IR)
+      .then((res) => (res.ok ? res.arrayBuffer() : Promise.reject(new Error(String(res.status)))))
+      .then((data) => ctx.decodeAudioData(data))
+      .then((ir) => {
+        conv.buffer = ir
+        pre.delayTime.value = 0
+        soft.frequency.value = 20000
+      })
+      .catch(() => {
+        asked = false
+      })
+  }
+  church()
+  return { dry, wet, church }
 }
 
 /**
@@ -399,7 +410,7 @@ export function getEngine(): Promise<Engine> {
     // Запис інструмента сам по собі «сухий» — у житті звук завжди чути разом
     // із залом. Без цього навіть справжні записи звучать штучно, як із
     // синтезатора. Тому звук іде двома шляхами: прямий і через відлуння залу.
-    const { dry, wet } = makeHall(ctx)
+    const { dry, wet, church } = makeHall(ctx)
     // Присутність (setPresence): 0 дБ — звук як записано.
     const presence = makePresence(ctx, 0)
     synth.connect(presence)
@@ -412,7 +423,7 @@ export function getEngine(): Promise<Engine> {
     honestClock(ctx, synth, seq)
     const sounds = new SoundBanks((bytes, id, bank) => putBank(eng, bytes, id, bank))
     const eng: Engine = {
-      ctx, synth, seq, sounds, dry, wet, presence, liveModule,
+      ctx, synth, seq, sounds, dry, wet, church, presence, liveModule,
       get bank() {
         return sounds.main
       },
@@ -492,6 +503,7 @@ export async function loadSounds(
   notes: () => SoundNotes,
   { extra = [], ...how }: LoadOptions & { extra?: readonly { program: number; url: string }[] } = {},
 ): Promise<void> {
+  eng.church?.()
   await eng.sounds.load(mains, filesFor(programs, extra), notes, how)
 }
 
