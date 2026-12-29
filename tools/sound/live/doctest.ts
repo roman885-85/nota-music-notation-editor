@@ -1,11 +1,12 @@
 // Наскрізна перевірка живих нот на справжній партитурі, без програми: файл .nota → toMidi (живі рядки окремо) →
 // живі партії з пакетів (lib/nota/live/score.ts) + решта синтезатором (ті самі банки й мікшер, що в програмі,
 // lib/nota/audio-export.ts) → звук. Зал не накладається (сухий звук, як його віддає двигун перед залом).
-//   node tools/sound/live/run.mjs doctest.ts <файл.nota> <вихід без розширення> [--from 0] [--sec 30] [--rate 1] [--old] [--no-synth] [--only <програма>] [--line <номер>] [--prog <номер>=<програма>] [--sr 48000]
+//   node tools/sound/live/run.mjs doctest.ts <файл.nota> <вихід без розширення> [--from 0] [--sec 30] [--rate 1] [--old] [--no-synth] [--only <програма>] [--line <номер>] [--prog <номер>=<програма>] [--most <музикантів>] [--sr 48000]
 // Виходи (f32 стерео впереміш, 48 кГц або --sr): <вихід>-live.f32 — живі рядки; <вихід>-synth.f32 — решта (без живих нот);
 // <вихід>-mix.f32 — разом; із --old ще <вихід>-old.f32 — уся партитура синтезатором (як було до живих нот).
 // --only 40 — лише рядки з цією програмою (звірка гучності живого рядка з рядком банку: ті самі ноти, той самий мікшер);
 // --line 4 — лише рядок із цим номером (як їх друкує coverage.ts). Поправка гучності пакета — calib.py.
+// --most 1 — у групах (LivePack.seats) не більше стількох музикантів на голос: так грає телефон (player.ts specsOf).
 // --pack 25=/шлях/пакет.nlp[,дБ] — пакет, якого ще немає в таблиці (packs.ts): проба нового запису до його появи в програмі.
 // --pluck succ=4,rec=1 — інші ціни вибору щипкових (PLUCK у lib/nota/live/pluck.ts): проба, як вони міняють звук.
 import { readFileSync, writeFileSync } from "node:fs"
@@ -16,8 +17,9 @@ import { parseNota } from "@/lib/nota/nota-json"
 import { soundLines, toMidi, type SoundLine } from "@/lib/nota/midi"
 import { NOTA_OVERLAYS, lineChannels, selectProgram } from "@/lib/nota/instruments"
 import { Blocks, Pack, type Decoder, type PackHead } from "@/lib/nota/live/pack"
-import { LiveScore, type LineSpec } from "@/lib/nota/live/score"
-import { LIVE_PACKS, lineSource, livePack } from "@/lib/nota/live/packs"
+import { LiveScore } from "@/lib/nota/live/score"
+import { LIVE_PACKS } from "@/lib/nota/live/packs"
+import { lineSpecs, type PlayerSpec } from "@/lib/nota/live/seats"
 import { PLUCK } from "@/lib/nota/live/pluck"
 import { panGains, volumeGain } from "@/lib/nota/live/level"
 
@@ -29,6 +31,7 @@ const SEC = Number(opt("--sec", "30"))
 const RATE = Number(opt("--rate", "1"))
 const ONLY = args.includes("--only") ? Number(opt("--only", "0")) : null
 const LINE = args.includes("--line") ? Number(opt("--line", "0")) : null
+const MOST = Number(opt("--most", "Infinity"))
 // Частота виходу: у програмі — частота звукової карти (звичайно 48 кГц), у записі у файл — 44,1 кГц (--sr 44100).
 const SR = Number(opt("--sr", "48000"))
 const repo = process.cwd()
@@ -153,17 +156,19 @@ const decoder: Decoder = { decode: (p) => opus.decodeFrames(p).channelData[0] }
 const blocks = new Blocks()
 const packs = new Map<string, Pack>()
 const live = built.live.filter((l) => (ONLY === null || l.program === ONLY) && (LINE === null || l.line === LINE))
-const specs: LineSpec[] = []
+// Партії рядків: в інструмента одна, у групи — по одній на музиканта, кожен на своєму місці.
+const specs: PlayerSpec[] = []
+const lineOf = new Map<number, (typeof live)[number]>()
 const tLoad = performance.now()
-for (const l of live) {
-  const lp = livePack(l.program)
-  if (!lp) continue
-  if (!packs.has(lp.url)) {
-    const b = readFileSync(at(lp.url))
-    packs.set(lp.url, new Pack(new Uint8Array(b.buffer, b.byteOffset, b.byteLength), decoder, blocks, lp.url))
+for (const l of live)
+  for (const s of lineSpecs(l, MOST)) {
+    if (!packs.has(s.url)) {
+      const b = readFileSync(at(s.url))
+      packs.set(s.url, new Pack(new Uint8Array(b.buffer, b.byteOffset, b.byteLength), decoder, blocks, s.url))
+    }
+    specs.push(s)
+    lineOf.set(s.id, l)
   }
-  specs.push({ id: l.line, ...lineSource(lp), voices: l.voices })
-}
 const tPlan = performance.now()
 const end = built.timeline.duration + 2 * RATE
 const score = new LiveScore(packs, specs, { SR, rate: RATE, end })
@@ -178,9 +183,8 @@ for (let c = a; c < a + N; c += SR) {
   score.lines.forEach((line, li) => {
     const y = score.render(li, c, Math.min(a + N, c + SR))
     if (!y) return
-    const l = live.find((x) => x.line === line.spec.id)!
-    const g = volumeGain(l.volume)
-    const [gl, gr] = panGains(l.pan)
+    const g = volumeGain(lineOf.get(line.spec.id)!.volume)
+    const [gl, gr] = panGains((line.spec as PlayerSpec).pan)
     for (let j = 0; j < y.length; j++) {
       const s = y[j] * g
       lineRms[li] += s * s
@@ -199,8 +203,9 @@ console.log(
     `найдовша секунда ${Math.max(...per).toFixed(0)} мс, перша ${per[0]?.toFixed(0)} мс`,
 )
 score.lines.forEach((line, li) => {
-  const l = live.find((x) => x.line === line.spec.id)!
-  console.log(`  рядок ${String(l.line).padStart(2)} ${l.label.padEnd(24)} прог. ${l.program} голосів ${line.parts.length}: СКВ ${dB(Math.sqrt(lineRms[li] / Math.max(1, N)))} дБ`)
+  const l = lineOf.get(line.spec.id)!
+  const who = specs.filter((s) => lineOf.get(s.id) === l).length > 1 ? `, ${line.pack.head.inst} (панорама ${(line.spec as PlayerSpec).pan})` : ""
+  console.log(`  рядок ${String(l.line).padStart(2)} ${l.label.padEnd(24)} прог. ${l.program} голосів ${line.parts.length}${who}: СКВ ${dB(Math.sqrt(lineRms[li] / Math.max(1, N)))} дБ`)
 })
 stats("живі рядки", liveOut)
 writeFileSync(`${outBase}-live.f32`, Buffer.from(liveOut.buffer))

@@ -31,9 +31,17 @@ export type LibraryLive = {
   reach?: number
   /** Гітара: кожну струну записано окремо (LivePack.strings). */
   strings?: boolean
+  /** Група (LivePack.seats): хто в ній грає і з яких пакетів; file — пакет першого місця. */
+  seats?: LibrarySeat[]
   /** Що рушій має вміти, щоб цим грати (LIBRARY_FEATURES). Не вміє — інструмент грає окремими нотами, пакета не качаємо. */
   needs?: string[]
 }
+
+/** Місце групи (lib/nota/live/packs.ts LiveSeat): інструмент, пакет, межі, зручний регістр і де сидять музиканти. */
+export type LibrarySeat = { program: number; file: string; gain: number; lo: number; hi: number; best: [number, number]; pans: number[] }
+
+/** Файли, без яких жива гра інструмента не звучить: свій пакет, а в групи — кожного місця. */
+export const liveFiles = (l: Pick<LibraryLive, "file" | "seats">): string[] => (l.seats ? [...new Set(l.seats.map((s) => s.file))] : [l.file])
 
 export type LibraryItem = {
   id: string
@@ -44,6 +52,7 @@ export type LibraryItem = {
   date: string
   /** Чиї це записи й на яких умовах. */
   credit?: string
+  /** Той самий файл може бути в кількох наборах: струнний оркестр грає записами скрипки, альта… Завантажується він раз. */
   files: LibraryFile[]
   overlays: LibraryOverlay[]
   live?: LibraryLive[]
@@ -96,6 +105,9 @@ const isFile = (f: LibraryFile, name: RegExp) => name.test(f?.name) && isNumber(
 const isReader = (r: LibraryReader | undefined): r is LibraryReader =>
   r?.protocol === OMR_PROTOCOL && /^[\w.-]+$/.test(r.version) && typeof r.date === "string" && isFile(r.code, READER_NAME) && Array.isArray(r.files) && r.files.every((f) => isFile(f, READER_NAME))
 
+const isSeat = (s: LibrarySeat) =>
+  typeof s?.file === "string" && Array.isArray(s.best) && s.best.length === 2 && Array.isArray(s.pans) && s.pans.length > 0 && [s.program, s.gain, s.lo, s.hi, ...s.best, ...s.pans].every(isNumber)
+
 function isItem(i: LibraryItem): boolean {
   if (typeof i?.id !== "string" || !/^[\w-]+$/.test(i.id) || typeof i.group !== "string" || !isText(i.title) || !isText(i.purpose) || typeof i.date !== "string") return false
   if (!Array.isArray(i.files) || !i.files.length || !Array.isArray(i.overlays) || (i.live !== undefined && !Array.isArray(i.live))) return false
@@ -103,7 +115,12 @@ function isItem(i: LibraryItem): boolean {
   const names = new Set(i.files.map((f) => f.name))
   return (
     i.overlays.every((o) => isNumber(o?.program) && names.has(o.file) && (o.bank === undefined || isNumber(o.bank))) &&
-    (i.live ?? []).every((l) => isNumber(l?.program) && names.has(l.file) && typeof l.inst === "string" && [l.gain, l.lo, l.hi].every(isNumber))
+    (i.live ?? []).every(
+      (l) =>
+        isNumber(l?.program) && typeof l.inst === "string" && [l.gain, l.lo, l.hi].every(isNumber) &&
+        (l.seats === undefined || (Array.isArray(l.seats) && l.seats.length > 0 && l.seats.every(isSeat))) &&
+        [l.file, ...liveFiles(l)].every((f) => names.has(f)),
+    )
   )
 }
 
@@ -111,8 +128,8 @@ function isItem(i: LibraryItem): boolean {
 function forFeatures(item: LibraryItem, able: (needs?: string[]) => boolean): LibraryItem {
   const live = (item.live ?? []).filter((l) => able(l.needs))
   if (live.length === (item.live ?? []).length) return item
-  const used = new Set([...item.overlays, ...live].map((x) => x.file))
-  const dropped = new Set((item.live ?? []).map((l) => l.file).filter((f) => !used.has(f)))
+  const used = new Set([...item.overlays.map((o) => o.file), ...live.flatMap(liveFiles)])
+  const dropped = new Set((item.live ?? []).flatMap(liveFiles).filter((f) => !used.has(f)))
   const { live: _, ...rest } = item
   return { ...rest, files: item.files.filter((f) => !dropped.has(f.name)), ...(live.length ? { live } : {}) }
 }
@@ -142,14 +159,24 @@ export const itemPrograms = (i: Pick<LibraryItem, "overlays" | "live">): number[
 
 export const itemSize = (i: Pick<LibraryItem, "files">): number => i.files.reduce((n, f) => n + f.size, 0)
 
+/** Що завантажити наборові: файл → байтів. */
+export type Need = Record<string, number>
+/** Скільки завантажити кільком наборам разом: спільний файл — один раз. */
+export const downloadSize = (items: Iterable<{ need: Need }>): number => {
+  const files: Need = {}
+  for (const i of items) Object.assign(files, i.need)
+  return Object.values(files).reduce((a, b) => a + b, 0)
+}
+
 // ── Сторінка ────────────────────────────────────────────────────────────────
 
 /** Набір, як його знає сторінка. */
 export type SoundItem = {
   id: string
   title: LibraryText
-  /** Скільки завантажити, байтів. */
+  /** Скільки завантажити, байтів; кількома наборами разом — downloadSize. */
   size: number
+  need: Need
   installed: boolean
   base: boolean
   programs: number[]

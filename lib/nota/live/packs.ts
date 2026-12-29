@@ -8,9 +8,30 @@
  * NOTES_OFFSET + програма.
  */
 
+/**
+ * Місце в групі (струнний оркестр, мідна група): який інструмент сидить, до яких нот дістає й скільки там музикантів.
+ */
+export type LiveSeat = {
+  /** Програма інструмента (40 — скрипка): нею зветься місце. */
+  program: number
+  /** Пакет записів цього інструмента — той самий, яким він грає сам. */
+  url: string
+  gain: number
+  lo: number
+  hi: number
+  /** Регістр, де цей інструмент грає охочіше за сусідів (seats.ts). */
+  best: readonly [number, number]
+  /**
+   * Де сидить кожен музикант — зсув панорами від місця рядка (одиниці CC 10). Скільки чисел, стільки музикантів грає кожен
+   * голос цього місця, і кожен — своїми записами; перший — ближче до середини: на слабшому пристрої лишається він.
+   */
+  pans: readonly number[]
+}
+
 export type LivePack = {
   /** Назва інструмента в пакеті. */
   inst: string
+  /** Пакет записів; у групи (seats) — пакет першого місця, усі — packUrls. */
   url: string
   /**
    * На скільки дБ підняти звук записів, щоб партія звучала так само гучно, як ті самі ноти банком окремих нот: тоді
@@ -44,9 +65,20 @@ export type LivePack = {
    * готує lib/nota/midi.ts guitarLive).
    */
   strings?: boolean
+  /**
+   * Група: кожен голос рядка грають кілька музикантів тих інструментів, які для нього природні, — живими нотами самих цих
+   * інструментів (seats.ts). gain — поправка всієї групи, lo…hi — до чого дістають усі місця разом.
+   */
+  seats?: readonly LiveSeat[]
 }
 
-/** Те з пакета, що потрібне рядкові партитури (lib/nota/live/score.ts LineSpec): адреса, гучність, чиї записи. */
+/** Усі пакети записів, якими грає інструмент: свій, а в групи — кожного місця. */
+export const packUrls = (p: LivePack): string[] => (p.seats ? [...new Set(p.seats.map((s) => s.url))] : [p.url])
+
+/**
+ * Те з пакета, що потрібне рядкові партитури (lib/nota/live/score.ts LineSpec): адреса, гучність, чиї записи. Рядок
+ * цілком, і групи теж, — seats.ts lineSpecs.
+ */
 export const lineSource = (p: LivePack): { url: string; gain: number; groups?: string[] } => ({ url: p.url, gain: p.gain, ...(p.groups ? { groups: [...p.groups] } : {}) })
 
 /** Модуль звукового потоку живих нот; у назві версія — зміна коду дає нову адресу. */
@@ -117,6 +149,36 @@ export const LIVE_PACKS: Record<number, LivePack> = {
   85: { ...pack("voicefemale", -3.5, 60, 79), reach: 12 },
   [MALE_VOICE]: { ...pack("voicemale", -9.5, 47, 67), reach: 12 },
 }
+
+/** Місце групи: інструмент із таблиці вище, його зручний регістр і хто де сидить. */
+const seat = (program: number, best: readonly [number, number], pans: readonly number[], gain = 0): LiveSeat => {
+  const { url, gain: own, lo, hi } = LIVE_PACKS[program]
+  return { program, url, gain: own + gain, lo, hi, best, pans }
+}
+const group = (inst: string, gain: number, seats: readonly LiveSeat[]): LivePack => ({
+  inst, url: seats[0].url, gain, lo: Math.min(...seats.map((s) => s.lo)), hi: Math.max(...seats.map((s) => s.hi)), seats,
+})
+/**
+ * Групи (29.12, власник: «Уверен и остальные многие тоже не обновлены»): «Струнний оркестр» і мідні групи складаються з
+ * кількох живих партій — своїх у кожного музиканта, — тими самими записами, що й солісти. До того їх грав банк окремих
+ * нот групи, і «вухо» чуло в ньому синтезатор: 0,00–0,08 проти 0,28–0,96 у справжніх груп оркестру (tools/sound/live/README.md,
+ * «Групи»). Розсадка — як на сцені: скрипки ліворуч, контрабаси праворуч.
+ */
+const STRING_ORCHESTRA = group("strings", -2.5, [
+  seat(40, [60, 86], [-16, -28]),
+  seat(41, [52, 62], [2, -8]),
+  seat(42, [38, 53], [16, 26]),
+  seat(43, [28, 38], [28]),
+])
+Object.assign(LIVE_PACKS, {
+  48: STRING_ORCHESTRA,
+  49: STRING_ORCHESTRA,
+  61: group("brass", 0, [seat(56, [60, 79], [-6, 8]), seat(60, [53, 62], [-26, -16]), seat(57, [44, 57], [14, 24]), seat(58, [28, 43], [26])]),
+  2056: group("trumpets", 0, [seat(56, [55, 79], [-7, 7])]),
+  2057: group("trombones", 1, [seat(57, [44, 64], [-7, 7])]),
+  2058: group("tubas", 3, [seat(58, [32, 52], [-5, 5])]),
+  2060: group("horns", -1, [seat(60, [50, 68], [-7, 7])]),
+} satisfies Record<number, LivePack>)
 
 /**
  * Варіант «окремі ноти» інструмента, що має живі ноти: NOTES_OFFSET + програма (9040 — скрипка банком записів окремих

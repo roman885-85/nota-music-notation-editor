@@ -1045,12 +1045,12 @@
     "en": "String ensemble and pizzicato"
    },
    "purpose": {
-    "uk": "Групи смичкових цілком — записи VS Chamber Orchestra 2.",
-    "ru": "Группы смычковых целиком — записи VS Chamber Orchestra 2.",
-    "en": "Whole string sections — VS Chamber Orchestra 2."
+    "uk": "Жива гра: кожен голос ведуть кілька музикантів, і кожен — своїми нотами зі справжніх виконань. Записи — спільні з наборами скрипки, альта, віолончелі й контрабаса: завантажені там, удруге не качаються. Піцикато, тремоло і проба ноти — групи VS Chamber Orchestra 2.",
+    "ru": "Живая игра: каждый голос ведут несколько музыкантов, и каждый — своими нотами из настоящих исполнений. Записи — общие с наборами скрипки, альта, виолончели и контрабаса: загруженные там, второй раз не скачиваются. Пиццикато, тремоло и проба ноты — группы VS Chamber Orchestra 2.",
+    "en": "Live playing: several players carry every voice, each with their own notes from real performances. The recordings are shared with the violin, viola, cello and double bass sets, so nothing is downloaded twice. Pizzicato, tremolo and single notes: VS Chamber Orchestra 2 sections."
    },
-   "date": "2026-11-26",
-   "credit": "VS Chamber Orchestra 2 CE (Versilian Studios) — CC0 1.0",
+   "date": "2026-12-29",
+   "credit": "URMP (University of Rochester; B. Li, X. Liu, K. Dinesh, Z. Duan, G. Sharma) — CC0 1.0; VS Chamber Orchestra 2 CE (Versilian Studios) — CC0 1.0",
    "files": [
     {
      "name": "nota-strings-v5.sf3",
@@ -1061,6 +1061,26 @@
      "name": "nota-pizzicato-v2.sf3",
      "size": 910376,
      "sha256": "f3b33fb107ddf5b6f2e93e964b74f36880e6c680e889914a1fd9d454a28e6782"
+    },
+    {
+     "name": "nota-live-violin-v1.nlp",
+     "size": 49091974,
+     "sha256": "fdd294721b2dc9ce70533a69fd2fa398e0c46f169dcdf9846334c6aa2bc72deb"
+    },
+    {
+     "name": "nota-live-viola-v1.nlp",
+     "size": 18123007,
+     "sha256": "b2a4dc8d1196a486fe3906227cae5d8dece58714b2f0e39bb982145be94f6a7e"
+    },
+    {
+     "name": "nota-live-cello-v1.nlp",
+     "size": 15315623,
+     "sha256": "6e0cd48565431b09a5f0f4636e0243f2428437ce9a0e02641745e8bcd2ee410d"
+    },
+    {
+     "name": "nota-live-doublebass-v1.nlp",
+     "size": 4492267,
+     "sha256": "38d075e1cc3c33a483066ca78abde2352224495b9c05f03f55f0270f5d65f265"
     }
    ],
    "overlays": [
@@ -1075,6 +1095,146 @@
     {
      "program": 45,
      "file": "nota-pizzicato-v2.sf3"
+    }
+   ],
+   "live": [
+    {
+     "program": 48,
+     "file": "nota-live-violin-v1.nlp",
+     "inst": "strings",
+     "gain": -2.5,
+     "lo": 33,
+     "hi": 89,
+     "seats": [
+      {
+       "program": 40,
+       "gain": 4,
+       "lo": 55,
+       "hi": 89,
+       "file": "nota-live-violin-v1.nlp",
+       "best": [
+        60,
+        86
+       ],
+       "pans": [
+        -16,
+        -28
+       ]
+      },
+      {
+       "program": 41,
+       "gain": -4,
+       "lo": 48,
+       "hi": 77,
+       "file": "nota-live-viola-v1.nlp",
+       "best": [
+        52,
+        62
+       ],
+       "pans": [
+        2,
+        -8
+       ]
+      },
+      {
+       "program": 42,
+       "gain": 0.5,
+       "lo": 36,
+       "hi": 65,
+       "file": "nota-live-cello-v1.nlp",
+       "best": [
+        38,
+        53
+       ],
+       "pans": [
+        16,
+        26
+       ]
+      },
+      {
+       "program": 43,
+       "gain": 0,
+       "lo": 33,
+       "hi": 57,
+       "file": "nota-live-doublebass-v1.nlp",
+       "best": [
+        28,
+        38
+       ],
+       "pans": [
+        28
+       ]
+      }
+     ]
+    },
+    {
+     "program": 49,
+     "file": "nota-live-violin-v1.nlp",
+     "inst": "strings",
+     "gain": -2.5,
+     "lo": 33,
+     "hi": 89,
+     "seats": [
+      {
+       "program": 40,
+       "gain": 4,
+       "lo": 55,
+       "hi": 89,
+       "file": "nota-live-violin-v1.nlp",
+       "best": [
+        60,
+        86
+       ],
+       "pans": [
+        -16,
+        -28
+       ]
+      },
+      {
+       "program": 41,
+       "gain": -4,
+       "lo": 48,
+       "hi": 77,
+       "file": "nota-live-viola-v1.nlp",
+       "best": [
+        52,
+        62
+       ],
+       "pans": [
+        2,
+        -8
+       ]
+      },
+      {
+       "program": 42,
+       "gain": 0.5,
+       "lo": 36,
+       "hi": 65,
+       "file": "nota-live-cello-v1.nlp",
+       "best": [
+        38,
+        53
+       ],
+       "pans": [
+        16,
+        26
+       ]
+      },
+      {
+       "program": 43,
+       "gain": 0,
+       "lo": 33,
+       "hi": 57,
+       "file": "nota-live-doublebass-v1.nlp",
+       "best": [
+        28,
+        38
+       ],
+       "pans": [
+        28
+       ]
+      }
+     ]
     }
    ]
   },
@@ -1732,6 +1892,31 @@
      "gain": -1.5,
      "lo": 51,
      "hi": 82
+    },
+    {
+     "program": 2056,
+     "file": "nota-live-trumpet-v1.nlp",
+     "inst": "trumpets",
+     "gain": 0,
+     "lo": 51,
+     "hi": 82,
+     "seats": [
+      {
+       "program": 56,
+       "gain": -1.5,
+       "lo": 51,
+       "hi": 82,
+       "file": "nota-live-trumpet-v1.nlp",
+       "best": [
+        55,
+        79
+       ],
+       "pans": [
+        -7,
+        7
+       ]
+      }
+     ]
     }
    ]
   },
@@ -1789,6 +1974,31 @@
      "gain": -6,
      "lo": 40,
      "hi": 67
+    },
+    {
+     "program": 2057,
+     "file": "nota-live-trombone-v1.nlp",
+     "inst": "trombones",
+     "gain": 1,
+     "lo": 40,
+     "hi": 67,
+     "seats": [
+      {
+       "program": 57,
+       "gain": -6,
+       "lo": 40,
+       "hi": 67,
+       "file": "nota-live-trombone-v1.nlp",
+       "best": [
+        44,
+        64
+       ],
+       "pans": [
+        -7,
+        7
+       ]
+      }
+     ]
     }
    ]
   },
@@ -1842,6 +2052,31 @@
      "gain": 4,
      "lo": 47,
      "hi": 71
+    },
+    {
+     "program": 2060,
+     "file": "nota-live-horn-v1.nlp",
+     "inst": "horns",
+     "gain": -1,
+     "lo": 47,
+     "hi": 71,
+     "seats": [
+      {
+       "program": 60,
+       "gain": 4,
+       "lo": 47,
+       "hi": 71,
+       "file": "nota-live-horn-v1.nlp",
+       "best": [
+        50,
+        68
+       ],
+       "pans": [
+        -7,
+        7
+       ]
+      }
+     ]
     }
    ]
   },
@@ -1899,6 +2134,31 @@
      "gain": -9.5,
      "lo": 28,
      "hi": 55
+    },
+    {
+     "program": 2058,
+     "file": "nota-live-tuba-v1.nlp",
+     "inst": "tubas",
+     "gain": 3,
+     "lo": 28,
+     "hi": 55,
+     "seats": [
+      {
+       "program": 58,
+       "gain": -9.5,
+       "lo": 28,
+       "hi": 55,
+       "file": "nota-live-tuba-v1.nlp",
+       "best": [
+        32,
+        52
+       ],
+       "pans": [
+        -5,
+        5
+       ]
+      }
+     ]
     }
    ]
   },
@@ -1911,23 +2171,114 @@
     "en": "Brass section"
    },
    "purpose": {
-    "uk": "Мідь разом — записи VS Chamber Orchestra 2.",
-    "ru": "Медь вместе — записи VS Chamber Orchestra 2.",
-    "en": "The brass together — VS Chamber Orchestra 2."
+    "uk": "Жива гра: кожен голос ведуть кілька музикантів, і кожен — своїми нотами зі справжніх виконань. Записи — спільні з наборами труби, валторни, тромбона й туби: завантажені там, удруге не качаються. Проба ноти — VS Chamber Orchestra 2.",
+    "ru": "Живая игра: каждый голос ведут несколько музыкантов, и каждый — своими нотами из настоящих исполнений. Записи — общие с наборами трубы, валторны, тромбона и тубы: загруженные там, второй раз не скачиваются. Проба ноты — VS Chamber Orchestra 2.",
+    "en": "Live playing: several players carry every voice, each with their own notes from real performances. The recordings are shared with the trumpet, horn, trombone and tuba sets, so nothing is downloaded twice. Single notes: VS Chamber Orchestra 2."
    },
-   "date": "2026-10-04",
-   "credit": "VS Chamber Orchestra 2 CE (Versilian Studios) — CC0 1.0",
+   "date": "2026-12-29",
+   "credit": "URMP (University of Rochester; B. Li, X. Liu, K. Dinesh, Z. Duan, G. Sharma) — CC0 1.0; ChoraleBricks (S. Balke, A. Berndt, M. Müller) — CC BY 4.0; VS Chamber Orchestra 2 CE (Versilian Studios) — CC0 1.0",
    "files": [
     {
      "name": "nota-brass-section-v1.sf3",
      "size": 5379598,
      "sha256": "a5adfb9ae63a0c2e98925ecc0b60396fd9a51bf2905af6d8756d6de745d51c5e"
+    },
+    {
+     "name": "nota-live-trumpet-v1.nlp",
+     "size": 43437424,
+     "sha256": "86209fce85544f1f46ceaf9cadc054c61d6f7b194f5dae99ff05d0a537edb322"
+    },
+    {
+     "name": "nota-live-horn-v1.nlp",
+     "size": 13705655,
+     "sha256": "66525c78b5a8cea97a57d19af290484703f378c7b06df692666eb32cd8827ad9"
+    },
+    {
+     "name": "nota-live-trombone-v1.nlp",
+     "size": 16621567,
+     "sha256": "6e9f21065faaceea504efe4bf55bfcc12f40b244150616f9fe38c5f585798765"
+    },
+    {
+     "name": "nota-live-tuba-v1.nlp",
+     "size": 10720579,
+     "sha256": "207144ff8e89d512b1c94bf13169db0253df7dcb1d141692711a446c11d6ebf9"
     }
    ],
    "overlays": [
     {
      "program": 61,
      "file": "nota-brass-section-v1.sf3"
+    }
+   ],
+   "live": [
+    {
+     "program": 61,
+     "file": "nota-live-trumpet-v1.nlp",
+     "inst": "brass",
+     "gain": 0,
+     "lo": 28,
+     "hi": 82,
+     "seats": [
+      {
+       "program": 56,
+       "gain": -1.5,
+       "lo": 51,
+       "hi": 82,
+       "file": "nota-live-trumpet-v1.nlp",
+       "best": [
+        60,
+        79
+       ],
+       "pans": [
+        -6,
+        8
+       ]
+      },
+      {
+       "program": 60,
+       "gain": 4,
+       "lo": 47,
+       "hi": 71,
+       "file": "nota-live-horn-v1.nlp",
+       "best": [
+        53,
+        62
+       ],
+       "pans": [
+        -26,
+        -16
+       ]
+      },
+      {
+       "program": 57,
+       "gain": -6,
+       "lo": 40,
+       "hi": 67,
+       "file": "nota-live-trombone-v1.nlp",
+       "best": [
+        44,
+        57
+       ],
+       "pans": [
+        14,
+        24
+       ]
+      },
+      {
+       "program": 58,
+       "gain": -9.5,
+       "lo": 28,
+       "hi": 55,
+       "file": "nota-live-tuba-v1.nlp",
+       "best": [
+        28,
+        43
+       ],
+       "pans": [
+        26
+       ]
+      }
+     ]
     }
    ]
   },

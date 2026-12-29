@@ -20,7 +20,7 @@ import { app, net } from "electron"
 import { existsSync } from "node:fs"
 import { mkdir, readdir, readFile, rename, rm, stat, statfs, writeFile } from "node:fs/promises"
 import { join, resolve, sep } from "node:path"
-import { itemPrograms, parseLibrary, type Library, type LibraryFile, type LibraryLive, type LibraryReader, type LibraryText } from "@/lib/nota/sound-library"
+import { downloadSize, itemPrograms, parseLibrary, type Library, type LibraryFile, type LibraryItem, type LibraryLive, type LibraryReader, type LibraryText, type Need } from "@/lib/nota/sound-library"
 import { SOUND_PACKS } from "@/lib/nota/instruments"
 import type { AddonResult, AddonView, SoundsState } from "../shared/ipc"
 import snapshot from "../../../tools/library/library.json"
@@ -202,9 +202,12 @@ async function fetchFile(site: string, f: LibraryFile, dir: string, onProgress: 
 /** Скільки файлів качати разом: наборів багато, файли невеликі — по одному довше чекали б на відповіді, ніж качали. */
 const AT_ONCE = 3
 
+const needOf = (files: readonly LibraryFile[]): Need => Object.fromEntries(files.map((f) => [f.name, f.size]))
+
 /**
  * Завантажити набори бібліотеки. Основний набір (без нього не грає нічого) додається сам. Кожен набір стає
- * встановленим, щойно готові всі його файли: скасували чи обірвався зв'язок — уже завантажене лишається.
+ * встановленим, щойно готові всі його файли: скасували чи обірвався зв'язок — уже завантажене лишається. Файл, спільний
+ * для кількох наборів, качається раз.
  */
 export async function installSounds(site: string, ids: string[], onProgress: (id: string, share: number, all: number) => void, signal: AbortSignal): Promise<AddonResult[]> {
   const s = await load()
@@ -212,22 +215,26 @@ export async function installSounds(site: string, ids: string[], onProgress: (id
   const base = library().items.find((i) => i.base)
   const want = [...new Set([...(base && !s.library[base.id] ? [base.id] : []), ...ids])]
   const results = new Map<string, AddonResult>(want.map((id) => [id, { id: `sounds:${id}` }]))
-  const jobs = want.flatMap((id) => {
+  type Job = { item: LibraryItem; need: Need; files: LibraryFile[]; done: boolean; failed: string | null }
+  const jobs = want.flatMap((id): Job[] => {
     const item = library().items.find((i) => i.id === id)
     if (!item) {
       results.set(id, { id: `sounds:${id}`, error: "Цього набору в бібліотеці вже немає" })
       return []
     }
     const files = lacking(item, s, hasSound)
-    return [{ item, files, left: files.length, total: files.reduce((n, f) => n + f.size, 0), got: new Map<string, number>(), failed: null as string | null }]
+    return [{ item, files, need: needOf(files), done: false, failed: null }]
   })
-  const total = jobs.reduce((n, j) => n + j.total, 0)
+  const total = downloadSize(jobs)
   if (total > 0 && !online) return want.map((id) => ({ id: `sounds:${id}`, error: "Немає зв'язку з бібліотекою — спробуйте, коли буде інтернет" }))
   const free = await freeSpace()
   if (free !== null && free < total + 200e6) return want.map((id) => ({ id: `sounds:${id}`, error: "На диску замало місця" }))
-  const all = () => (total ? jobs.reduce((n, j) => n + [...j.got.values()].reduce((a, b) => a + b, 0), 0) / total : 1)
-  const finish = async (j: (typeof jobs)[number]) => {
+  /** Скільки кожного файла вже тут, байтів. */
+  const got: Need = {}
+  const all = () => (total ? Object.values(got).reduce((a, b) => a + b, 0) / total : 1)
+  const finish = async (j: Job) => {
     const { item } = j
+    j.done = true
     const before = s.library[item.id]
     s.library[item.id] = installedItem(item)
     for (const f of item.files) delete s.loose?.[f.name]
@@ -239,28 +246,29 @@ export async function installSounds(site: string, ids: string[], onProgress: (id
     onProgress(`sounds:${item.id}`, 1, all())
   }
   for (const j of jobs) if (!j.files.length) await finish(j)
-  const queue = jobs.flatMap((j) => j.files.map((f) => ({ j, f })))
+  const queue = [...new Map(jobs.flatMap((j) => j.files).map((f) => [f.name, f])).values()]
+  const ready = new Set<string>()
   const worker = async () => {
-    for (;;) {
-      const next = queue.shift()
-      if (!next) return
-      const { j, f } = next
-      if (signal.aborted || j.failed) continue
+    for (let f = queue.shift(); f; f = queue.shift()) {
+      const { name, size, sha256 } = f
+      const users = jobs.filter((j) => name in j.need && !j.failed)
+      if (signal.aborted || !users.length) continue
       try {
         const step = (x: number) => {
-          j.got.set(f.name, x * f.size)
-          onProgress(`sounds:${j.item.id}`, [...j.got.values()].reduce((a, b) => a + b, 0) / j.total, all())
+          got[name] = x * size
+          for (const j of users) onProgress(`sounds:${j.item.id}`, j.files.reduce((n, x) => n + (got[x.name] ?? 0), 0) / downloadSize([j]), all())
         }
         await fetchFile(site, f, soundsDir(), step, signal)
-        ;(s.loose ??= {})[f.name] = f.sha256
-        if (--j.left === 0) await finish(j)
+        ;(s.loose ??= {})[name] = sha256
+        ready.add(name)
+        for (const j of users) if (!j.failed && !j.done && j.files.every((x) => ready.has(x.name))) await finish(j)
       } catch (err) {
-        j.failed = signal.aborted ? "Скасовано" : (err as Error).message
+        for (const j of users) j.failed = signal.aborted ? "Скасовано" : (err as Error).message
       }
     }
   }
   await Promise.all(Array.from({ length: AT_ONCE }, worker))
-  for (const j of jobs) if (j.left > 0 || j.failed) results.set(j.item.id, { id: `sounds:${j.item.id}`, error: j.failed ?? "Скасовано" })
+  for (const j of jobs) if (!j.done || j.failed) results.set(j.item.id, { id: `sounds:${j.item.id}`, error: j.failed ?? "Скасовано" })
   return [...results.values()]
 }
 
@@ -277,7 +285,8 @@ export async function soundsState(): Promise<SoundsState> {
   return { overlays: now.overlays, live, items: pageItems(lib, s, hasSound), instruments: lib.instruments ?? [] }
 }
 
-const liveView = ({ program, file, inst, gain, lo, hi, groups, reach, strings }: LibraryLive) => ({ program, inst, url: `/live/${file}`, gain, lo, hi, ...(groups ? { groups } : {}), ...(reach !== undefined ? { reach } : {}), ...(strings ? { strings } : {}) })
+/** Те саме, що lib/nota/live/packs.ts LivePack: замість назв файлів — адреси. */
+const liveView = ({ file, seats, needs: _, ...l }: LibraryLive) => ({ ...l, url: `/live/${file}`, ...(seats ? { seats: seats.map(({ file, ...s }) => ({ ...s, url: `/live/${file}` })) } : {}) })
 
 // ── Розпізнавання сканів і фото (tools/omr) ─────────────────────────────────
 
@@ -373,7 +382,7 @@ export async function listAddons(site: string): Promise<{ addons: AddonView[]; g
       title: item.title,
       purpose: item.purpose,
       group: item.group,
-      download: v.download,
+      need: v.need,
       disk: v.gone ? installedDisk : item.files.reduce((n, f) => n + f.size, 0),
       installed: v.installed,
       installedDisk,
@@ -393,7 +402,7 @@ export async function listAddons(site: string): Promise<{ addons: AddonView[]; g
   for (const [id, pack] of Object.entries(s.sounds)) {
     const installedDisk = (await Promise.all(Object.keys(pack.files).map((n) => sizeOf(join(soundsDir(), n))))).reduce((a, b) => a + b, 0)
     const title = SOUND_PACKS.find((p) => p.id === id)?.title ?? s.cache?.packs?.find((p) => p.id === id)?.title ?? id
-    addons.push({ id: `old:${id}`, kind: "sounds", title: same(title), purpose: same(""), group: "old", download: 0, disk: installedDisk, installed: true, installedDisk, update: false, available: false, programs: pack.overlays.map((o) => o.program) })
+    addons.push({ id: `old:${id}`, kind: "sounds", title: same(title), purpose: same(""), group: "old", need: {}, disk: installedDisk, installed: true, installedDisk, update: false, available: false, programs: pack.overlays.map((o) => o.program) })
   }
   const reader = library().reader
   if (reader || s.reader) {
@@ -405,7 +414,7 @@ export async function listAddons(site: string): Promise<{ addons: AddonView[]; g
       kind: "recognition",
       title: same("Розпізнавання сканів і фото нот"),
       purpose: same("Читає скани, фото й PDF просто на цьому комп'ютері: ноти, слова під ними, кілька сторінок. Файл нікуди не надсилається, інтернет не потрібен."),
-      download: size(need),
+      need: needOf(need),
       disk: reader ? size([...reader.files, reader.code]) + reader.code.size * 3 : 0,
       installed: ready,
       installedDisk: ready ? await sizeOf(readerRoot()) : 0,
@@ -421,7 +430,7 @@ export async function listAddons(site: string): Promise<{ addons: AddonView[]; g
       kind: "recognition",
       title: same("Попереднє розпізнавання (Audiveris)"),
       purpose: same("Ним Nota читала скани до версії 1.0.36. Нове розпізнавання точніше, тож це можна видалити."),
-      download: 0,
+      need: {},
       disk: installedDisk,
       installed: true,
       installedDisk,

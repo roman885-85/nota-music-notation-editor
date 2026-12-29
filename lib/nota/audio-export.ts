@@ -26,7 +26,7 @@ import { isMechanics } from "@/lib/nota/key-mechanics"
 import { MAIN, SoundBanks, type BankFile } from "@/lib/nota/sound-banks"
 import type { Target } from "@/lib/nota/live/engine"
 import { renderLive } from "@/lib/nota/live/player"
-import { lineSource, livePack } from "@/lib/nota/live/packs"
+import { lineSpecs } from "@/lib/nota/live/seats"
 import { volumeGain } from "@/lib/nota/live/level"
 
 export type AudioFormat = "wav" | "mp3"
@@ -143,10 +143,7 @@ export async function renderScore(req: RenderRequest): Promise<Track> {
   const tell = () => report(0.08 + 0.72 * (liveLines.length ? Math.min(synthDone, 0.5 + 0.5 * liveDone) : synthDone))
   const liveSound = liveLines.length
     ? (async () => {
-        const specs = liveLines.flatMap((l) => {
-          const pack = livePack(l.program)
-          return pack ? [{ id: l.line, ...lineSource(pack), voices: l.voices, level: volumeGain(l.volume) * l.gain, pan: l.pan }] : []
-        })
+        const specs = liveLines.flatMap((l) => lineSpecs(l).map((s) => ({ ...s, level: volumeGain(l.volume) * l.gain })))
         return renderLive(specs, { SR: SAMPLE_RATE, rate: seq.playbackRate, end: seq.duration + TAIL_SECONDS * seq.playbackRate }, (p) => {
           liveDone = p
           tell()

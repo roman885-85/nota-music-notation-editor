@@ -20,11 +20,11 @@ import { renderFile, type AudioFormat } from "@/lib/nota/audio-export"
 import type { NotaDoc } from "@/lib/nota/types"
 import { NOTA_BANKS, bankOfProgram, baseProgram, demoVoices, instrumentPhrase, kitOverlayProgram, lineChannels, selectProgram } from "@/lib/nota/instruments"
 import { PreviewPlayer, tryNotes, demoNotes, kitNotes, KIT_CHANNEL, TRY_CHANNEL, DEMO_CHANNELS } from "@/lib/nota/preview-notes"
-import { lineSource, livePack, notesProgram, onLivePacks } from "@/lib/nota/live/packs"
+import { livePack, notesProgram, onLivePacks } from "@/lib/nota/live/packs"
 import { volumeGain } from "@/lib/nota/live/level"
 import { liveAvailable, liveDebug, livePlayerFor, type LivePlayer, type LiveStatus } from "@/lib/nota/live/player"
 import type { Target } from "@/lib/nota/live/engine"
-import { onStrings } from "@/lib/nota/live/route"
+import { auditionVoices, lineSpecs } from "@/lib/nota/live/seats"
 import { playClock, type PlayClock } from "@/lib/nota/seq-clock"
 import { askSounds, onSoundLibrary, setNeededSounds, soundItems } from "@/lib/nota/sound-library"
 import { LINGER, occurrenceAt, soundingAt } from "./play-cursor"
@@ -167,10 +167,9 @@ async function prepareAudition(eng: Engine, voices: { program: number; notes: Ta
   const live = livePlayerFor(eng.ctx, eng.presence)
   if (!live) return null
   const end = Math.max(...voices.flatMap((v) => v.notes.map((n) => n.t + n.d))) + 0.9
-  const lines = voices.flatMap((v, i) => {
-    const pack = livePack(v.program)
-    return pack ? [{ id: i, ...lineSource(pack), voices: pack.strings ? onStrings(v.notes) : [v.notes], level: volumeGain(100), pan: v.pan ?? 64 }] : []
-  })
+  const lines = voices.flatMap((v, i) =>
+    lineSpecs({ line: i, program: v.program, pan: v.pan ?? 64, voices: auditionVoices(v.program, v.notes) }).map((s) => ({ ...s, level: volumeGain(100) })),
+  )
   if (!lines.length) return null
   // Пакети одного робітника — разом; різних інструментів — кожен у свого (він уже тримає записи).
   const byUrl = new Map<string, typeof lines>()
@@ -203,10 +202,10 @@ async function prepareAudition(eng: Engine, voices: { program: number; notes: Ta
  * Фраза проби для інструмента, що грає живими нотами: ті самі ноти, що й у звичайної проби, але мелодією — три ноти
  * зв'язно й довга (в акорді — верхня): живий музикант веде один голос, і чути саме перехід від ноти до ноти.
  */
-function liveTryNotes(run: number[], chord: number[], strings = false): Target[] {
+function liveTryNotes(run: number[], chord: number[], together = false): Target[] {
   const out: Target[] = run.map((p, i) => ({ t: 0.05 + i * 0.36, d: 0.36, p, v: 92 }))
-  // Гітара — навпаки, цілим ударом: акорд на її струнах.
-  if (strings && chord.length) return [...out, ...chord.map((p) => ({ t: 0.05 + run.length * 0.36, d: 1.8, p, v: 86 }))]
+  // Гітара й група (струнний оркестр) — навпаки, цілим акордом: на її струнах, на всіх її музикантів.
+  if (together && chord.length) return [...out, ...chord.map((p) => ({ t: 0.05 + run.length * 0.36, d: 1.8, p, v: 86 }))]
   const last = chord.length ? chord[chord.length - 1] : run[run.length - 1]
   if (last !== undefined) out.push({ t: 0.05 + run.length * 0.36, d: 1.3, p: last, v: 86 })
   return out
@@ -1078,8 +1077,9 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
       const d = docRef.current
       const { run, chord } = instrumentPhrase(sound, at && d ? phraseHint(d, at.staff, at.role) : undefined)
       // Інструмент із живими нотами — фраза живими нотами (так він і звучить у грі); не вийшло — записами окремих нот.
-      if (livePack(program) && livePrograms?.includes(program)) {
-        const start = await prepareAudition(eng, [{ program, notes: liveTryNotes(run, chord, livePack(program)?.strings) }]).catch(() => null)
+      const pack = livePack(program)
+      if (pack && livePrograms?.includes(program)) {
+        const start = await prepareAudition(eng, [{ program, notes: liveTryNotes(run, chord, !!(pack.strings || pack.seats)) }]).catch(() => null)
         if (turn !== previewTurn) return
         if (start) {
           previewFor(eng).stop()

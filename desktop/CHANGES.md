@@ -34,6 +34,15 @@
 - Попередні звуки — у списку поруч, з позначкою «окремі ноти (попередній звук)». Нейлонова гітара, овердрайв і дисторшн
   поки що лишаються окремими записаними нотами.
 
+### Струнний оркестр і мідь
+
+- **«Струнний оркестр», «Мідна група» і групи труб, валторн, тромбонів та туб складаються з живих музикантів**: верхній
+  голос ведуть скрипки, середні — альти й віолончелі, нижній — контрабаси, і кожен музикант грає своїми нотами зі
+  справжніх виконань. Досі вся група була одним записом на клавішу.
+- Партію, підписану «Violas» чи «Віолончелі», грають саме альти чи віолончелі.
+- Записи — ті самі, що в скрипки, альта, труби…: що вже завантажено з ними, удруге не качається. Попередній звук — у
+  списку поруч.
+
 ### Рояль, піаніно, клавесин
 
 - **Чути, як клавішу відпускають**: клавіша падає на місце, струна відгукується під демпфером, педаль рояля й піаніно
@@ -93,6 +102,10 @@ the Add-ons window, without a new version of the program.
   from strokes musicians played in real performances — several strings in one movement, finger noise, damping and natural
   decay. Chord symbols are played by the live guitar the way guitarists do it: bass on the strong beat, chord on the weak
   one. The previous sounds are still in the list.
+- **String ensemble, brass section and the trumpet, horn, trombone and tuba sections** are now made of live players:
+  violins carry the top voice, violas and cellos the middle, double basses the bottom, each player with their own notes
+  from real performances. A part labelled “Violas” is played by violas. The recordings are shared with the solo
+  instruments and are not downloaded twice.
 - **Grand piano, upright piano and harpsichord** are now heard when the keys are released, too: the key falling back, the
   strings answering under the dampers, the sustain pedal. These are recordings of the same instruments. The final chord
   now rings to its end.

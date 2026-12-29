@@ -194,6 +194,27 @@ if (run("нова")) {
   const after = await n.list()
   check("скасовано: готове лишилось, недокачане — ні", !!after.find((a) => a.id === "sounds:piccolo")?.installed && !after.find((a) => a.id === "sounds:violin")?.installed, JSON.stringify(after.filter((a) => /piccolo|violin/.test(a.id)).map((a) => [a.id, a.installed])))
   lib.how.speed = 0
+  // Скрипка й струнний оркестр грають тими самими записами: разом кожен файл качається раз, а видалили скрипку — оркестр
+  // грає далі.
+  const pair = ["sounds:violin", "sounds:strings"]
+  const needs = (await n.list()).filter((a) => pair.includes(a.id)).map((a) => a.need)
+  const size = (need) => Object.values(need).reduce((a, b) => a + b, 0)
+  const once = size(Object.assign({}, ...needs))
+  const from = lib.asked.length
+  for (const id of pair) await dialog.locator(`li[data-addon="${id}"] input`).check()
+  const footer = (await dialog.getByText(/Вибрано: завантажити/).innerText()).replace(/\s+/g, " ")
+  const said = Number(/завантажити ([\d,]+)/.exec(footer)?.[1].replace(",", "."))
+  check("спільні записи — в розмірі раз", Math.abs(said - once / 2 ** 20) <= 1 && once < size(needs[0]) + size(needs[1]) - 1e6, footer)
+  await dialog.getByRole("button", { name: "Завантажити вибране" }).click()
+  await dialog.getByText("Готово: завантажено й встановлено.").waitFor({ timeout: 60_000 })
+  const asked = lib.asked.slice(from).filter((u) => /\.(sf3|nlp)$/.test(u))
+  check("…і качаються раз", asked.length === new Set(asked).size && asked.some((u) => u.includes("nota-live-violin")), asked.join(" "))
+  const live = async () => (await n.state()).live.filter((l) => l.here).map((l) => l.program)
+  const playable = await live()
+  check("грають обоє", [40, 48, 49].every((p) => playable.includes(p)), playable.join(" "))
+  await dialog.locator('li[data-addon="sounds:violin"]').getByRole("button", { name: /Видалити/ }).click()
+  await wait(1200)
+  check("видалили скрипку — оркестр грає далі, її власних файлів немає", (await live()).includes(48) && !(await live()).includes(40) && n.here().includes("nota-live-violin-v1.nlp") && !n.here().some((f) => /^nota-violin/.test(f)), n.here().join(", "))
   // Видалення.
   await dialog.locator('li[data-addon="sounds:flute"]').getByRole("button", { name: /Видалити/ }).click()
   await wait(1200)

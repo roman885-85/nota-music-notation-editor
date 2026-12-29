@@ -17,8 +17,10 @@ import { navigationOf, directionsOf, wordTempo } from "../lib/nota/directions"
 import { repairNavigation } from "../lib/nota/nav-repair"
 import library from "../tools/library/library.json"
 import { NOTA_OVERLAYS, defaultSounds, soundVersion, GUITAR_STRINGS, LEGATO_TWIN, TECHNIQUES, techniqueProgram, techniqueChannelPrograms, guitarChannelPrograms, kitOverlayProgram, instrumentPhrase, demoVoices, instrumentRegister, INSTRUMENTS, isLiveInstrument, isPreviousSound, soundPackOf, choirSection, voiceSection, bankOfProgram, baseProgram, clefForProgram, FEMALE_CHOIR, MALE_CHOIR, MALE_VOICE, PREVIOUS_FEMALE_CHOIR, PREVIOUS_MALE_CHOIR } from "../lib/nota/instruments"
-import { clefForProgram, lineChannels } from "../lib/nota/instruments"
-import { LIVE_PACKS, notesProgram, notesVariant } from "../lib/nota/live/packs"
+import { bowedByName, lineChannels } from "../lib/nota/instruments"
+import type { Target } from "../lib/nota/live/engine"
+import { LIVE_PACKS, LIVE_REACH, notesProgram, notesVariant, packUrls } from "../lib/nota/live/packs"
+import { auditionVoices, lineSpecs } from "../lib/nota/live/seats"
 import { pedalInstrument } from "../lib/nota/perform"
 import { parsePitch, midiOf } from "../lib/nota/music"
 import { drumKey, drumPos, drumsOfKit, kitKey, rollKey, DRUM_KITS, HAND_KIT, LEGACY_KIT, LEGACY_ORCHESTRA_KIT, ORCHESTRA_KIT, RECORDED_KITS } from "../lib/nota/drums"
@@ -2824,6 +2826,41 @@ check("введення: ударні — клавіша ударного", prev
   check("«окремі ноти» кожного живого інструмента: номер рядка — той, що вибрано", lives.filter((p) => soundLines(tune({ program: notesVariant(p), auto: false })).some((l) => chosenProgram(l) !== notesVariant(p) || l.program !== p)), [])
   check("…і ключ, октава та регістр — свого інструмента", lives.filter((p) => JSON.stringify([clefForProgram(p), defaultSounds(p), instrumentRegister(p)]) !== JSON.stringify([clefForProgram(notesVariant(p)), defaultSounds(notesVariant(p)), instrumentRegister(notesVariant(p))])), [])
   check("«Голос (соло) — окремі ноти» (9085) у басовому ключі — чоловічий голос, у скрипковому — жіночий", [soundLines(tune({ program: 9085 }, "F")), soundLines(tune({ program: 9085 }))].map((ls) => ls.map(chosenProgram)), [[93085], [9085]])
+}
+
+// ── Групи з живих партій: струнний оркестр і мідь (lib/nota/live/seats.ts, 29.12) ──────────
+{
+  const line = (program: number, voices: number[][], label = "Струнні", step = 0.5) => ({ line: 3, program, label, pan: 64, voices: voices.map((v) => v.map((p, i): Target => ({ t: i * step, d: step, p, v: 80 }))) })
+  const name = (url: string) => /nota-live-(\w+)-/.exec(url)![1]
+  const who = (l: ReturnType<typeof line>, most?: number) => lineSpecs(l, most).map((s) => [name(s.url), s.voices.map((v) => v.map((n) => n.p))])
+  // Чотири голоси хоралу: сопрано, альт, тенор, бас.
+  const chorale = [[79, 77, 76, 74], [67, 67, 64, 62], [52, 50, 48, 50], [36, 38, 36, 34]]
+  const specs = lineSpecs(line(48, chorale))
+  check("акорд струнного оркестру: верх — скрипкам, низ — контрабасу, середина — альтам і віолончелям", who(line(48, chorale), 1), [["violin", [chorale[0], chorale[1]]], ["viola", []], ["cello", [chorale[2]]], ["doublebass", [chorale[3]]]].filter(([, v]) => v.length))
+  check("кожен голос скрипок, альтів і віолончелей грають двоє, контрабас — один", specs.map((s) => name(s.url)), ["violin", "violin", "cello", "cello", "doublebass"])
+  check("…сидять окремо, грають те саме, разом — не гучніше за одного", [specs[0].pan !== specs[1].pan, JSON.stringify(specs[0].voices) === JSON.stringify(specs[1].voices), Math.round((lineSpecs(line(48, chorale), 1)[0].gain - specs[0].gain) * 10) / 10], [true, true, 3])
+  check("партії рядка мають різні номери, перша — номер самого рядка (мікшер)", [specs[0].id, new Set(specs.map((s) => s.id)).size], [3, specs.length])
+  const lives = Object.keys(LIVE_PACKS).map(Number)
+  const groups = lives.filter((p) => LIVE_PACKS[p].seats)
+  check("групи: струнний оркестр (48, 49), мідна група, труби, тромбони, туби, валторни", groups, [48, 49, 61, 2056, 2057, 2058, 2060])
+  // Гама через увесь діапазон групи: жодна нота не губиться, і кожна — в межах свого інструмента.
+  const scale = (p: number) => Array.from({ length: LIVE_PACKS[p].hi - LIVE_PACKS[p].lo + 1 }, (_, i) => LIVE_PACKS[p].lo + i)
+  const played = (p: number, label?: string) => lineSpecs(line(p, [scale(p)], label), 1)
+  check("гама групи: зіграно кожну ноту по разу", groups.filter((p) => JSON.stringify(played(p).flatMap((s) => s.voices.flat().map((n) => n.p)).sort((a, b) => a - b)) !== JSON.stringify(scale(p))), [])
+  const outside = (p: number, label?: string) => played(p, label).flatMap((s) => {
+    const seat = LIVE_PACKS[p].seats!.find((x) => x.url === s.url)!
+    return s.voices.flat().filter((n) => n.p < seat.lo - LIVE_REACH || n.p > seat.hi + LIVE_REACH)
+  })
+  check("…і кожен інструмент грає лише те, до чого дістає", groups.filter((p) => outside(p).length || outside(p, "Violoncelli").length), [])
+  // Партія, названа за інструментом, грається ним; сусіди — лише там, де він не дістає.
+  check("«Violas»: усе альтами, навіть високе", who(line(48, [[72, 74, 76, 74]], "Violas"), 1), [["viola", [[72, 74, 76, 74]]]])
+  check("«Celli» з однією зависокою нотою: вона — в альта, решта — у віолончелі", who(line(48, [[60, 62, 74, 62, 60]], "Celli"), 1), [["viola", [[74]]], ["cello", [[60, 62, 62, 60]]]])
+  check("назва партії струнних", ["Violin I", "Violas", "Violoncello", "Contrabass", "Violini II", "Viole", "Violoncelli", "Kontrabässe", "Скрипки 2", "Альти", "Віолончелі", "Контрабаси", "Струнні", "Strings"].map(bowedByName), [40, 41, 42, 43, 40, 41, 42, 43, 40, 41, 42, 43, undefined, undefined])
+  // Мелодія через межу регістрів: інструмент не міняється на кожній ноті.
+  check("мелодія вгору-вниз навколо межі — без метушні між інструментами", who(line(48, [[59, 62, 60, 63, 61, 60, 62, 59]]), 1).length, 1)
+  check("звичайний інструмент — одна партія, як і була", lineSpecs(line(40, chorale)), [{ id: 3, url: LIVE_PACKS[40].url, gain: LIVE_PACKS[40].gain, voices: line(40, chorale).voices, pan: 64 }])
+  check("проба: група — цілим акордом, скрипка — одним голосом", [48, 40].map((p) => auditionVoices(p, [60, 64, 67].map((k) => ({ t: 0, d: 1, p: k }))).length), [3, 1])
+  check("пакети групи — тих самих солістів", packUrls(LIVE_PACKS[48]), [40, 41, 42, 43].map((p) => LIVE_PACKS[p].url))
 }
 
 // ── Канали рядка: один перелік для гри, запису у файл і перевірок (lineChannels, 27.12) ──────────

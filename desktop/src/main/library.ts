@@ -7,7 +7,7 @@
  * ввійшов у бібліотеку таким самим, стає встановленим набором без завантаження, а решта грає далі, доки людина не
  * завантажить новіший запис того самого інструмента.
  */
-import { itemPrograms, itemSize, type Library, type LibraryItem, type LibraryLive, type LibraryOverlay, type LibraryText, type SoundItem } from "@/lib/nota/sound-library"
+import { downloadSize, itemPrograms, itemSize, liveFiles, type Library, type LibraryItem, type LibraryLive, type LibraryOverlay, type LibraryText, type Need, type SoundItem } from "@/lib/nota/sound-library"
 
 /** Завантажений набір бібліотеки: усе, щоб грати ним і показати його, навіть коли в каталозі його вже немає. */
 export type InstalledItem = {
@@ -101,9 +101,9 @@ export function dropOld(state: SoundState): string[] {
   return unused([...gone], state)
 }
 
-/** Які з цих файлів не потрібні жодному набору. */
+/** Які з цих файлів не потрібні жодному набору — ні завантаженому, ні тому, що саме завантажується. */
 export function unused(names: string[], state: SoundState): string[] {
-  const used = new Set(packFiles(state).map(([name]) => name))
+  const used = new Set([...packFiles(state).map(([name]) => name), ...Object.keys(state.loose ?? {})])
   return names.filter((n) => !used.has(n))
 }
 
@@ -119,14 +119,14 @@ export function playing(state: SoundState, has: Has): { overlays: { program: num
       overlays.push({ program: o.program, url: url(o.file) })
     }
   }
-  return { overlays, live: Object.values(state.library).flatMap((i) => (i.live ?? []).filter((l) => has(l.file))) }
+  return { overlays, live: Object.values(state.library).flatMap((i) => (i.live ?? []).filter((l) => liveFiles(l).every(has))) }
 }
 
 /** Набір бібліотеки для вікна «Доповнення». */
 export type ItemView = {
   item: LibraryItem
-  /** Скільки завантажити (лише те, чого бракує). */
-  download: number
+  /** Що завантажити: лише те, чого бракує. */
+  need: Need
   installed: boolean
   /** Встановлене, а в каталозі новіше; або на комп'ютері — старіший запис цього інструмента з попередньої версії програми. */
   update: boolean
@@ -141,7 +141,7 @@ export function views(library: Library, state: SoundState, has: Has): ItemView[]
     const mine = state.library[item.id]
     return {
       item,
-      download: need.reduce((n, f) => n + f.size, 0),
+      need: Object.fromEntries(need.map((f) => [f.name, f.size])),
       installed: !!mine,
       update: mine ? need.length > 0 : !item.previous && itemPrograms(item).some((p) => old.has(p)),
     }
@@ -149,7 +149,7 @@ export function views(library: Library, state: SoundState, has: Has): ItemView[]
   for (const [id, mine] of Object.entries(state.library)) {
     if (library.items.some((i) => i.id === id)) continue
     const files = Object.entries(mine.files).map(([name, sha256]) => ({ name, sha256, size: 0 }))
-    out.push({ item: { ...mine, id, purpose: { uk: "", ru: "", en: "" }, files }, download: 0, installed: true, update: false, gone: true })
+    out.push({ item: { ...mine, id, purpose: { uk: "", ru: "", en: "" }, files }, need: {}, installed: true, update: false, gone: true })
   }
   return out
 }
@@ -159,7 +159,8 @@ export function pageItems(library: Library, state: SoundState, has: Has): SoundI
   return views(library, state, has).map((v) => ({
     id: v.item.id,
     title: v.item.title,
-    size: v.installed ? itemSize(v.item) : v.download,
+    size: v.installed ? itemSize(v.item) : downloadSize([v]),
+    need: v.need,
     installed: v.installed,
     base: !!v.item.base,
     programs: itemPrograms(v.item),

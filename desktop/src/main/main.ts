@@ -14,6 +14,7 @@ import { existsSync, readFileSync } from "node:fs"
 import { mkdir, readdir, readFile, rename, rm, stat } from "node:fs/promises"
 import { basename, dirname, extname, join, resolve, sep } from "node:path"
 import { randomUUID } from "node:crypto"
+import { packUrls } from "@/lib/nota/live/packs"
 import { CH, type AddonResult, type AddonView, type Boot, type DocStatePayload, type RecognizeReply, type ExportRequest, type FilePayload, type Lang, type PrintRequest, type SaveRequest } from "../shared/ipc"
 import { systemLang, translator, type Tr } from "./i18n"
 import { loadSettings, saveSettings, writeFileSafe, type Settings } from "./settings"
@@ -615,7 +616,7 @@ function registerProtocol() {
     // ті самі переліки, що дає сайт, — для перевірок і для сторінки, що питає по-старому.
     if (p === "/soundfonts/overlays.json") return Response.json((await soundsState()).overlays, { headers: { "cache-control": "no-cache" } })
     if (p === "/live/index.json") {
-      const packs = (await soundsState()).live.filter((l) => l.here).map((l) => basename(l.url))
+      const packs = (await soundsState()).live.filter((l) => l.here).flatMap(packUrls).map((url) => basename(url))
       return Response.json({ packs: [...new Set(packs)] }, { headers: { "cache-control": "no-cache" } })
     }
     if (p.startsWith("/soundfonts/") || p.startsWith("/live/")) {

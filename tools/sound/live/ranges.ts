@@ -12,6 +12,21 @@ const pub = join(process.cwd(), "public")
 const decoder: Decoder = { decode: () => new Float32Array(0) }
 let bad = 0
 for (const [program, lp] of Object.entries(LIVE_PACKS)) {
+  if (lp.seats) {
+    // Група складена з рядків цієї ж таблиці: межі її місць перевірено там, тут — чи не лишається між ними дірки.
+    const seats = [...lp.seats].sort((x, y) => x.lo - y.lo)
+    const own = seats.every((s) => LIVE_PACKS[s.program]?.url === s.url && LIVE_PACKS[s.program].lo === s.lo && LIVE_PACKS[s.program].hi === s.hi)
+    let top = seats[0].hi
+    let gap = 0
+    for (const s of seats) {
+      gap = Math.max(gap, s.lo - top - 1)
+      top = Math.max(top, s.hi)
+    }
+    const ok = own && lp.lo === seats[0].lo && lp.hi === top && gap <= 2 * LIVE_REACH
+    if (!ok) bad++
+    console.log(`${ok ? "✓" : "✗"} ${program.padStart(4)} ${lp.inst.padEnd(11)} група ${lp.lo}–${lp.hi}: ${lp.seats.map((s) => `${LIVE_PACKS[s.program].inst} ×${s.pans.length}`).join(", ")}`)
+    continue
+  }
   const b = readFileSync(join(pub, lp.url))
   const pack = new Pack(new Uint8Array(b.buffer, b.byteOffset, b.byteLength), decoder, new Blocks(), lp.url)
   // Межі — за всіма нотами пакета: рушій бере ноту з основного набору (prior 0), а коли там немає клавіші не далі

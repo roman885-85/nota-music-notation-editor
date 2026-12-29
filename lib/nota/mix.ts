@@ -27,7 +27,7 @@
  * Гучність партії, яку виставила людина (NotaPart.volume), множиться на це — зведення лише вихідне.
  */
 import { HAND_KIT, LEGACY_ORCHESTRA_KIT, ORCHESTRA_KIT } from "./drums"
-import { baseProgram } from "./instruments"
+import { baseProgram, bowedByName } from "./instruments"
 import type { NotaDoc, NotaPart } from "./types"
 
 /** Ударна установка гурту гучніша, дБ (межа гучності каналу — +4 дБ: CC 7 = 127 при звичайних 100). */
@@ -63,13 +63,9 @@ function orchestral(p: NotaPart): boolean {
 
 /** Смичкова група за назвою партії (у групи струнних програма одна — 48). */
 function stringSeat(name: string): number | undefined {
-  const n = name.toLowerCase()
-  if (/viola|vla\b|альт/.test(n)) return 0.15
-  if (/cello|\bvc\b|vlc|віолонч|виолонч/.test(n)) return 0.35
-  if (/bass|\bcb\b|контрабас/.test(n)) return 0.5
-  if (/(violin|vln|скрипк)\S*\s*(ii|2)\b/.test(n)) return -0.25
-  if (/violin|vln|скрипк/.test(n)) return -0.5
-  return undefined
+  const who = bowedByName(name)
+  if (who === 40) return /(violin|vln|скрипк)\S*\s*(ii|2)\b/i.test(name) ? -0.25 : -0.5
+  return who && { 41: 0.15, 42: 0.35, 43: 0.5 }[who]
 }
 
 /** Місце інструмента на сцені з залу: −1 — ліворуч, 1 — праворуч; undefined — у центрі (як без розсадки). */

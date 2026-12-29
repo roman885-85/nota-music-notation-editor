@@ -13,7 +13,7 @@ import { useLang, useT } from "@/components/i18n/lang-provider"
 import { DownloadBar, useMb } from "@/components/nota/missing-sounds"
 import { Dialog, cx, primaryButton, secondaryButton } from "@/components/nota/ui"
 import { LIVE_PLAY_WORD } from "@/lib/nota/instruments"
-import { neededSounds, type LibraryText } from "@/lib/nota/sound-library"
+import { downloadSize, neededSounds, type LibraryText } from "@/lib/nota/sound-library"
 import type { AddonsList, AddonView, NotaBridge } from "../shared/ipc"
 
 const chip = "h-9 rounded-full border border-border bg-background px-3 text-sm font-medium transition-colors hover:border-primary/40 disabled:opacity-50"
@@ -71,15 +71,16 @@ export function AddonsDialog({ bridge, onClose }: { bridge: NotaBridge; onClose:
   // Без основного набору не грає жоден інструмент — він додається до першого ж вибору сам.
   const withBase = !!base && !base.installed && [...chosen].some((id) => id.startsWith("sounds:"))
   const picked = addons.filter((a) => chosen.has(a.id) || (withBase && a === base))
-  const total = picked.reduce((n, a) => n + a.download, 0)
-  const disk = picked.reduce((n, a) => n + Math.max(0, a.disk - a.installedDisk), 0)
+  const total = downloadSize(picked)
+  /** Записи займають стільки, скільки завантажується; розпізнавання ще й розпаковується. */
+  const disk = total + recognition.filter((a) => picked.includes(a)).reduce((n, a) => n + Math.max(0, a.disk - a.installedDisk - downloadSize([a])), 0)
   /** Нинішні інструменти, яких ще немає чи які застаріли (попередні записи — лише поштучно, на вибір). */
   const all = sounds.filter((a) => wants(a) && !a.previous)
   const needed = useMemo(() => {
     const programs = new Set(neededSounds())
     return addons.filter((a) => a.kind === "sounds" && wants(a) && a.programs?.some((p) => programs.has(p)))
   }, [addons])
-  const sum = (items: readonly AddonView[]) => mb(items.reduce((n, a) => n + a.download, 0))
+  const sum = (items: readonly AddonView[]) => mb(downloadSize(items))
 
   const pick = (items: readonly AddonView[], on: boolean) =>
     setChosen((prev) => {
@@ -115,6 +116,7 @@ export function AddonsDialog({ bridge, onClose }: { bridge: NotaBridge; onClose:
     const share = progress.items[a.id]
     const on = chosen.has(a.id) || (withBase && a === base)
     const title = say(a.title)
+    const download = downloadSize([a])
     return (
       <li key={a.id} data-addon={a.id} className={cx("relative rounded-xl border", on ? "border-primary/50 bg-primary/5" : "border-border bg-background")}>
         {/* Позначити можна натиском будь-де на картці. */}
@@ -147,12 +149,12 @@ export function AddonsDialog({ bridge, onClose }: { bridge: NotaBridge; onClose:
               {a.installed && !a.update
                 ? t("Займає {a}", { a: mb(a.installedDisk) })
                 : a.installed
-                  ? t("Займає {a}; оновлення — завантажити {b}", { a: mb(a.installedDisk), b: mb(a.download) })
+                  ? t("Займає {a}; оновлення — завантажити {b}", { a: mb(a.installedDisk), b: mb(download) })
                   : a.kind === "recognition"
-                    ? t("Завантажити {a}; на диску — близько {b}", { a: mb(a.download), b: mb(a.disk) })
-                    : a.download < a.disk
-                      ? t("Завантажити {a} (решта вже на комп'ютері)", { a: mb(a.download) })
-                      : t("Завантажити {a}", { a: mb(a.download) })}
+                    ? t("Завантажити {a}; на диску — близько {b}", { a: mb(download), b: mb(a.disk) })
+                    : download < a.disk
+                      ? t("Завантажити {a} (решта вже на комп'ютері)", { a: mb(download) })
+                      : t("Завантажити {a}", { a: mb(download) })}
               {a.date && ` · ${t("запис від {a}", { a: day(a.date) })}`}
               {a.credit && <span className="mt-0.5 block opacity-80">{a.credit}</span>}
             </span>

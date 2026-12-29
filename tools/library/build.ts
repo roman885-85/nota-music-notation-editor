@@ -9,9 +9,9 @@
 import { createHash } from "node:crypto"
 import { existsSync, readFileSync, writeFileSync } from "node:fs"
 import { NOTA_OVERLAYS } from "@/lib/nota/instruments"
-import { LIVE_PACKS } from "@/lib/nota/live/packs"
+import { LIVE_PACKS, packUrls, type LivePack } from "@/lib/nota/live/packs"
 import { OMR_PROTOCOL } from "@/lib/nota/omr-protocol"
-import { itemPrograms, itemSize, parseLibrary, type Library, type LibraryFile, type LibraryItem, type LibraryReader } from "@/lib/nota/sound-library"
+import { itemPrograms, liveFiles, parseLibrary, type Library, type LibraryFile, type LibraryItem, type LibraryLive, type LibraryReader } from "@/lib/nota/sound-library"
 import { GROUPS, ITEMS } from "./items"
 
 const OUT = "tools/library/library.json"
@@ -54,15 +54,30 @@ const needsOf = (n: string): string[] | undefined => {
   return heads.get(n)
 }
 
+const liveOf = (program: number, p: LivePack): LibraryLive => {
+  const needs = needsOf(name(p.url))
+  return {
+    program, file: name(p.url), inst: p.inst, gain: p.gain, lo: p.lo, hi: p.hi,
+    ...(p.groups ? { groups: [...p.groups] } : {}),
+    ...(p.reach !== undefined ? { reach: p.reach } : {}),
+    ...(p.strings ? { strings: true } : {}),
+    ...(p.seats ? { seats: p.seats.map(({ url, best, pans, ...seat }) => ({ ...seat, file: name(url), best: [best[0], best[1]] as [number, number], pans: [...pans] })) } : {}),
+    ...(needs ? { needs } : {}),
+  }
+}
+
+/** Файли, які набір має сам (решту — пакети груп — бере в інших наборів). */
+const ownFiles = (s: (typeof ITEMS)[number]) => [...s.banks, ...(s.live ?? []).map((l) => `nota-live-${l}.nlp`)]
+
 const items: LibraryItem[] = ITEMS.map((s) => {
   const live = (s.live ?? []).map((l) => `nota-live-${l}.nlp`)
-  const files = [...s.banks, ...live].map(file)
-  const overlays = NOTA_OVERLAYS.filter((o) => s.banks.includes(name(o.url))).map((o) => ({ program: o.program, file: name(o.url), ...(o.bank ? { bank: o.bank } : {}) }))
   const packs = Object.entries(LIVE_PACKS)
-    .filter(([, p]) => live.includes(name(p.url)))
-    .map(([program, p]) => ({ program: Number(program), file: name(p.url), inst: p.inst, gain: p.gain, lo: p.lo, hi: p.hi, ...(p.groups ? { groups: [...p.groups] } : {}), ...(p.reach !== undefined ? { reach: p.reach } : {}), ...(p.strings ? { strings: true } : {}), ...(needsOf(name(p.url)) ? { needs: needsOf(name(p.url)) } : {}) }))
+    .filter(([program, p]) => s.seats?.includes(Number(program)) || packUrls(p).every((url) => live.includes(name(url))))
+    .map(([program, p]) => liveOf(Number(program), p))
+  const files = [...new Set([...ownFiles(s), ...packs.flatMap(liveFiles)])].map(file)
+  const overlays = NOTA_OVERLAYS.filter((o) => s.banks.includes(name(o.url))).map((o) => ({ program: o.program, file: name(o.url), ...(o.bank ? { bank: o.bank } : {}) }))
   if (!s.base && !overlays.length && !packs.length) errors.push(`${s.id}: жодного інструмента`)
-  for (const f of live) if (!packs.some((p) => p.file === f)) errors.push(`${s.id}: пакет ${f} не грає жодного інструмента (LIVE_PACKS)`)
+  for (const f of live) if (!packs.some((p) => liveFiles(p).includes(f))) errors.push(`${s.id}: пакет ${f} не грає жодного інструмента (LIVE_PACKS)`)
   if (!GROUPS.some((g) => g.id === s.group)) errors.push(`${s.id}: немає групи ${s.group}`)
   const item: LibraryItem = {
     id: s.id,
@@ -90,8 +105,10 @@ for (const i of items) for (const p of itemPrograms(i)) count.set(p, [...(count.
 for (const [p, ids] of count) if (ids.length > 1) errors.push(`інструмент ${p} — у кількох наборах: ${ids.join(", ")}`)
 for (const o of NOTA_OVERLAYS) if (!items.some((i) => i.overlays.some((x) => x.program === o.program && x.file === name(o.url)))) errors.push(`інструмент ${o.program} (${name(o.url)}) не потрапив у жоден набір`)
 for (const [p, l] of Object.entries(LIVE_PACKS)) if (!items.some((i) => i.live?.some((x) => x.program === Number(p)))) errors.push(`жива гра ${p} (${l.inst}) не потрапила в жоден набір`)
-const names = items.flatMap((i) => i.files.map((f) => f.name))
-for (const n of new Set(names)) if (names.filter((x) => x === n).length > 1) errors.push(`файл ${n} — у кількох наборах`)
+// Файл належить одному набору; групи інших наборів беруть його звідти.
+const owned = ITEMS.flatMap(ownFiles)
+for (const n of new Set(owned)) if (owned.filter((x) => x === n).length > 1) errors.push(`файл ${n} — у кількох наборах`)
+for (const i of items) for (const f of i.files) if (!owned.includes(f.name)) errors.push(`${i.id}: пакет ${f.name} не належить жодному набору`)
 if (items.filter((i) => i.base).length !== 1) errors.push("основний набір має бути рівно один")
 
 const now = new Date()
@@ -127,10 +144,10 @@ if (check) {
     console.error("✗ library.json застарів — node tools/library/build.mjs")
     process.exit(1)
   }
-  console.log(`✓ каталог бібліотеки: наборів ${items.length}, файлів ${names.length}, розпізнавання ${version}`)
+  console.log(`✓ каталог бібліотеки: наборів ${items.length}, файлів ${owned.length}, розпізнавання ${version}`)
 } else {
   if (!same) writeFileSync(OUT, `${JSON.stringify({ ...body, date: day }, null, 1)}\n`)
   const mb = (n: number) => (n / 1e6).toFixed(0)
-  const now_ = items.filter((i) => !i.previous)
-  console.log(`${same ? "без змін" : "записано"}: наборів ${items.length}, файлів ${names.length}; інструменти — ${mb(now_.reduce((n, i) => n + itemSize(i), 0))} МБ, попередні записи — ${mb(items.filter((i) => i.previous).reduce((n, i) => n + itemSize(i), 0))} МБ; розпізнавання ${version} — ${mb([reader.code, ...reader.files].reduce((n, f) => n + f.size, 0))} МБ`)
+  const size = (list: LibraryItem[]) => mb([...new Map(list.flatMap((i) => i.files).map((f) => [f.name, f.size])).values()].reduce((a, b) => a + b, 0))
+  console.log(`${same ? "без змін" : "записано"}: наборів ${items.length}, файлів ${owned.length}; інструменти — ${size(items.filter((i) => !i.previous))} МБ, попередні записи — ${size(items.filter((i) => i.previous))} МБ; розпізнавання ${version} — ${mb([reader.code, ...reader.files].reduce((n, f) => n + f.size, 0))} МБ`)
 }

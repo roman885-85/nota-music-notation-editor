@@ -12,7 +12,7 @@
 import { useCallback, useState, useSyncExternalStore } from "react"
 import { AlertCircle, Download, Loader2, X } from "lucide-react"
 import { useLang, useT } from "@/components/i18n/lang-provider"
-import { dropSoundRequest, onSoundLibrary, soundInstalled, soundLibrary, soundRequest, spareSounds } from "@/lib/nota/sound-library"
+import { downloadSize, dropSoundRequest, onSoundLibrary, soundInstalled, soundLibrary, soundRequest, spareSounds } from "@/lib/nota/sound-library"
 import { cx, primaryButton, secondaryButton } from "./ui"
 
 const nothing = () => null
@@ -80,7 +80,7 @@ export function MissingSounds() {
   const [failed, setFailed] = useState<{ of: readonly string[]; text: string } | null>(null)
   if (!request || !library) return null
   const items = library.items.filter((i) => request.items.includes(i.id))
-  const size = items.reduce((n, i) => n + (i.installed ? 0 : i.size), 0)
+  const size = downloadSize(items.filter((i) => !i.installed))
   const loading = library.progress
   const error = failed && failed.of === request.items ? failed.text : null
   const quiet = !!request.quiet

@@ -1007,6 +1007,19 @@ const BRASS = new Set([56, 57, 58, 59, 60, 61])
 const BOWED = new Set([40, 41, 42, 43, 44, 48, 49])
 
 /**
+ * Смичковий інструмент за назвою партії: у групи струнних програма одна (48), і хто грає, каже лише назва — «Violins»,
+ * «Violas», «Віолончелі». undefined — не названо («Струнні»).
+ */
+export function bowedByName(name: string): 40 | 41 | 42 | 43 | undefined {
+  const n = name.toLowerCase()
+  if (/viola|viole|vla\b|bratsch|альт/.test(n)) return 41
+  if (/cell[oi]|violoncell|\bvc\b|vlc|віолонч|виолонч/.test(n)) return 42
+  if (/b[aä]ss|\bcb\b|контрабас/.test(n)) return 43
+  if (/violin|violon|vln|geige|скрипк/.test(n)) return 40
+  return undefined
+}
+
+/**
  * Мідь групою в партитурі духового оркестру (30.09, «так» власника): у живому церковному оркестрі
  * на партію грають кілька музикантів. Коли в нотах три й більше мідних партій, труба, тромбон, туба
  * й валторна звучать групою (банк 2 — 2056…2060), якщо інструмент не вибирала людина
@@ -1105,9 +1118,11 @@ export const INSTRUMENTS: { program: number; label: string; group: string }[] = 
   { program: 7032, label: "Контрабас (щипком) — попередній запис v3", group: "Струнні" },
   { program: 70032, label: "Контрабас (щипком) — попередній запис v1", group: "Струнні" },
   { program: 48, label: "Струнний оркестр", group: "Струнні" },
+  { program: NOTES_OFFSET + 48, label: "Струнний оркестр — окремі ноти (попередній звук)", group: "Струнні" },
   { program: PREVIOUS_BANK_2 * 1000 + 48, label: "Струнний оркестр — попередній запис v4 (тихіший, нота починається повільніше)", group: "Струнні" },
   { program: 70048, label: "Струнний оркестр — попередній запис v2", group: "Струнні" },
   { program: 49, label: "Струнні повільні", group: "Струнні" },
+  { program: NOTES_OFFSET + 49, label: "Струнні повільні — окремі ноти (попередній звук)", group: "Струнні" },
   { program: PREVIOUS_BANK_2 * 1000 + 49, label: "Струнні повільні — попередній запис v4 (тихіші)", group: "Струнні" },
   { program: 70049, label: "Струнні повільні — попередній запис v2", group: "Струнні" },
   { program: 45, label: "Піцикато", group: "Струнні" },
@@ -1197,23 +1212,28 @@ export const INSTRUMENTS: { program: number; label: string; group: string }[] = 
   { program: 5056, label: "Труба — попередній запис v3", group: "Мідні духові" },
   { program: 70056, label: "Труба — попередній запис v1", group: "Мідні духові" },
   { program: 2056, label: "Труба — група", group: "Мідні духові" },
+  { program: notesVariant(2056), label: "Труба — група, окремі ноти (попередній звук)", group: "Мідні духові" },
   { program: 57, label: "Тромбон", group: "Мідні духові" },
   { program: NOTES_OFFSET + 57, label: "Тромбон — окремі ноти (попередній звук)", group: "Мідні духові" },
   { program: 5057, label: "Тромбон — попередній запис v3", group: "Мідні духові" },
   { program: 70057, label: "Тромбон — попередній запис v1", group: "Мідні духові" },
   { program: 2057, label: "Тромбон — група", group: "Мідні духові" },
+  { program: notesVariant(2057), label: "Тромбон — група, окремі ноти (попередній звук)", group: "Мідні духові" },
   { program: 58, label: "Туба", group: "Мідні духові" },
   { program: NOTES_OFFSET + 58, label: "Туба — окремі ноти (попередній звук)", group: "Мідні духові" },
   { program: 70058, label: "Туба — попередній запис v1", group: "Мідні духові" },
   { program: PREVIOUS_BANK_2 * 1000 + 58, label: "Туба — попередній запис v3 (нота починається повільніше)", group: "Мідні духові" },
   { program: 5058, label: "Туба — попередній запис v4 (TinySOL)", group: "Мідні духові" },
   { program: 2058, label: "Туба — група", group: "Мідні духові" },
+  { program: notesVariant(2058), label: "Туба — група, окремі ноти (попередній звук)", group: "Мідні духові" },
   { program: (PREVIOUS_BANK_2 + 2) * 1000 + 58, label: "Туба — група, попередній запис v1 (нота починається повільніше)", group: "Мідні духові" },
   { program: 60, label: "Валторна", group: "Мідні духові" },
   { program: NOTES_OFFSET + 60, label: "Валторна — окремі ноти (попередній звук)", group: "Мідні духові" },
   { program: 70060, label: "Валторна — попередній запис v1", group: "Мідні духові" },
   { program: 2060, label: "Валторна — група", group: "Мідні духові" },
+  { program: notesVariant(2060), label: "Валторна — група, окремі ноти (попередній звук)", group: "Мідні духові" },
   { program: 61, label: "Мідна група", group: "Мідні духові" },
+  { program: NOTES_OFFSET + 61, label: "Мідна група — окремі ноти (попередній звук)", group: "Мідні духові" },
   { program: 1061, label: "Мідна група — загальний банк (попередня)", group: "Мідні духові" },
   { program: 14, label: "Дзвони", group: "Інше" },
   { program: 7014, label: "Дзвони — попередній запис v1 (одна сила удару)", group: "Інше" },

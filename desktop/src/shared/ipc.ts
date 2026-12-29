@@ -4,7 +4,7 @@
  */
 import type { BookTempo, BookWord } from "@/lib/nota/omr-book"
 import type { LivePack } from "@/lib/nota/live/packs"
-import type { LibraryInstrument, LibraryText, SoundItem } from "@/lib/nota/sound-library"
+import type { LibraryInstrument, LibraryText, Need, SoundItem } from "@/lib/nota/sound-library"
 import type { PdfOriginal } from "@/lib/nota/pdf-text"
 
 export type Lang = "uk" | "ru" | "en"
@@ -37,8 +37,8 @@ export type AddonView = {
   purpose: LibraryText
   /** Група каталогу («Клавішні», «Струнні»…); old — завантажене попередніми версіями програми. */
   group?: string
-  /** Скільки завантажити (для оновлення — лише змінене). */
-  download: number
+  /** Що завантажити (для оновлення — лише змінене): файл → байтів. */
+  need: Need
   /** Скільки займе на диску. */
   disk: number
   installed: boolean

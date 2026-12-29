@@ -40,6 +40,11 @@ export type ItemSource = {
   banks: string[]
   /** Живі ноти: public/live/nota-live-<назва>.nlp. */
   live?: string[]
+  /**
+   * Групи (програми LIVE_PACKS із seats), які грають записами інших наборів: струнний оркестр — скрипки, альта… Їхні пакети
+   * входять і до цього набору; спільний файл завантажується раз.
+   */
+  seats?: number[]
   base?: true
   previous?: true
   needs?: string[]
@@ -86,6 +91,12 @@ const LIVE_GUITAR = t(
   "Жива гра: акорди й перебір складаються з ударів, які гітарист зіграв у справжніх виконаннях, — разом із шурхотом пальців, послабленням струн і природним згасанням.",
   "Живая игра: аккорды и перебор складываются из ударов, которые гитарист сыграл в настоящих исполнениях, — вместе с шорохом пальцев, глушением струн и естественным затуханием.",
   "Live playing: strums and picking are built from strokes a guitarist played in real performances — with finger noise, damping and the natural decay of the strings.",
+)
+/** Група з живих партій: чиї записи — після цих слів. */
+const LIVE_GROUP = t(
+  "Жива гра: кожен голос ведуть кілька музикантів, і кожен — своїми нотами зі справжніх виконань.",
+  "Живая игра: каждый голос ведут несколько музыкантов, и каждый — своими нотами из настоящих исполнений.",
+  "Live playing: several players carry every voice, each with their own notes from real performances.",
 )
 const plus = (a: LibraryText, b: LibraryText): LibraryText => ({ uk: `${a.uk} ${b.uk}`, ru: `${a.ru} ${b.ru}`, en: `${a.en} ${b.en}` })
 
@@ -336,10 +347,18 @@ export const ITEMS: ItemSource[] = [
     id: "strings",
     group: "strings",
     title: t("Струнний оркестр і піцикато", "Струнный оркестр и пиццикато", "String ensemble and pizzicato"),
-    purpose: t("Групи смичкових цілком — записи VS Chamber Orchestra 2.", "Группы смычковых целиком — записи VS Chamber Orchestra 2.", "Whole string sections — VS Chamber Orchestra 2."),
-    date: "2026-11-26",
-    credit: by(VSCO),
+    purpose: plus(
+      LIVE_GROUP,
+      t(
+        "Записи — спільні з наборами скрипки, альта, віолончелі й контрабаса: завантажені там, удруге не качаються. Піцикато, тремоло і проба ноти — групи VS Chamber Orchestra 2.",
+        "Записи — общие с наборами скрипки, альта, виолончели и контрабаса: загруженные там, второй раз не скачиваются. Пиццикато, тремоло и проба ноты — группы VS Chamber Orchestra 2.",
+        "The recordings are shared with the violin, viola, cello and double bass sets, so nothing is downloaded twice. Pizzicato, tremolo and single notes: VS Chamber Orchestra 2 sections.",
+      ),
+    ),
+    date: "2026-12-29",
+    credit: by(URMP, VSCO),
     banks: ["nota-strings-v5.sf3", "nota-pizzicato-v2.sf3"],
+    seats: [48, 49],
   },
   {
     id: "harp",
@@ -424,10 +443,18 @@ export const ITEMS: ItemSource[] = [
     id: "brass-section",
     group: "brass",
     title: t("Мідна група", "Медная группа", "Brass section"),
-    purpose: t("Мідь разом — записи VS Chamber Orchestra 2.", "Медь вместе — записи VS Chamber Orchestra 2.", "The brass together — VS Chamber Orchestra 2."),
-    date: "2026-10-04",
-    credit: by(VSCO),
+    purpose: plus(
+      LIVE_GROUP,
+      t(
+        "Записи — спільні з наборами труби, валторни, тромбона й туби: завантажені там, удруге не качаються. Проба ноти — VS Chamber Orchestra 2.",
+        "Записи — общие с наборами трубы, валторны, тромбона и тубы: загруженные там, второй раз не скачиваются. Проба ноты — VS Chamber Orchestra 2.",
+        "The recordings are shared with the trumpet, horn, trombone and tuba sets, so nothing is downloaded twice. Single notes: VS Chamber Orchestra 2.",
+      ),
+    ),
+    date: "2026-12-29",
+    credit: by(URMP, BRICKS, VSCO),
     banks: ["nota-brass-section-v1.sf3"],
+    seats: [61],
   },
 
   // ── Хор і голоси ──

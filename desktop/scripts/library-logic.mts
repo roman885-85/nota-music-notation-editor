@@ -4,7 +4,7 @@
  *
  *   node ../tools/scan-ts/run.mjs ../../desktop/scripts/library-logic.mts     (з desktop/)
  */
-import { missingSounds, parseLibrary, type Library, type LibraryItem } from "@/lib/nota/sound-library"
+import { downloadSize, missingSounds, parseLibrary, type Library, type LibraryItem } from "@/lib/nota/sound-library"
 import { adopt, dropOld, installedItem, lacking, pageItems, playing, unused, views, type SoundState } from "../src/main/library"
 
 let failed = 0
@@ -54,7 +54,8 @@ const L = lib([base, piano, flute, oldPiano])
   check("встановлена флейта грає обома записами", playing(s, has).overlays.length === 1 && playing(s, has).live.length === 1)
   disk.delete("flute.nlp")
   check("людина стерла один файл: бракує саме його, банк грає далі", same(lacking(flute, s, has).map((f) => f.name), ["flute.nlp"]) && playing(s, has).overlays.length === 1 && !playing(s, has).live.length)
-  check("…і у вікні — «є оновлення» на 100 байтів", views(L, s, has).find((v) => v.item.id === "flute")!.download === 100 && views(L, s, has).find((v) => v.item.id === "flute")!.update)
+  const v = views(L, s, has).find((x) => x.item.id === "flute")!
+  check("…і у вікні — «є оновлення» на 100 байтів", downloadSize([v]) === 100 && v.update)
 }
 // ── Завантажене попередніми версіями ──
 {
@@ -72,7 +73,7 @@ const L = lib([base, piano, flute, oldPiano])
   const p = playing(s, has)
   check("флейта грає старим записом, доки не оновили", p.overlays.some((o) => o.program === 73 && o.url === "/soundfonts/flute-v5.sf3"))
   const v = views(L, s, has).find((x) => x.item.id === "flute")!
-  check("флейта: є новіший запис", v.update && !v.installed && v.download === 200)
+  check("флейта: є новіший запис", v.update && !v.installed && downloadSize([v]) === 200)
   const page = { items: pageItems(L, s, has), playable: new Set(p.overlays.map((o) => o.program)) }
   check("«Грати» старою флейтою не просить завантажувати її", same(missingSounds([73, 0], page).map((i) => i.id), ["base"]))
   put("flute-v7.sf3", "flute.nlp")
@@ -87,7 +88,7 @@ const L = lib([base, piano, flute, oldPiano])
   s.library.piano = installedItem(piano)
   const next = lib([base, { ...piano, date: "2027-01-05", files: [{ name: "piano-v4.sf3", size: 300, sha256: sum("9") }], overlays: [{ program: 0, file: "piano-v4.sf3" }] }])
   const v = views(next, s, has).find((x) => x.item.id === "piano")!
-  check("новий запис у каталозі: оновлення, а старий поки грає", v.installed && v.update && v.download === 300 && playing(s, has).overlays[0].url.endsWith("piano-v3.sf3"))
+  check("новий запис у каталозі: оновлення, а старий поки грає", v.installed && v.update && downloadSize([v]) === 300 && playing(s, has).overlays[0].url.endsWith("piano-v3.sf3"))
   const renamed = lib([{ ...piano, title: text("Рояль концертний") }])
   check("нова назва без нових файлів — просто нова назва", adopt(renamed, s, has) && s.library.piano.title.uk === "Рояль концертний" && !views(renamed, s, has)[0].update)
   const gone = views(lib([base]), s, has).find((x) => x.item.id === "piano")!
@@ -98,6 +99,38 @@ const L = lib([base, piano, flute, oldPiano])
   check("спільний файл двох наборів не стирається з першим", same(unused(["shared.sf3"], s), []))
   delete s.library.b
   check("…а з другим — стирається", same(unused(["shared.sf3"], s), ["shared.sf3"]))
+}
+// ── Групи: струнний оркестр грає записами скрипки й альта (спільні файли) ──
+{
+  disk.clear()
+  const seat = (program: number, file: string) => ({ program, file, gain: 0, lo: 40, hi: 90, best: [50, 80] as [number, number], pans: [0, 5] })
+  const violin = item("violin", [["violin.sf3", "2"], ["violin.nlp", "3"]], [40], { live: [{ program: 40, file: "violin.nlp", inst: "violin", gain: 1, lo: 55, hi: 90 }] })
+  const strings = item("strings", [["strings.sf3", "4"], ["violin.nlp", "3"], ["viola.nlp", "5"]], [48], {
+    live: [{ program: 48, file: "violin.nlp", inst: "strings", gain: 0, lo: 40, hi: 90, seats: [seat(40, "violin.nlp"), seat(41, "viola.nlp")] }],
+  })
+  const all = lib([base, violin, strings])
+  const s = empty()
+  const need = () => views(all, s, has)
+  check("скрипка й струнний оркестр разом: спільний файл — раз (4 файли, а не 5)", downloadSize(need().filter((v) => v.item.id !== "base")) === 400)
+  check("каталог із групою читається", same(parseLibrary(JSON.parse(JSON.stringify(all)))!.items, all.items))
+  put("violin.sf3", "violin.nlp", "strings.sf3")
+  s.library.violin = installedItem(violin)
+  check("скрипка вже є: струнному оркестрові бракує двох файлів", same(lacking(strings, s, has).map((f) => f.name), ["strings.sf3", "viola.nlp"]))
+  s.library.strings = installedItem(strings)
+  check("немає записів альта — група грає банком, а не половиною оркестру", playing(s, has).overlays.length === 2 && same(playing(s, has).live.map((l) => l.program), [40]))
+  put("viola.nlp")
+  check("є всі — грає живими партіями", same(playing(s, has).live.map((l) => l.program), [40, 48]))
+  delete s.library.violin
+  check("видалили скрипку: її записи потрібні оркестрові й лишаються, банк — ні", same(unused(["violin.sf3", "violin.nlp"], s), ["violin.sf3"]))
+  delete s.library.strings
+  s.loose = { "violin.nlp": sum("3") }
+  check("файл, що саме завантажується іншому наборові, не стирається", same(unused(["violin.nlp", "viola.nlp"], s), ["viola.nlp"]))
+  const broken = JSON.parse(JSON.stringify(all))
+  broken.items[2].files = broken.items[2].files.filter((f: { name: string }) => f.name !== "viola.nlp")
+  check("група без файла одного з місць — битий набір", same(parseLibrary(broken)!.items.map((i) => i.id), ["base", "violin"]))
+  const later = JSON.parse(JSON.stringify(all))
+  later.items[2].live[0].needs = ["майбутнє"]
+  check("групи, якої програма ще не вміє, її файлів не качаємо", same(parseLibrary(later)!.items[2].files.map((f) => f.name), ["strings.sf3"]))
 }
 // ── Каталог для новішої програми ──
 {

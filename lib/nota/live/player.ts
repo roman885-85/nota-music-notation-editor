@@ -8,10 +8,11 @@
  * від робітників просто у звуковий потік.
  */
 import type { LiveLine } from "../midi"
-import { LIVE_INDEX, LIVE_PACKS, lineSource, livePack, livePacksHere } from "./packs"
+import { LIVE_INDEX, LIVE_PACKS, livePack, livePacksHere, packUrls } from "./packs"
 import { volumeGain } from "./level"
 import { CHUNK_SECONDS, type FromWorker, type MainToWorklet, type RenderMessage, type ToWorker, type WorkletToMain } from "./protocol"
 import type { LineSpec } from "./score"
+import { lineSpecs, type PlayerSpec } from "./seats"
 
 /** Скільки секунд звуку живих рядків має бути готово, перш ніж пускати гру. */
 const START_SECONDS = 1.6
@@ -48,7 +49,7 @@ export function liveAvailable(): Promise<number[]> {
       if (!res.ok) return []
       const have = new Set(((await res.json()) as { packs?: string[] }).packs ?? [])
       return Object.entries(LIVE_PACKS)
-        .filter(([, p]) => have.has(p.url.slice(p.url.lastIndexOf("/") + 1)))
+        .filter(([, p]) => packUrls(p).every((url) => have.has(url.slice(url.lastIndexOf("/") + 1))))
         .map(([program]) => Number(program))
     } catch {
       return []
@@ -82,10 +83,24 @@ function poolSize(): number {
   return Math.max(1, Math.min(3, cores - 2))
 }
 
-/** Рядок для робітника: пакет інструмента й ноти. */
-function specOf(l: LiveLine): LineSpec | null {
-  const pack = livePack(l.program)
-  return pack ? { id: l.line, ...lineSource(pack), voices: l.voices } : null
+/**
+ * Скільки одноголосих партій пристрій устигає складати наживо: [hardwareConcurrency від, партій]. Партія коштує близько
+ * 1,5 % ядра (i9-10900F, 29.12; браузер каже про нього «10»), тож комп'ютеру лишається запас у кілька разів; телефон
+ * (TOUCH_PARTS) рахує вдвічі-втричі повільніше, і записи він ще й докачує.
+ */
+const PARTS: readonly [number, number][] = [[10, 120], [8, 72], [0, 36]]
+const TOUCH_PARTS = 16
+/**
+ * Партії всіх рядків. Музикантів у групах (seats.ts) — стільки, щоб пристрій устиг: на сенсорному екрані й у великій
+ * партитурі на слабшому комп'ютері кожен голос групи веде один музикант замість двох.
+ */
+function specsOf(lines: LiveLine[]): Map<LiveLine, PlayerSpec[]> {
+  const nav = typeof navigator !== "undefined" ? navigator : undefined
+  const threads = nav?.hardwareConcurrency || 4
+  const room = (nav?.maxTouchPoints ?? 0) > 0 ? TOUCH_PARTS : PARTS.find(([from]) => threads >= from)![1]
+  const parts = (most?: number) => new Map(lines.map((l) => [l, lineSpecs(l, most)]))
+  const all = parts()
+  return [...all.values()].flat().reduce((n, s) => n + s.voices.length, 0) <= room ? all : parts(1)
 }
 
 /**
@@ -120,6 +135,8 @@ export class LivePlayer {
   private gen = 0
   private key = ""
   private lines: LiveLine[] = []
+  /** Партії рядка: в інструмента одна, у групи — кожного музиканта (seats.ts). */
+  private parts = new Map<number, number[]>()
   private mixKey = ""
   private audible = new Set<number>()
   private needs = new Map<number, (ok: boolean) => void>()
@@ -171,7 +188,7 @@ export class LivePlayer {
 
   private fromWorker(m: FromWorker) {
     if (m.type === "planned" || m.type === "error" || m.type === "lost") liveDebug(m.type, m)
-    if (m.type === "lost" && m.gen === this.gen) this.onLost?.(Object.entries(LIVE_PACKS).filter(([, p]) => m.urls.includes(p.url)).map(([program]) => Number(program)))
+    if (m.type === "lost" && m.gen === this.gen) this.onLost?.(Object.entries(LIVE_PACKS).filter(([, p]) => packUrls(p).some((url) => m.urls.includes(url))).map(([program]) => Number(program)))
     if (m.type === "progress") this.renders.get(m.id)?.progress?.(m.part)
     else if (m.type === "rendered") {
       this.renders.get(m.id)?.resolve({ left: m.left, right: m.right })
@@ -192,13 +209,14 @@ export class LivePlayer {
    * — нічого не робить; інакше партії складаються наново.
    */
   setScore(lines: LiveLine[], rate: number, end: number): void {
-    const specs = lines.map(specOf).filter((s): s is LineSpec => s !== null)
-    const key = JSON.stringify([rate, end, this.ctx.sampleRate, specs, lines.map((l) => [l.line, l.volume, l.pan])])
+    const key = JSON.stringify([rate, end, this.ctx.sampleRate, lines.map((l) => [l, livePack(l.program)])])
     if (key === this.key) return
     this.key = key
     this.lines = lines.filter((l) => livePack(l.program))
+    const players = specsOf(this.lines)
+    this.parts = new Map([...players].map(([l, list]) => [l.line, list.map((s) => s.id)]))
     const gen = ++this.gen
-    liveDebug("score", { gen, lines: this.lines.length, rate, end })
+    liveDebug("score", { gen, lines: this.lines.length, players: [...players.values()].flat().length, rate, end })
     const SR = this.ctx.sampleRate
     const total = end + LIVE_TAIL_SECONDS * rate
     this.toWorklet({
@@ -208,9 +226,9 @@ export class LivePlayer {
       chunk: Math.round(SR * CHUNK_SECONDS),
       length: Math.ceil((total / Math.max(0.05, rate)) * SR),
       tail: Math.round(LIVE_TAIL_SECONDS * SR),
-      lines: this.lines.map((l) => ({ id: l.line, gain: volumeGain(l.volume), pan: l.pan })),
+      lines: this.lines.flatMap((l) => players.get(l)!.map((s) => ({ id: s.id, gain: volumeGain(l.volume), pan: s.pan }))),
     })
-    const parts = assign(specs, this.home, this.workers.length)
+    const parts = assign([...players.values()].flat(), this.home, this.workers.length)
     this.workers.forEach((w, i) => this.toWorker(w, { type: "score", gen, SR, rate, end: total, lines: parts[i], audible: [...this.audible] }))
     // мікшер — наново: рядки нової партитури починають зі своєї гучності
     this.mixKey = ""
@@ -221,8 +239,9 @@ export class LivePlayer {
     const key = JSON.stringify(mix)
     if (key === this.mixKey) return
     this.mixKey = key
-    this.toWorklet({ type: "mix", lines: mix.map((m) => ({ id: m.line, gain: m.gain })) })
-    const audible = new Set(mix.filter((m) => m.gain > 0).map((m) => m.line))
+    const all = mix.flatMap((m) => (this.parts.get(m.line) ?? []).map((id) => ({ id, gain: m.gain })))
+    this.toWorklet({ type: "mix", lines: all })
+    const audible = new Set(all.filter((m) => m.gain > 0).map((m) => m.id))
     const same = audible.size === this.audible.size && [...audible].every((x) => this.audible.has(x))
     this.audible = audible
     if (!same) for (const w of this.workers) this.toWorker(w, { type: "audible", gen: this.gen, audible: [...audible] })

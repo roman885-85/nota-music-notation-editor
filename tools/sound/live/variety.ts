@@ -10,7 +10,7 @@ import { toMidi } from "@/lib/nota/midi"
 import { Blocks, Pack, type Decoder } from "@/lib/nota/live/pack"
 import { PLUCK, PluckPart } from "@/lib/nota/live/pluck"
 import { LiveScore, type LineSpec } from "@/lib/nota/live/score"
-import { lineSource, livePack } from "@/lib/nota/live/packs"
+import { lineSpecs } from "@/lib/nota/live/seats"
 
 const args = process.argv.slice(2)
 const opt = (k: string): string | undefined => (args.includes(k) ? args[args.indexOf(k) + 1] : undefined)
@@ -25,23 +25,26 @@ const blocks = new Blocks()
 const packs = new Map<string, Pack>()
 const specs: LineSpec[] = []
 const live = built.live.filter((l) => !want.size || want.has(l.program))
-for (const l of live) {
-  const lp = livePack(l.program)!
-  if (!packs.has(lp.url)) {
-    const b = readFileSync(join(dir, lp.url.split("/").pop()!))
-    packs.set(lp.url, new Pack(new Uint8Array(b.buffer, b.byteOffset, b.byteLength), decoder, blocks, lp.url))
+const programOf = new Map<number, number>()
+for (const l of live)
+  for (const s of lineSpecs(l)) {
+    if (!packs.has(s.url)) {
+      const b = readFileSync(join(dir, s.url.split("/").pop()!))
+      packs.set(s.url, new Pack(new Uint8Array(b.buffer, b.byteOffset, b.byteLength), decoder, blocks, s.url))
+    }
+    specs.push(s)
+    programOf.set(s.id, l.program)
   }
-  specs.push({ id: l.line, ...lineSource(lp), voices: l.voices })
-}
 const t0 = performance.now()
 const score = new LiveScore(packs, specs, { SR: 48000, rate: 1, end: built.timeline.duration + 2 })
 const ms = performance.now() - t0
 type Row = { inst: string; n: number; units: Set<unknown>; r10: number; r30: number; shift: number; far: number; short: number; lack: number; need: number; size: number; pairs: number }
-const rows = new Map<number, Row>()
+// У групи (струнний оркестр) — рядок на кожен її інструмент.
+const rows = new Map<string, Row>()
 for (const line of score.lines) {
-  const l = live.find((x) => x.line === line.spec.id)!
-  const r = rows.get(l.program) ?? { inst: livePack(l.program)!.inst, n: 0, units: new Set(), r10: 0, r30: 0, shift: 0, far: 0, short: 0, lack: 0, need: 0, size: line.pack.units.length + line.pack.plucks.length, pairs: 0 }
-  rows.set(l.program, r)
+  const key = `${String(programOf.get(line.spec.id)!).padStart(4)} ${line.pack.head.inst}`
+  const r = rows.get(key) ?? { inst: line.pack.head.inst, n: 0, units: new Set(), r10: 0, r30: 0, shift: 0, far: 0, short: 0, lack: 0, need: 0, size: line.pack.units.length + line.pack.plucks.length, pairs: 0 }
+  rows.set(key, r)
   for (const part of line.parts) {
     const last = new Map<unknown, number>()
     if (part instanceof PluckPart) {
@@ -86,9 +89,9 @@ const pc = (a: number, b: number): string => ((100 * a) / Math.max(1, b)).toFixe
 console.log(`вибір уривків: ${ms.toFixed(0)} мс`)
 console.log("програма                нот  у пакеті  різних  знову <10 с  знову <30 с   зсунуто    на тон  закороткі  бракує с   справжні пари")
 let bad = 0
-for (const [p, r] of [...rows].sort((a, b) => a[0] - b[0])) {
+for (const [key, r] of [...rows].sort(([a], [b]) => (a < b ? -1 : 1))) {
   if (r.r10 / r.n > 0.1) bad++
   console.log(
-    `${String(p).padStart(4)} ${r.inst.padEnd(14)} ${String(r.n).padStart(7)} ${String(r.size).padStart(9)} ${String(r.units.size).padStart(7)}    ${pc(r.r10, r.n)}      ${pc(r.r30, r.n)}   ${pc(r.shift, r.n)}   ${pc(r.far, r.n)}    ${pc(r.short, r.n)}   ${pc(r.lack, r.need)}         ${pc(r.pairs, r.n)}`,
+    `${key.padEnd(19)} ${String(r.n).padStart(7)} ${String(r.size).padStart(9)} ${String(r.units.size).padStart(7)}    ${pc(r.r10, r.n)}      ${pc(r.r30, r.n)}   ${pc(r.shift, r.n)}   ${pc(r.far, r.n)}    ${pc(r.short, r.n)}   ${pc(r.lack, r.need)}         ${pc(r.pairs, r.n)}`,
   )
 }
