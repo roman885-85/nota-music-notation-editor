@@ -78,6 +78,8 @@
 
 - «Грати» в нотах, де ще немає жодної ноти, більше не зависає.
 - Другий файл, відкритий, доки перший ще читається, стає замість нього, а не поверх.
+- Windows: якщо файл на мить притримує антивірус чи OneDrive, збереження нот і завантаження доповнень не зриваються —
+  Nota трохи чекає й пробує знову.
 - Збережений файл MIDI має лише самі партії: раніше прийоми гри (піцикато, сурдина) йшли в нього окремими каналами, і
   інша програма могла зіграти їх не тим інструментом.
 
@@ -119,7 +121,8 @@ the Add-ons window, without a new version of the program.
   systems appear in 3 seconds.
 - After an edit only the changed system is redrawn; while zooming, the previous notes stay on screen.
 - Fixed: Play in a score without any notes no longer hangs; an exported MIDI file contains only the parts themselves,
-  without separate channels for playing techniques.
+  without separate channels for playing techniques. On Windows, saving and downloading no longer fail while an antivirus
+  or OneDrive is briefly holding the file: Nota waits a little and tries again.
 - **Updating from 1.0.35:** the Add-ons window opens by itself, because the recordings that were inside 1.0.35 have to be
   downloaded, only those you need. Sounds downloaded as add-ons in earlier versions keep working.
 

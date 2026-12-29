@@ -18,12 +18,13 @@
 
 import { app, net } from "electron"
 import { existsSync } from "node:fs"
-import { mkdir, readdir, readFile, rename, rm, stat, statfs, writeFile } from "node:fs/promises"
+import { mkdir, readdir, readFile, rm, stat, statfs, writeFile } from "node:fs/promises"
 import { join, resolve, sep } from "node:path"
 import { downloadSize, itemPrograms, parseLibrary, type Library, type LibraryFile, type LibraryItem, type LibraryLive, type LibraryReader, type LibraryText, type Need } from "@/lib/nota/sound-library"
 import { SOUND_PACKS } from "@/lib/nota/instruments"
 import type { AddonResult, AddonView, SoundsState } from "../shared/ipc"
 import snapshot from "../../../tools/library/library.json"
+import { moveTo, RM_DIR } from "./files"
 import { adopt, dropOld, installedItem, lacking, pageItems, playing, unused, views, type SoundState } from "./library"
 import { omrReady, type OmrModule } from "./omr"
 import { untarGz } from "./untar"
@@ -96,7 +97,7 @@ function save(): Promise<void> {
       if (!state) return
       await mkdir(root(), { recursive: true })
       await writeFile(`${stateFile()}.tmp`, JSON.stringify(state))
-      await rename(`${stateFile()}.tmp`, stateFile())
+      await moveTo(`${stateFile()}.tmp`, stateFile())
     })
   return saving
 }
@@ -348,11 +349,11 @@ export async function installReader(site: string, onProgress: (share: number) =>
   const archive = join(readerFiles(), r.code.name)
   if (!existsSync(workerOf(r.version))) {
     const dir = join(readerRoot(), r.version)
-    await rm(`${dir}.part`, { recursive: true, force: true })
+    await rm(`${dir}.part`, RM_DIR)
     await untarGz(archive, `${dir}.part`)
     if (!existsSync(join(`${dir}.part`, "worker.js"))) throw new Error("Архів доповнення неповний — спробуйте ще раз")
-    await rm(dir, { recursive: true, force: true })
-    await rename(`${dir}.part`, dir)
+    await rm(dir, RM_DIR)
+    await moveTo(`${dir}.part`, dir)
   }
   s.reader = { version: r.version, files: Object.fromEntries(r.files.map((f) => [f.name, f.sha256])) }
   for (const f of [r.code, ...r.files]) delete s.loose?.[f.name]
@@ -360,7 +361,7 @@ export async function installReader(site: string, onProgress: (share: number) =>
   await save()
   // Код і моделі попередніх версій — геть.
   for (const n of await readdir(readerFiles())) if (!(n in s.reader.files)) await rm(join(readerFiles(), n), { force: true }).catch(() => {})
-  for (const n of await readdir(readerRoot())) if (n !== "files" && n !== r.version) await rm(join(readerRoot(), n), { recursive: true, force: true }).catch(() => {})
+  for (const n of await readdir(readerRoot())) if (n !== "files" && n !== r.version) await rm(join(readerRoot(), n), RM_DIR).catch(() => {})
   onProgress(1)
 }
 
@@ -446,10 +447,10 @@ export async function removeAddon(id: string): Promise<void> {
   if (id === "reader") {
     for (const n of Object.keys(s.loose ?? {})) if (n.startsWith("nota-omr-")) delete s.loose![n]
     delete s.reader
-    await rm(readerRoot(), { recursive: true, force: true })
+    await rm(readerRoot(), RM_DIR)
   } else if (id === "recognition") {
-    await rm(recognitionRoot(), { recursive: true, force: true })
-    await rm(javaRoot(), { recursive: true, force: true })
+    await rm(recognitionRoot(), RM_DIR)
+    await rm(javaRoot(), RM_DIR)
     delete s.recognition
   } else {
     const key = id.replace(/^(sounds|old):/, "")
@@ -498,7 +499,7 @@ export async function initAddons() {
   delete s.loose
   await eraseSounds(unused(loose, s))
   await settle().catch(() => {})
-  await rm(join(root(), "tmp"), { recursive: true, force: true }).catch(() => {})
+  await rm(join(root(), "tmp"), RM_DIR).catch(() => {})
   for (const name of await readdir(soundsDir()).catch(() => [] as string[])) {
     if (name.endsWith(".part")) await rm(join(soundsDir(), name), { force: true }).catch(() => {})
   }

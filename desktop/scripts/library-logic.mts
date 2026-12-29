@@ -5,6 +5,7 @@
  *   node ../tools/scan-ts/run.mjs ../../desktop/scripts/library-logic.mts     (з desktop/)
  */
 import { downloadSize, missingSounds, parseLibrary, type Library, type LibraryItem } from "@/lib/nota/sound-library"
+import { moveTo } from "../src/main/files"
 import { adopt, dropOld, installedItem, lacking, pageItems, playing, unused, views, type SoundState } from "../src/main/library"
 
 let failed = 0
@@ -140,6 +141,25 @@ const L = lib([base, piano, flute, oldPiano])
   check("набір, якого ця програма ще не вміє, — не показано, битий — теж", same(l.items.map((i) => i.id), ["base", "flute"]))
   check("жива гра, якої ще не вміє: інструмент лишається окремими нотами, зайвий файл не качається", !l.items[1].live?.length && same(l.items[1].files.map((f) => f.name), ["flute-v7.sf3"]))
   check("чужий формат — не каталог", parseLibrary({ format: 2, items: [] }) === null && parseLibrary("…") === null && parseLibrary(null) === null)
+}
+// ── Windows: щойно записаний файл ще мить тримає антивірус ──
+{
+  const held = (times: number, code = "EPERM") => {
+    let n = 0
+    const move = async () => {
+      if (n++ < times) throw Object.assign(new Error(code), { code })
+    }
+    return { move, tries: () => n }
+  }
+  const fails = (p: Promise<void>) => p.then(() => "", (e: Error) => e.message)
+  const a = held(3)
+  check("Windows: файл тримають — пробуємо, доки відпустять", (await fails(moveTo("a", "b", { move: a.move, windows: true }))) === "" && a.tries() === 4, a.tries())
+  const b = held(99, "EBUSY")
+  check("Windows: не відпускають зовсім — помилка, а не вічне чекання", (await fails(moveTo("a", "b", { move: b.move, windows: true, limit: 300 }))) === "EBUSY" && b.tries() < 9, b.tries())
+  const c = held(99, "ENOSPC")
+  check("Windows: інша помилка — одразу", (await fails(moveTo("a", "b", { move: c.move, windows: true }))) === "ENOSPC" && c.tries() === 1, c.tries())
+  const d = held(99)
+  check("Mac і Linux: помилка справжня — одразу", (await fails(moveTo("a", "b", { move: d.move, windows: false }))) === "EPERM" && d.tries() === 1, d.tries())
 }
 console.log(failed ? `Не пройдено: ${failed}` : "Усе гаразд")
 process.exit(failed ? 1 : 0)

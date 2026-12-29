@@ -15,9 +15,10 @@ import { app, net } from "electron"
 import { spawn } from "node:child_process"
 import { createHash } from "node:crypto"
 import { constants, createReadStream, createWriteStream, writeFileSync } from "node:fs"
-import { access, mkdir, readdir, rename, rm, stat } from "node:fs/promises"
+import { access, mkdir, readdir, rm, stat } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { basename, dirname, join, resolve } from "node:path"
+import { moveTo } from "./files"
 
 export type UpdateFile = { name: string; size: number; sha256?: string; url: string }
 export type UpdateInfo = {
@@ -166,7 +167,7 @@ export async function downloadFile(file: UpdateFile, target: string, onProgress:
     await rm(part, { force: true })
     throw new Error("контрольна сума не збіглася — файл пошкоджений")
   }
-  await rename(part, target)
+  await moveTo(part, target)
 }
 
 /** Докачати file у part: з того місця, де він зараз. */

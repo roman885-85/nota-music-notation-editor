@@ -4,9 +4,10 @@
  */
 
 import { app } from "electron"
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises"
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import type { Lang } from "../shared/ipc"
+import { moveTo } from "./files"
 
 export type Settings = {
   lang?: Lang
@@ -65,5 +66,10 @@ export async function writeFileSafe(path: string, data: string | Uint8Array): Pr
   await mkdir(dirname(path), { recursive: true })
   const tmp = `${path}.${process.pid}.tmp`
   await writeFile(tmp, data)
-  await rename(tmp, path)
+  try {
+    await moveTo(tmp, path, { limit: 3000 })
+  } catch (err) {
+    await rm(tmp, { force: true }).catch(() => {})
+    throw err
+  }
 }
