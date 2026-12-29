@@ -1,19 +1,21 @@
 // Чи не грає партія одну й ту саму ноту запису знову й знову: той самий уривок двічі за кілька секунд — це вже семпл, а
 // не музикант (жодні дві живі ноти не однакові). Для кожного інструмента партитури — скільки різних уривків і як часто
 // уривок повертається раніше ніж за 10 і 30 с; поруч — чим за різноманітність заплачено (зсуви висоти, закороткі ноти).
-//   node tools/sound/live/run.mjs variety.ts <файл.nota> [програма …] [--packs <тека з пакетами>]
+//   node tools/sound/live/run.mjs variety.ts <файл.nota> [програма …] [--packs <тека з пакетами>] [--pluck again=8,top=48]
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { OpusDecoder } from "opus-decoder"
 import { parseNota } from "@/lib/nota/nota-json"
 import { toMidi } from "@/lib/nota/midi"
 import { Blocks, Pack, type Decoder } from "@/lib/nota/live/pack"
+import { PLUCK, PluckPart } from "@/lib/nota/live/pluck"
 import { LiveScore, type LineSpec } from "@/lib/nota/live/score"
 import { lineSource, livePack } from "@/lib/nota/live/packs"
 
 const args = process.argv.slice(2)
 const opt = (k: string): string | undefined => (args.includes(k) ? args[args.indexOf(k) + 1] : undefined)
 const dir = opt("--packs") ?? join(process.cwd(), "public/live")
+for (const kv of (opt("--pluck") ?? "").split(",").filter(Boolean)) (PLUCK as Record<string, number>)[kv.split("=")[0]] = Number(kv.split("=")[1])
 const want = new Set(args.slice(1).filter((a) => /^\d+$/.test(a)).map(Number))
 const built = toMidi(parseNota(readFileSync(args[0], "utf8")), { humanize: true, live: true })
 const opus = new OpusDecoder({ channels: 1, sampleRate: 48000 })
@@ -38,10 +40,27 @@ type Row = { inst: string; n: number; units: Set<unknown>; r10: number; r30: num
 const rows = new Map<number, Row>()
 for (const line of score.lines) {
   const l = live.find((x) => x.line === line.spec.id)!
-  const r = rows.get(l.program) ?? { inst: livePack(l.program)!.inst, n: 0, units: new Set(), r10: 0, r30: 0, shift: 0, far: 0, short: 0, lack: 0, need: 0, size: line.pack.units.length, pairs: 0 }
+  const r = rows.get(l.program) ?? { inst: livePack(l.program)!.inst, n: 0, units: new Set(), r10: 0, r30: 0, shift: 0, far: 0, short: 0, lack: 0, need: 0, size: line.pack.units.length + line.pack.plucks.length, pairs: 0 }
   rows.set(l.program, r)
   for (const part of line.parts) {
     const last = new Map<unknown, number>()
+    if (part instanceof PluckPart) {
+      // щипкові (pluck.ts): нота — разом із її ударом; «справжні пари» — ноти, зіграні тим самим ударом, що й у записі
+      const kin = new Map<string, number>()
+      for (const g of part.chosen) kin.set(`${g.want.t}:${g.u.strum}`, (kin.get(`${g.want.t}:${g.u.strum}`) ?? 0) + 1)
+      for (const g of part.chosen) {
+        r.n++
+        r.units.add(g.u)
+        const was = last.get(g.u)
+        if (was !== undefined && g.want.t - was < 10) r.r10++
+        if (was !== undefined && g.want.t - was < 30) r.r30++
+        last.set(g.u, g.want.t)
+        if (g.u.p !== g.want.p) r.shift++
+        if (Math.abs(g.u.p - g.want.p) > 1) r.far++
+        if (kin.get(`${g.want.t}:${g.u.strum}`)! > 1) r.pairs++
+      }
+      continue
+    }
     part.notes.forEach((n, i) => {
       const u = part.chosen[i]
       r.n++

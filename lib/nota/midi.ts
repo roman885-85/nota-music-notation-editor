@@ -499,11 +499,12 @@ export function soundLines(doc: NotaDoc, programs: Record<string, number> = {}, 
   // у мікшері (програвач керує ними за soundLines без вибору, MIDI збирається з вибором).
   const busy = new Set(lines.map((l) => l.channel))
   // Гітара по струнах: струна 1 — канал партії, струни 2–6 і приглушені — з вільних (за програмою самої
-  // партії, не мікшера: програвач налаштовує канали за soundLines без вибору). Не вистачило — одним каналом.
+  // партії, не мікшера: програвач налаштовує канали за soundLines без вибору). Не вистачило — одним каналом. «Окремі
+  // ноти» (9027) — та сама гітара: до 29.12 такий вибір у самій партії губив струни, легато й приглушення долонею.
   if (guitarStrings) {
     for (const l of lines) {
       const part = doc.parts[l.part]
-      if (l.kit || !part || part.program == null || !GUITAR_STRINGS[part.program]) continue
+      if (l.kit || !part || part.program == null || !GUITAR_STRINGS[notesProgram(part.program)]) continue
       const free: number[] = []
       for (let c = 0; c < 11 && free.length < 6; c++) if (c !== 9 && !busy.has(c)) free.push(c)
       if (free.length < 6) continue
@@ -522,7 +523,7 @@ export function soundLines(doc: NotaDoc, programs: Record<string, number> = {}, 
   if (guitarStrings && ports) {
     for (const l of lines) {
       const part = doc.parts[l.part]
-      if (l.kit || l.stringChannels || !part || part.program == null || !GUITAR_STRINGS[part.program]) continue
+      if (l.kit || l.stringChannels || !part || part.program == null || !GUITAR_STRINGS[notesProgram(part.program)]) continue
       const got: number[] = []
       let c = tc
       while (got.length < 6 && c <= LAST_CHANNEL) {
@@ -563,7 +564,7 @@ export function soundLines(doc: NotaDoc, programs: Record<string, number> = {}, 
   // вібрато дає колесо модуляції, як раніше). Спершу — рядкам, у чийого інструмента такий запис є (за нотами, а не
   // за вибором у мікшері: канали мають бути ті самі): у великому складі на всіх каналів не стає, і фортепіано, арфа
   // чи голоси, яким записане вібрато не потрібне, забирали їх у смичкових.
-  const recorded = (l: SoundLine) => AUTO_TECHNIQUES.some((k) => techniqueProgram(doc.parts[l.part]?.program ?? 0, k) !== undefined)
+  const recorded = (l: SoundLine) => AUTO_TECHNIQUES.some((k) => techniqueProgram(notesProgram(doc.parts[l.part]?.program ?? 0), k) !== undefined)
   for (const l of [...lines.filter(recorded), ...lines.filter((l) => !recorded(l))]) {
     if (l.kit || l.stringChannels || l.chords) continue
     for (const k of AUTO_TECHNIQUES) {

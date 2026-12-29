@@ -2832,12 +2832,14 @@ check("введення: ударні — клавіша ударного", prev
   const overlayOf = (program: number) => NOTA_OVERLAYS.find((o) => o.program === program)?.url
   // Гітара по струнах: файл гітари потрібен кожному її каналу. У записі у WAV/MP3 перелік мав лише програми струн
   // (41029), яких серед файлів немає, — і струни грав загальний банк (знайдено 27.12).
-  const guitars = Object.keys(GUITAR_STRINGS).map(Number)
+  // «Окремі ноти» живих гітар (9025–9027) — ті самі гітари, теж по струнах (29.12).
+  const plain = Object.keys(GUITAR_STRINGS).map(Number)
+  const guitars = [...plain, ...plain.filter((p) => LIVE_PACKS[p]).map(notesVariant)]
   const files = (program: number) => soundLines(at(program)).flatMap((l) => lineChannels(l, chosenProgram(l)))
-  check("гітара по струнах: кожному каналу — файл самої гітари", guitars.filter((p) => files(p).length < 6 || files(p).some((c) => c.file !== p || !overlayOf(c.file))), [])
+  check("гітара по струнах: кожному каналу — файл самої гітари", guitars.filter((p) => files(p).length < 6 || files(p).some((c) => c.file !== notesProgram(p) || !overlayOf(c.file))), [])
   // Струни не «замикаються» в програмі: пресет на них міняють ноти (приглушення, флажолет) — switches.
   check("…канали струн позначено такими, де інструмент міняють самі ноти", guitars.filter((p) => files(p).some((c) => !c.switches)), [])
-  check("…а в решти інструментів таких каналів немає", INSTRUMENTS.map((i) => i.program).filter((p) => !GUITAR_STRINGS[p] && files(p).some((c) => c.switches)), [])
+  check("…а в решти інструментів таких каналів немає", INSTRUMENTS.map((i) => i.program).filter((p) => !GUITAR_STRINGS[notesProgram(p)] && files(p).some((c) => c.switches)), [])
   // Кожен інструмент списку: серед файлів рядка є файл його власних записів (якщо вони в нього є).
   check("кожен інструмент списку: рядок бере файл своїх записів", INSTRUMENTS.map((i) => i.program).filter((p) => !files(p).some((c) => c.file === notesProgram(p))), [])
   const piz = oneStaff({ program: 48 }, "G", ["E4", "F4", "G4", "A4"])

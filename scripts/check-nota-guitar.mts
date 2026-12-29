@@ -12,6 +12,9 @@ import { chordPosition } from "../components/nota/chord-diagrams"
 import chordsDb from "@tombatossals/chords-db/lib/guitar.json"
 import { eventId } from "../lib/nota/score"
 import { clefForProgram, lineSounds } from "../lib/nota/instruments"
+import { notesProgram, notesVariant } from "../lib/nota/live/packs"
+import { toMidi } from "../lib/nota/midi"
+import { parseMidi } from "../lib/nota/midi-import"
 import type { NotaDoc, NotaEvent, NotaMeasure, NoteEvent, StaffDef } from "../lib/nota/types"
 
 let failed = 0
@@ -95,6 +98,15 @@ check("H над цифрами, підтяжка, P.M., вібрато", [/>H<\/
 const tiedFret = tabPositions(tech, 0).get(tabKey(eventId({ m: 1, s: 0, v: 0, i: 3 }), 0))!.fret
 check("мертва нота X, флажолет <10>, продовження ліги — лад у дужках", [...t1.texts.values()].filter((v) => /^(X|<\d+>|\(\d+\))$/.test(v)), ["X", "<10>", `(${tiedFret})`])
 check("під нотами — пауза в табулатурі не малюється", /<staff n="2"><layer n="1">[^]*?<space dur="2" dots="1"\/>/.test(t1.mei), true)
+// Жива гра (lib/nota/live/pluck.ts): щипок, легато лівою рукою й підтяжку грає живий гітарист; «мертву» ноту, приглушення
+// долонею й флажолет — записи прийомів, і жодна нота не звучить двічі. «Окремі ноти» — усе, як до 29.12.
+const alive = (program: number, live: boolean): unknown => {
+  const m = toMidi({ ...tech, parts: tech.parts.map((p) => ({ ...p, program })) }, { humanize: false, live })
+  return [m.live.map((l) => [notesProgram(l.program), l.voices.flatMap((v) => v.map((n) => n.p)).sort((a, b) => a - b)]), parseMidi(m.bytes).notes.length]
+}
+for (const p of [25, 26, 27]) check(`жива гітара ${p}: приглушені, «мертві» й флажолети — записами прийомів`, alive(p, true), [[[p, [67, 69, 71, 74]]], 4])
+const midiOf27 = (program: number, live: boolean): string => JSON.stringify(parseMidi(toMidi({ ...tech, parts: tech.parts.map((p) => ({ ...p, program })) }, { humanize: false, live }).bytes).notes)
+check("варіант «окремі ноти» в самій партії — нота в ноту попередній звук гітари: струни, легато, приглушення", [25, 26, 27].map((p) => midiOf27(notesVariant(p), true) === midiOf27(p, false) && midiOf27(p, false) !== midiOf27(p, true)), [true, true, true])
 const only = meiOf(G(tech.measures, { tab: { only: true } }))
 check("лише табулатура: один нотоносець, ритм і паузи, подія з нашим ідентифікатором", [(only.mei.match(/<staffDef /g) ?? []).length, /<tabDurSym\/>/.test(only.mei), /<rest xml:id="e2_0_0_1" dur="2" dots="1"\/>/.test(only.mei), /<tabGrp xml:id="e0_0_0_0"/.test(only.mei)], [1, true, true, true])
 const plain = G(tech.measures)

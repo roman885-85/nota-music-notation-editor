@@ -2,8 +2,8 @@
 """Пакет живих щипкових (lib/nota/live/pluck.ts): струни справжніх виконань (guitar_stems.py), стиснені Opus, і таблиця їхніх
 нот (README.md, «Гітара»).
    python -I guitar_pack.py <units.json> <вихід.nlp> [--grp 00] [--kbps 64] [--inst guitarsteel] [--stems тека] [--source "…"]
-                            [--pure .75] [--low 45] [--jobs 6] [--mono] [--dry]
-   --grp — лише ці музиканти; --pure — найменша чистота ноти; --low — зріз нижче найнижчої струни, Гц; --mono — один голос (бас);
+                            [--pure .75] [--keys 28-60] [--low 45] [--jobs 6] [--mono] [--dry]
+   --grp — лише ці музиканти; --pure — найменша чистота ноти; --keys — межі клавіш (хибно розпізнані октави баса); --low — зріз нижче найнижчої струни, Гц; --mono — один голос (бас);
    --dry — лише таблиця, без звуку (для перевірки вибору ударів).
 Запис не переробляється: лише зводиться до 48 кГц і стискається. У файлі — тільки ті пакети Opus, де звучить узята нота (і ROLL
 перед нею, щоб розпаковувач розігнався); вони йдуть підряд, миті нот перераховано на такий згорнутий запис."""
@@ -14,7 +14,7 @@ import numpy as np, soundfile as sf
 FF = os.path.expanduser('~/.local/bin/ffmpeg'); SR, FRAME, ROLL = 48000, 960, 12      # ROLL — розгін розпаковувача: після 12 пакетів похибка −72 дБ (найгірше −59), після 8 — −47 (−35)
 A = sys.argv[1:]; opt = lambda k, d=None: A[A.index(k) + 1] if k in A else d
 STEMS = os.path.expanduser(opt('--stems', os.environ.get('PLUCK_WORK', '~/Documents/nota-omr/sound/live-build/pluck') + '/stems')); STRINGS = '--mono' not in A      # --mono — один голос (бас): струн не розрізняємо
-KBPS = int(opt('--kbps', '64')); INST = opt('--inst', 'guitarsteel'); PURE = float(opt('--pure', '.75')); LOW = float(opt('--low', '45'))
+KBPS = int(opt('--kbps', '64')); INST = opt('--inst', 'guitarsteel'); PURE = float(opt('--pure', '.75')); LOW = float(opt('--low', '45')); KEYS = [int(k) for k in opt('--keys', '0-127').split('-')]
 SOURCE = opt('--source', 'GuitarSet (Q. Xi, R. Bittner, J. Pauwels, X. Ye, J. P. Bello, ISMIR 2018), CC BY 4.0, doi:10.5281/zenodo.3371780')
 PRE, POST = .012 + .06, .03 + .04      # запас навколо ноти: щілина перед ударом, стики
 
@@ -49,7 +49,7 @@ def encode(job):
 
 
 def main():
-    grp = set(opt('--grp').split(',')) if opt('--grp') else None; U = [u for u in json.load(open(A[0])) if grp is None or u['grp'] in grp]; by = defaultdict(list)
+    grp = set(opt('--grp').split(',')) if opt('--grp') else None; U = [u for u in json.load(open(A[0])) if (grp is None or u['grp'] in grp) and KEYS[0] <= u['p'] <= KEYS[1]]; by = defaultdict(list)
     for u in U: by[u['rec']].append(u)
     base, tune = {}, {}
     for r, L in by.items():

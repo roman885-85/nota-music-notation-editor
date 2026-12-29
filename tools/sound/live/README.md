@@ -300,7 +300,8 @@ $PY guitar_amp.py fit $W/amp-P3.npy <P3_music>                     # P3 — чи
 $PY guitar_amp.py cut 00 $W/amp-P3.npy $W/stems-a3 0.25
 STEMS=$W/stems-a3 CACHE=units-a3 $PY guitar_units.py $W/refs-guitarset.json $W/units-a3.json '^gs-00'
 $PY guitar_pack.py $W/units-a3.json <вихід.nlp> --inst guitarclean --stems $W/stems-a3 --source "…"
-$PY bass_units.py <тека доріжок баса> $W/units-bass.json && $PY guitar_pack.py $W/units-bass.json <вихід.nlp> --mono --inst bassfinger --kbps 96 --low 28 --stems <тека> --source "…"
+$PY bass_units.py <тека доріжок баса> $W/units-bass.json '^(0[2-79]|10)_bass\.wav'
+$PY guitar_pack.py $W/units-bass.json <вихід.nlp> --mono --inst bassfinger --kbps 96 --low 28 --keys 28-60 --pure .8 --stems <тека> --source "…"
 ```
 
 ### Як це грає (`lib/nota/live/pluck.ts`)
@@ -311,6 +312,8 @@ $PY bass_units.py <тека доріжок баса> $W/units-bass.json && $PY g
   гітариста.
 - Струна звучить, доки її не займе інша нота або не заглушить рука, — із власним закінченням із запису. Довша за запис нота
   переходить у справжнє згасання довшої ноти тієї самої струни.
+- Той самий удар не повертається одразу: у піснях раніше ніж за 10 с знову звучать 0–8 % нот (`variety.ts`; з меншою
+  ціною повтору було 7–34 %, і це чути як семпл).
 - До чверті секунди перед ударом — те, що струна чула в запису: рука переходить, пальці шурхотять. Це підвело гітару до
   живої на десяту частину відстані (0,112 → 0,100).
 - Приглушення долонею, флажолети й ноти поза записами грає банк окремих нот.
