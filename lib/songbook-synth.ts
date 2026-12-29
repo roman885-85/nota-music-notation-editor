@@ -3,6 +3,7 @@
 import type { BasicMIDI, MIDIMessage } from "spessasynth_core"
 import type { Sequencer, WorkletSynthesizer } from "spessasynth_lib"
 import { CHOIR_SECTIONS, CHOIR_SECTION_SOUNDS, DRUM_BANK, NOTA_OVERLAYS, bankOfProgram, baseProgram, kitOverlayProgram, selectProgram } from "@/lib/nota/instruments"
+import { isMechanics } from "@/lib/nota/key-mechanics"
 import { notesInTracks, presetKey, type SoundNotes } from "@/lib/nota/bank-part"
 import { LIVE_PROCESSOR, isNotesVariant } from "@/lib/nota/live/packs"
 import { MAIN, SoundBanks, type BankFile, type LoadOptions } from "@/lib/nota/sound-banks"
@@ -488,7 +489,7 @@ function filesFor(programs: Iterable<number>, extra: readonly { program: number;
   // Запис справжнього інструмента (NOTA_OVERLAYS) має перевагу над «латкою» основного банку (extra): фісгармонія
   // з 04.10 — запис справжньої (nota-harmonium-v1), а не «Reed Organ» загального банку.
   const fills = extra.filter((e) => !NOTA_OVERLAYS.some((o) => o.program === e.program))
-  return ([...NOTA_OVERLAYS, ...fills] as (BankFile & { program: number })[]).filter((o) => wanted.has(o.program))
+  return ([...NOTA_OVERLAYS, ...fills] as (BankFile & { program: number })[]).filter((o) => wanted.has(o.program)).map((o) => (isMechanics(o.program) ? { ...o, optional: true } : o))
 }
 
 /**
@@ -514,6 +515,12 @@ export async function loadSounds(
 export function soundReady(eng: Engine, program: number, notes: () => SoundNotes): boolean {
   const files = filesFor([program])
   return files.length ? files.every((f) => eng.sounds.ready(f, notes)) : eng.sounds.mainReady(presetKey(bankOfProgram(program), baseProgram(program), bankOfProgram(program) === DRUM_BANK))
+}
+
+/** Чи записи цієї програми справді вже в синтезаторі (файла немає чи не завантажився — ні): механіка клавішних. */
+export function soundLoaded(eng: Engine, program: number, notes: () => SoundNotes): boolean {
+  const files = filesFor([program])
+  return files.length > 0 && files.every((f) => eng.sounds.loaded(f, notes))
 }
 
 const midiCache = new Map<string, ArrayBuffer>()

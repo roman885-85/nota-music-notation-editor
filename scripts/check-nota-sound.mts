@@ -2858,6 +2858,146 @@ check("введення: ударні — клавіша ударного", prev
   check("у нотах гітари є перемикання: приглушення (6x), флажолет (8x)", [banks.includes(6), banks.includes(8)], [true, true])
 }
 
+// ── Механіка клавішних (29.12): клавіша падає на місце, струна відгукується під демпфером, педаль ──
+{
+  const { KEY_MECHANICS, isMechanics, mechanicsSounds } = await import("../lib/nota/key-mechanics")
+  const { SoundBankLoader, BasicSoundBank } = await import("spessasynth_core")
+  await BasicSoundBank.isSF3DecoderReady
+  const { readFileSync } = await import("node:fs")
+  // Кожен звук, який можуть попросити ноти, у файлі є: усі клавіші від lo до hi за будь-якої сили, обидва рухи педалі.
+  const lost: string[] = []
+  for (const [program, m] of Object.entries(KEY_MECHANICS)) {
+    const url = NOTA_OVERLAYS.find((o) => o.program === m.file)?.url
+    if (!url) {
+      lost.push(`${program}: файла механіки немає в переліку`)
+      continue
+    }
+    if (notHere(url)) continue
+    const b = readFileSync(`public${url}`)
+    const bank = SoundBankLoader.fromArrayBuffer(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer)
+    const covers = (preset: number, key: number, velocity: number) => {
+      const p = bank.presets.find((x: { bankMSB: number; program: number }) => x.bankMSB === bankOfProgram(preset) && x.program === baseProgram(preset))
+      const inside = (r: { min: number; max: number } | undefined, v: number) => !r || r.min < 0 || (r.min <= v && v <= r.max)
+      return !!p?.zones.some((z: any) => inside(z.keyRange, key) && z.instrument.zones.some((i: any) => i.sample && inside(i.keyRange, key) && inside(i.velRange, velocity)))
+    }
+    for (const r of [m.key, m.ring]) if (r) for (let k = r.lo; k <= r.hi; k++) for (const v of [1, 40, 80, 127]) if (!covers(r.program, k, v)) lost.push(`${program}: пресет ${r.program}, клавіша ${k}, сила ${v}`)
+    for (const k of [...(m.pedal?.down ?? []), ...(m.pedal?.up ?? [])]) if (!covers(m.pedal!.program, k, 127)) lost.push(`${program}: педаль ${k}`)
+  }
+  check("записи механіки клавішних є для кожної клавіші, сили й руху педалі", lost, [])
+  check("номери файлів механіки — не інструменти: у списках їх немає", INSTRUMENTS.map((i) => i.program).filter(isMechanics), [])
+
+  const at = (program: number) => soundLines(oneStaff({ program, auto: false }, "G", ["E4", "F4", "G4", "A4"]))[0]
+  const channels = (program: number) => lineChannels(at(program), program).filter((c) => c.optional).map((c) => [c.program, c.file])
+  check("рояль, піаніно, Kawai, клавесин: механіка — на своїх каналах, необов'язковою", [0, 1, 2000, 3000, 6, 2006, 3006].map(channels), [
+    [[25000, 25000], [26000, 25000]],
+    [[25000, 25000], [26000, 25000]],
+    [[27000, 27000]],
+    [[28000, 28000]],
+    [[25006, 25006]],
+    [[26006, 25006]],
+    [[27006, 25006]],
+  ])
+  check("орган, скрипка, попередній рояль — без неї", [19, 40, 7000, 1000, 5000].flatMap(channels), [])
+  check("канали рядка не повторюються", [0, 2000, 6, 40, 73].filter((p) => new Set(lineChannels(at(p), p).map((c) => c.channel)).size !== lineChannels(at(p), p).length), [])
+
+  // Правила — на простому часі: тік = мілісекунда.
+  const sec = (tick: number) => tick / 1000
+  const play = (struck: [key: number, velocity: number, on: number, off: number][], pedal: [tick: number, cc: 64 | 66, down: boolean][] = [], own = true) =>
+    mechanicsSounds(KEY_MECHANICS[0], struck.map(([key, velocity, on, off]) => ({ key, velocity, on, off })), pedal.map(([tick, cc, down]) => ({ tick, cc, down })), sec, own)
+  const short = (list: ReturnType<typeof play>) => list.map((s) => [s.program, s.tick, s.key])
+  check("клавішу відпущено — стук клавіші й відгук струни тієї ж миті", short(play([[60, 80, 0, 500]])), [[25000, 500, 60], [26000, 500, 60]])
+  check("під педаллю клавіша стукає одразу, а струна відгукується, коли педаль відпустили", short(play([[60, 80, 0, 500]], [[100, 64, true], [900, 64, false]], false)), [[25000, 500, 60], [26000, 900, 60]])
+  check("педаль міняють у ту саму мить — демпфери торкаються струн", short(play([[60, 80, 0, 500]], [[0, 64, true], [900, 64, false], [900, 64, true], [1500, 64, false]], false)), [[25000, 500, 60], [26000, 900, 60]])
+  check("середня педаль тримає лише те, що було натиснуте, коли її брали", short(play([[48, 80, 0, 500], [60, 80, 600, 700]], [[300, 66, true], [1500, 66, false]], false)), [[25000, 500, 48], [25000, 700, 60], [26000, 700, 60], [26000, 1500, 48]])
+  check("ту саму струну вдарено знову, доки її тримала педаль, — відгук один, стуків два", short(play([[60, 80, 0, 200], [60, 80, 300, 500]], [[0, 64, true], [900, 64, false]], false)), [[25000, 200, 60], [25000, 500, 60], [26000, 900, 60]])
+  check("швидке повторення — демпфер не встигає заглушити струну", short(play([[60, 80, 0, 200], [60, 80, 220, 500]])).filter(([p]) => p === 26000), [[26000, 500, 60]])
+  check("педаль так і не відпущено — струни дзвенять, відгуку немає", short(play([[60, 80, 0, 500]], [[0, 64, true]], false)), [[25000, 500, 60]])
+  check("вгорі демпферів немає: лише стук клавіші", short(play([[100, 80, 0, 500]])), [[25000, 500, 100]])
+  const pedals = play([], [[0, 64, true], [500, 64, false], [600, 64, true], [900, 64, false], [1000, 64, true]])
+  check("шум педалі: натискання й відпускання чергують записи; натискання звучить, доки педаль унизу", pedals.map((s) => [s.tick, s.key, s.until ?? null]), [[0, 1, 500], [500, 3, null], [600, 2, 900], [900, 4, null], [1000, 1, Infinity]])
+  check("шум педалі — лише в одного рядка партії", play([], [[0, 64, true], [500, 64, false]], false), [])
+  const ring = (velocity: number, held: number) => play([[60, velocity, 0, held]]).find((s) => s.program === 26000)?.velocity ?? 0
+  check("довше тримали чи тихіше вдарили — відгук тихіший, а після довгої ноти його немає", [ring(80, 200) > ring(80, 1500), ring(80, 1500) > ring(40, 1500), ring(80, 6000)], [true, true, 0])
+
+  // У нотах: дві руки рояля з педаллю.
+  const hands: NotaDoc = {
+    ...oneStaff({ program: 0, auto: false }, "G", ["E5", "D5", "C5", "D5"]),
+    parts: [{ id: "p", name: "Фортепіано", program: 0, auto: false, staves: [{ clef: "G" }, { clef: "F" }] } as NotaPart],
+  }
+  const plain = (n: string) => ({ d: "4", n: [n] }) as NoteEvent
+  hands.measures = [{ s: [{ v: [["E5", "D5", "C5", "D5"].map(plain)] }, { v: [["C3", "G3", "E3", "G3"].map(plain)] }] } as unknown as NotaMeasure]
+  ;(hands.measures[0].s[1].v[0][0] as NoteEvent).ped = "d"
+  ;(hands.measures[0].s[1].v[0][3] as NoteEvent).ped = "u"
+  /** Доріжки MIDI: порт і канал, банк, програма, ноти [тік, клавіша, сила, скільки тіків]. */
+  const tracks = (bytes: Uint8Array) => {
+    const out: { full: number; bank: number; program: number; notes: number[][]; raw: string }[] = []
+    let p = 14
+    while (p + 8 <= bytes.length) {
+      const len = (bytes[p + 4] << 24) | (bytes[p + 5] << 16) | (bytes[p + 6] << 8) | bytes[p + 7]
+      const end = p + 8 + len
+      const tr = { full: 0, bank: 0, program: -1, notes: [] as number[][], raw: bytes.slice(p, end).join() }
+      let i = p + 8
+      let tick = 0
+      let status = 0
+      let port = 0
+      const vlq = () => {
+        let n = 0
+        let c
+        do {
+          c = bytes[i++]
+          n = (n << 7) | (c & 0x7f)
+        } while (c & 0x80)
+        return n
+      }
+      while (i < end) {
+        tick += vlq()
+        if (bytes[i] & 0x80) status = bytes[i++]
+        if (status === 0xff) {
+          const type = bytes[i++]
+          const n = vlq()
+          if (type === 0x21) port = bytes[i]
+          i += n
+          continue
+        }
+        const kind = status & 0xf0
+        const a = bytes[i++]
+        const b = kind === 0xc0 || kind === 0xd0 ? 0 : bytes[i++]
+        tr.full = port * 16 + (status & 15)
+        if (kind === 0xc0) tr.program = a
+        if (kind === 0xb0 && a === 0) tr.bank = b
+        if (kind === 0x90 && b > 0) tr.notes.push([tick, a, b, -1])
+        if (kind === 0x80 || (kind === 0x90 && b === 0)) {
+          const on = [...tr.notes].reverse().find((n) => n[1] === a && n[3] < 0)
+          if (on) on[3] = tick - on[0]
+        }
+      }
+      out.push(tr)
+      p = end
+    }
+    return out
+  }
+  const withIt = toMidi(hands)
+  const without = toMidi(hands, { mechanics: false })
+  const all = tracks(withIt.bytes)
+  const extra = all.filter((t) => t.bank === 25 || t.bank === 26)
+  const lines = soundLines(hands)
+  check("дві руки: у кожного рядка — стук клавіш і відгук струн на його каналах", extra.map((t) => [t.bank, t.program, lines.findIndex((l) => l.techChannels?.vib === t.full || l.techChannels?.vibleg === t.full)]), [[25, 0, 0], [26, 0, 0], [25, 0, 1], [26, 0, 1]])
+  // Ре й соль беруть удруге тієї миті, коли педаль відпускають: демпфер цих струн торкнутись не встигає — відгуків по три.
+  check("стук — на кожне відпускання, відгук — на кожну заглушену струну; записи дограють самі (нота-імпульс)", extra.map((t) => [t.notes.filter((n) => n[1] > 20).length, t.notes.filter((n) => n[1] > 20).every((n) => n[3] === 0)]), [[4, true], [3, true], [4, true], [3, true]])
+  check("педаль одна на обидві руки: її шум — раз, на першому рядку", extra.map((t) => t.notes.filter((n) => n[1] <= 20).map((n) => n[1])), [[1, 3], [], [], []])
+  check("відгук струн, узятих із педаллю, — коли її відпустили", new Set(extra.filter((t) => t.bank === 26).flatMap((t) => t.notes.filter((n) => n[0] < 1439))).size, 0)
+  // Синтезатор спиняється на першій події останнього тіку: звук кінцевого акорду й педалі має початись раніше.
+  const lastOf = (list: ReturnType<typeof tracks>) => Math.max(...list.flatMap((t) => t.notes.map((n) => n[0] + Math.max(0, n[3]))))
+  check("клавіші кінцевого акорду чути: їхній звук починається до останньої події твору", extra.filter((t) => t.bank === 25).map((t) => Math.max(...t.notes.map((n) => n[0])) === lastOf(all.filter((x) => x.full === lines[extra.indexOf(t) >> 1].channel)) - 1), [true, true])
+  const held = { ...hands, measures: [{ s: [{ v: [["E5", "D5", "C5", "D5"].map(plain)] }, { v: [[{ ...plain("C3"), ped: "d" }, ...["G3", "E3", "G3"].map(plain)]] }] }] as unknown as NotaMeasure[] }
+  check("педаль так і не відпустили: шумить до останньої ноти, твір не довший", lastOf(tracks(toMidi(held).bytes)) === lastOf(tracks(toMidi(held, { mechanics: false }).bytes)), true)
+  check("решта доріжок — ті самі, байт у байт, і твір не довший", [tracks(without.bytes).filter((t) => !all.some((x) => x.raw === t.raw)).length, withIt.timeline.duration === without.timeline.duration], [0, true])
+  const { MIDI_FILE } = await import("../lib/nota/midi")
+  check("у файлі MIDI для інших програм і без «виконавця» механіки немає", [toMidi(hands, MIDI_FILE), toMidi(hands, { humanize: false }), toMidi(hands, { techniques: false })].flatMap((b) => tracks(b.bytes).filter((t) => t.bank)), [])
+  // «Акорди» роялем — без механіки: каналів прийомів у них немає.
+  check("попередній рояль (7000), вибраний у мікшері, грає як раніше", tracks(toMidi(hands, { programs: Object.fromEntries(lines.map((l) => [l.label, 7000])) }).bytes).filter((t) => t.bank === 25 || t.bank === 26).length, 0)
+}
+
 // ── Порожні ноти (28.12): «Грати» йде порожніми тактами, а не висить на «Готуємо…» ──
 {
   const empty = newScore({ measures: 4 })

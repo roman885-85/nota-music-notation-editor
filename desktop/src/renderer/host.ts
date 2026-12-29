@@ -8,7 +8,7 @@ import type { Preparing } from "@/components/nota/preparing"
 import { fileBase, openFile, printHtml } from "@/components/nota/file-io"
 import { stringifyNota } from "@/lib/nota/nota-json"
 import { toMusicXml, toMxl } from "@/lib/nota/musicxml-export"
-import { toMidi } from "@/lib/nota/midi"
+import { MIDI_FILE, toMidi } from "@/lib/nota/midi"
 import type { FilePayload, NotaBridge } from "../shared/ipc"
 
 const SOFTWARE = "Nota (baptist.com.ua)"
@@ -61,7 +61,7 @@ export function createDesktopHost(bridge: NotaBridge, pending?: FilePayload): Ed
           ? toMusicXml(doc, { software: SOFTWARE })
           : kind === "mxl"
             ? toMxl(doc, { software: SOFTWARE })
-            : toMidi(doc, { lyrics: true, legatoTwins: false }).bytes
+            : toMidi(doc, MIDI_FILE).bytes
       const out = await bridge.exportFile({ kind, name, data })
       return out ? baseName(out) : undefined
     },

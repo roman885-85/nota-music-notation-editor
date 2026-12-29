@@ -188,13 +188,14 @@ try {
     const PLAY = 'button[title^="Грати з виділеної ноти"]'
     const scores = () => win.evaluate(() => window.__notaLiveLog.filter((x) => x.what === "score").map((x) => x.m.lines))
     await win.click(PLAY)
-    await win.waitForSelector(`${PLAY}:has-text("Пауза")`, { timeout: 120_000 }).catch(() => {})
+    const playing = await win.waitForSelector(`${PLAY}:has-text("Пауза")`, { timeout: 120_000 }).then(() => true, () => false)
     await win.waitForTimeout(3000)
     const s = await scores()
     await win.click(PLAY).catch(() => {})
     await win.waitForTimeout(1500)
     console.log(`живих рядків у грі (за журналом): ${JSON.stringify(s)}`)
-    check("у грі цей рядок уже не живий", s.length > 0, s.length ? `рядків: ${s[s.length - 1]}` : "гра не пішла")
+    // Живий був лише цей рядок — журналу живих партій тепер немає зовсім.
+    check("у грі цей рядок уже не живий", playing, !playing ? "гра не пішла" : s.length ? `рядків: ${s[s.length - 1]}` : "інших живих рядків немає")
   }
   check("помилок сторінки немає", errors.length === 0, errors.slice(0, 3).join(" | "))
   if (net) {

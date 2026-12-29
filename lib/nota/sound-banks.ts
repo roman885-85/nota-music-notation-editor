@@ -9,7 +9,12 @@
 import { openBank, presetsOf, standIn, type PartBank, type SoundNotes } from "./bank-part"
 
 /** Банк інструмента: файл і зсув банку (попередні записи — той самий файл старої версії під іншим номером банку). */
-export type BankFile = { url: string; bank?: number }
+export type BankFile = {
+  url: string
+  bank?: number
+  /** Без цього файла все грає (механіка клавішних, instruments.ts LineChannel.optional): не завантажився — не помилка. */
+  optional?: boolean
+}
 
 /** Хід завантаження: байтів уже є, байтів усього. */
 export type Progress = (loaded: number, total: number) => void
@@ -222,7 +227,7 @@ export class SoundBanks {
     const rest: SoundNotes = new Map()
     for (const [k, v] of notes) if (![...this.own.values()].some((b) => b.presets.has(k))) rest.set(k, v)
     // Записи нового місця не докачались, а банк цього інструмента вже грає: ці ноти мовчали б — краще сказати.
-    for (const b of this.own.values()) if (b.failed && b.part && !b.part.enough(inFile(notes, b.file.bank), b.version)) throw new Error("записи інструмента не завантажились")
+    for (const b of this.own.values()) if (b.failed && !b.file.optional && b.part && !b.part.enough(inFile(notes, b.file.bank), b.version)) throw new Error("записи інструмента не завантажились")
     // Синтезатор без жодного банку не грає взагалі — хоч одна нота (порожні ноти, «Грати»).
     if (!rest.size && !this.main && ![...this.own.values()].some((b) => b.whole || b.version)) rest.set("0:0", new Set([60 * 128 + 80]))
     meter.expect(bank.missing(rest))
@@ -248,6 +253,16 @@ export class SoundBanks {
     const b = this.own.get(idOf(file))
     if (!b) return false
     return b.whole || b.failed || (b.part !== null && b.part.enough(inFile(notes(), file.bank), b.version))
+  }
+
+  /**
+   * Чи записи цих нот справді в синтезаторі: на відміну від ready, банк, що не завантажився, — ні. Для звуків, яким схожого
+   * в основному банку немає (механіка клавішних): без свого файла канал має мовчати.
+   */
+  loaded(file: BankFile, notes: () => SoundNotes): boolean {
+    const b = this.own.get(idOf(file))
+    if (!b || b.failed) return false
+    return b.whole || (b.part !== null && b.part.enough(inFile(notes(), file.bank), b.version))
   }
 
   /** Те саме для інструмента, якого грає основний банк. */

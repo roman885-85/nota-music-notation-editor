@@ -9,7 +9,7 @@
 import { chordPosition, type ChordDb, type ChordPosition } from "@/lib/nota/chords"
 import { frettedKind } from "@/lib/nota/guitar"
 import { toMusicXml, toMxl } from "@/lib/nota/musicxml-export"
-import { toMidi } from "@/lib/nota/midi"
+import { MIDI_FILE, toMidi } from "@/lib/nota/midi"
 import { toMei } from "@/lib/nota/mei"
 import { restoreTexts } from "@/lib/nota/text-proxy"
 import { readNotes } from "@/lib/nota/score-work"
@@ -69,8 +69,7 @@ export async function exportDoc(doc: NotaDoc, kind: ExportKind): Promise<void> {
   if (kind === "nota") return download(stringifyNota(doc), `${base}.nota`, "application/json")
   if (kind === "musicxml") return download(toMusicXml(doc, { software: "Nota (baptist.com.ua)", chordFrame: await chordFrames(doc) }), `${base}.musicxml`, "application/vnd.recordare.musicxml+xml")
   if (kind === "mxl") return download(toMxl(doc, { software: "Nota (baptist.com.ua)" }) as BlobPart, `${base}.mxl`, "application/vnd.recordare.musicxml")
-  // Файл MIDI для інших програм — без легато-двійників (їхніх банків там немає, а при імпорті з'явились би зайві партії).
-  if (kind === "midi") return download(toMidi(doc, { lyrics: true, legatoTwins: false, techniques: false, onsetLead: false }).bytes as BlobPart, `${base}.mid`, "audio/midi")
+  if (kind === "midi") return download(toMidi(doc, MIDI_FILE).bytes as BlobPart, `${base}.mid`, "audio/midi")
   return printDoc(doc)
 }
 

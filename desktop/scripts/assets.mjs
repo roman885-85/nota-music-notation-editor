@@ -103,6 +103,12 @@ const notes = `Nota — нотний редактор церкви «Відро�
   URMP (B. Li, X. Liu, K. Dinesh, Z. Duan, G. Sharma; University of Rochester), CC0 1.0, doi:10.5061/dryad.ng3r749;
   ChoraleBricks (S. Balke, A. Berndt, M. Müller; TISMIR 2025), CC BY 4.0, doi:10.5281/zenodo.20849469
   (nota-live.LICENSE.txt). Змінено: записи нарізано на ноти, зведено в моно, стиснено Opus; нічого не синтезується.
+- Жива гра гітари й баса: гітара з металевими струнами — удари гітариста з записів GuitarSet (Q. Xi, R. Bittner,
+  J. Pauwels, X. Ye, J. P. Bello; ISMIR 2018), CC BY 4.0, doi:10.5281/zenodo.3371780; чиста й джазова електрогітари — ті
+  самі записи зі звукознімачів через відгук справжніх підсилювачів із мікрофоном, виміряний за Guitar-TECHS (H. Pedroza,
+  T. Taheri, W. Abreu, R. Corey, I. R. Roman; ICASSP 2025), CC BY 4.0, https://zenodo.org/records/14963133; бас-гітара —
+  AlbumDB (T. McKenzie, E. Moliner Juanpere, A. Wright; 2026), CC BY 4.0, doi:10.5281/zenodo.19683001
+  (nota-live.LICENSE.txt). Змінено: записи розкладено на струни й удари, зведено в моно, стиснено Opus.
 - Живий спів: хор — Choral Singing Dataset (H. Cuesta, E. Gómez, A. Martorell, F. Loáiciga; ICMPC
   2018), CC BY 4.0, doi:10.5281/zenodo.1286570; голос (соло) — VocalSet (J. Wilkins, P. Seetharaman, A. Wahl, B. Pardo;
   ISMIR 2018), CC BY 4.0, doi:10.5281/zenodo.1442513 (nota-live.LICENSE.txt). Змінено так само; чотирьох співаків
@@ -121,10 +127,12 @@ const notes = `Nota — нотний редактор церкви «Відро�
 - Рояль і світле фортепіано — Salamander Grand Piano V3 (Yamaha C5), записав Alexander Holm;
   зведення FLAC — FreePats. CC BY 3.0, https://creativecommons.org/licenses/by/3.0/ —
   freepats.zenvoid.org/Piano/acoustic-grand-piano.html (nota-piano.LICENSE.txt; змінено: 9 шарів сили удару з 16,
-  тиша перед ударом обрізана, кінець ноти — із затиханням, гучність записів зведено, стиснено; попередній запис v2 —
-  5 шарів, ноти вкорочено до 6 с, у світлому фортепіано — еквалайзер).
+  тиша перед ударом обрізана, кінець ноти — із затиханням, гучність записів зведено, стиснено; стук клавіш, відгук струн
+  і педаль — записи того самого набору, на 6 дБ гучніші; попередній запис v2 — 5 шарів, ноти вкорочено до 6 с, у світлому
+  фортепіано — еквалайзер).
 - Рояль Kawai, піаніно Knight і концертна арфа — Versilian Community Sample Library (Versilian
-  Studios), CC0 1.0 (CC0-1.0.txt): записи як є (nota-piano.LICENSE.txt); попереднє піаніно v2 — Yamaha (VCSL).
+  Studios), CC0 1.0 (CC0-1.0.txt): записи як є, звук відпускання клавіш — теж (nota-piano.LICENSE.txt); попереднє
+  піаніно v2 — Yamaha (VCSL).
 - Вібрафон і дзвіночки — University of Iowa Electronic Music Studios, MIS: «may be used for any
   projects, without restrictions» (nota-iowa.LICENSE.txt); дзвони, вібрафон м'якими паличками й попередні записи всіх
   трьох — Versilian Community Sample Library (Versilian Studios), CC0 1.0 (CC0-1.0.txt). Змінено: нарізано на ноти,

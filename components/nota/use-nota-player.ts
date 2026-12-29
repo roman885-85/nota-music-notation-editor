@@ -9,7 +9,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
-import { getEngine, HALL_AMOUNT, loadSounds, markSong, setHall, setPresence, songReady, soundGone, soundOn, soundReady, wantLive, type Engine } from "@/lib/songbook-synth"
+import { getEngine, HALL_AMOUNT, loadSounds, markSong, setHall, setPresence, songReady, soundGone, soundLoaded, soundOn, soundReady, wantLive, type Engine } from "@/lib/songbook-synth"
 import { addNote, notesInMidi, presetKey, type SoundNotes } from "@/lib/nota/bank-part"
 import { ensembleMix } from "@/lib/nota/mix"
 import { toMidi, soundLines, chosenProgram, phraseHint, pedalChoice, versePlan, type MidiOptions, type SoundLine, type Timeline } from "@/lib/nota/midi"
@@ -504,7 +504,7 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
     const anySolo = Object.values(mixRef.current).some((m) => m.solo)
     return lines.flatMap((l) => {
       const m = mixRef.current[lineKey(l)]
-      return m && m.on && (!anySolo || m.solo) ? lineChannels(l, m.program).map((c) => c.file) : []
+      return m && m.on && (!anySolo || m.solo) ? lineChannels(l, m.program).flatMap((c) => (c.optional ? [] : [c.file])) : []
     })
   }, [lines])
   const needSounds = useCallback((go: () => void) => askSounds(heardPrograms(), go), [heardPrograms])
@@ -535,8 +535,11 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
         for (const c of lineChannels(l, m.program)) {
           const ch = eng.synth.midiChannels[c.channel]
           if (!ch) continue
-          ch.setSystemParameter("isMuted", !m.on || (anySolo && !m.solo))
+          // Механіка клавішних без свого файла (не завантажено чи ще в дорозі) мовчить: інакше її ноти заграв би рояль.
+          const absent = !!c.optional && !soundLoaded(eng, c.file, notesRef.current)
+          ch.setSystemParameter("isMuted", absent || !m.on || (anySolo && !m.solo))
           ch.setSystemParameter("gain", m.volume)
+          if (absent) continue
           // Записи нового інструмента ще в дорозі — канал поки грає попереднім: схожий з основного банку лише блимнув би
           // перед справжнім. Прийдуть — applyMix покличуть знову.
           if (!soundReady(eng, c.file, notesRef.current)) continue
@@ -701,9 +704,11 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
     // Позиція — раз на ~¼ с: кожна зміна стану перемальовує весь редактор, і на старому Mac підсвічування
     // нот та гриф не встигали за звуком (власник 30.09: «відображення на табі із затримкою»).
     setState((s) => (Math.abs(s.position - t) > 0.25 ? { ...s, position: t } : s))
+    // Кінець п'єси — коли двигун дограв останню подію: кінцевий акорд виконавець тримає трохи довше за такт, а після
+    // нього ще чути, як падають клавіші й педаль рояля. За самим годинником — лише про запас (двигун не відгукнувся).
+    let ended = t >= tl.duration - 0.02 && (eng.seq.isFinished || t >= Math.max(tl.duration, eng.seq.duration) + 0.3)
     // Двигун стоїть: кінець п'єси, якщо він нерухомий ~0,4 с і нічого не перезавантажується
     // (догрузка банку й перезавантаження нот теж на мить ставлять двигун на паузу).
-    let ended = t >= tl.duration - 0.02
     if (!ended && eng.seq.paused && t > 0) {
       const same = Math.abs(t - stillRef.current.time) < 0.001
       stillRef.current = { time: t, frames: same ? stillRef.current.frames + 1 : 0 }

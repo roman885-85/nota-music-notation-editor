@@ -90,6 +90,8 @@ for (const place of only) {
   // Замість динаміків — німий вихід (Safari без вікна сам звук не глушить) і вимірювач: чути, чи справді грає.
   await context.addInitScript((inApp) => {
     window.__files = []
+    // Журнал живих нот і гри (lib/nota/live/player.ts liveDebug): чому гра стояла, видно з нього.
+    window.__notaLiveLog = []
     if (inApp)
       window.NotaApp = {
         postMessage: (text) => {
@@ -172,6 +174,39 @@ for (const place of only) {
     })
     await page.waitForTimeout(700)
 
+    await page.evaluate(
+      ({ REGION, SEEK }) => {
+        window.__watch = []
+        let frame = 0
+        let last = performance.now()
+        const beat = () => {
+          const n = performance.now()
+          frame = Math.max(frame, n - last)
+          last = n
+          requestAnimationFrame(beat)
+        }
+        requestAnimationFrame(beat)
+        setInterval(() => {
+          const region = document.querySelector(REGION)
+          const box = region?.querySelector(".nota-view-score")
+          if (!box) return
+          const line = region.querySelector(".nota-cursor")
+          const s = line?.getBoundingClientRect()
+          const b = box.getBoundingClientRect()
+          const op = line ? Number(getComputedStyle(line).opacity) : 0
+          window.__watch.push({
+            t: Math.round(performance.now()), at: Number(region.querySelector(SEEK)?.value ?? -1), y: s ? Math.round(s.top - b.top) : null, x: s ? Math.round(s.left - b.left) : null, loud: window.__levels?.at(-1)?.rms ?? 0,
+            line: !line ? "немає" : op > 0.5 ? "є" : "згасла", vis: s && op > 0.5 ? Math.min(s.bottom, b.bottom, innerHeight) - Math.max(s.top, b.top, 0) : 0,
+            playing: [...region.querySelectorAll("button")].some((x) => /^Пауза$/.test(x.textContent.trim())),
+            rows: region.querySelectorAll(".nota-score g.system").length, busy: !!region.querySelector("svg.animate-spin"), sound: window.__sound?.state, frame: Math.round(Math.max(frame, performance.now() - last)),
+          })
+          frame = 0
+          if (window.__watch.length > 1000) window.__watch.splice(0, 400)
+        }, 100)
+      },
+      { REGION, SEEK },
+    )
+
     const look = () =>
       page.evaluate(
         ({ REGION, TOGGLE, SEEK }) => {
@@ -234,7 +269,35 @@ for (const place of only) {
         b = await look()
       } while (!(b.strip > 20 && b.at !== a.at) && Date.now() - t0 < ms)
       check(`${name}: гра йде, риску видно`, b.playing && b.at !== a.at && b.strip > 20, `${a.at.toFixed(1)} → ${b.at.toFixed(1)} с, риска ${b.strip} px`)
+      if (Date.now() - t0 > 1500) await explain(Date.now() - t0)
       return b
+    }
+    /** Чекали на риску довго — що тим часом було на сторінці: чи йшла гра, чи видно риску, чи йшли кадри. */
+    const explain = async (ms) => {
+      const s = await page.evaluate((ms) => window.__watch.filter((x) => x.t > performance.now() - ms - 500), ms)
+      const t0 = s[0]?.t ?? 0
+      const steps = []
+      for (const x of s) {
+        const key = `${x.playing ? "грає" : "стоїть"}, риска ${x.line}${x.vis > 20 ? "" : " (не видно)"}, рядів ${x.rows}${x.busy ? ", малюється" : ""}, звук ${x.sound}`
+        const last = steps.at(-1)
+        const ride = last && x.x !== last.x ? 1 : 0
+        if (last?.key === key) Object.assign(last, { to: x.t, at: x.at, y: x.y, x: x.x, n: last.n + 1, rides: last.rides + ride, loud: last.loud + (x.loud > 1e-4 ? 1 : 0), frame: Math.max(last.frame, x.frame) })
+        else steps.push({ key, from: x.t, to: x.t, first: x.at, at: x.at, y: x.y, x0: x.x, x: x.x, n: 1, rides: 0, loud: x.loud > 1e-4 ? 1 : 0, frame: x.frame })
+      }
+      const log = await page.evaluate((from) => {
+        const out = []
+        let was = ""
+        for (const { at, what, m } of window.__notaLiveLog ?? []) {
+          const text = what === "status" ? `${m.playing ? "двигун грає" : "двигун стоїть"}${m.under ? ", бракує живих" : ""}` : `${what} ${JSON.stringify(m).slice(0, 160)}`
+          if (what === "status" && text === was) continue
+          if (what === "status") was = text
+          if (at >= from) out.push(`${Math.round(at - from)} мс ${text}${what === "status" ? `, наперед ${m.ahead?.toFixed?.(1)} с, місце ${m.pos?.toFixed?.(1)}` : ""}`)
+        }
+        return out
+      }, t0)
+      console.log(`  ${place}: чекали ${ms} мс:`)
+      if (log.length) console.log(`    журнал: ${log.slice(0, 30).join(" | ")}`)
+      for (const x of steps) console.log(`    ${x.from - t0}…${x.to - t0} мс: ${x.key}; повзунок ${x.first} → ${x.at}; риска ${x.x0} → ${x.x} px (зсувів ${x.rides} з ${x.n}), верх ${x.y}; звук ${x.loud} з ${x.n}; найдовший кадр ${x.frame} мс`)
     }
     const shot = (name) => page.screenshot({ path: `${out}-${place}${name}.png` })
     const region = page.locator(REGION)

@@ -15,6 +15,7 @@
 import { drumKey, kitKey, rollKey } from "./drums"
 import { baseProgram, bankOfProgram, brassSection, choirSection, reedSection, voiceSection, doublingOf, doublingTranspose, instrumentLabel, lineSounds, meaningfulName, LEGATO_TWIN, GUITAR_STRINGS, GUITAR_BY_STRING, TECHNIQUE_KINDS, AUTO_TECHNIQUES, RECORDED_VIBRATO_MIN, techniqueProgram, techniqueVolume, type PhraseHint, type Technique } from "./instruments"
 import { onsetLeadMs } from "./onset-lead"
+import { KEY_MECHANICS, mechanicsChannels, mechanicsSounds, type PedalMove, type Struck } from "./key-mechanics"
 import { isNotesVariant, liveCovers, livePack, notesProgram, notesVariant } from "./live/packs"
 import type { PluckTarget } from "./live/pluck"
 import { GUITAR_OPEN, targets, voices, type RouteNote } from "./live/route"
@@ -199,6 +200,11 @@ export type MidiOptions = {
    */
   techniques?: boolean
   /**
+   * Механіка клавішних (key-mechanics.ts): стук клавіші, відгук струни під демпфером, педаль — записами на каналах прийомів.
+   * Типово — разом із ними й «людською» грою (humanize); false — без неї (порівняння, заміри).
+   */
+  mechanics?: boolean
+  /**
    * Нота записаного інструмента береться трохи раніше — щоб ЗВУЧАЛА в долю (lib/nota/onset-lead.ts: запис флейти,
    * хору чи органа розгортається 50–200 мс, рояль — 10; живий музикант теж бере подих раніше). Типово так, разом із
    * «виконавцем»; false — ноти точно в долю (файл MIDI для інших програм: там інші записи й інші затримки).
@@ -221,6 +227,12 @@ export type MidiOptions = {
   /** Зведення складу (lib/nota/mix.ts): поп-оркестр — ритм-секція гучніша за оркестр. Типово так. */
   mix?: boolean
 }
+
+/**
+ * Файл MIDI для інших програм — на сайті й у програмі: без легато-двійників, прийомів гри й механіки клавішних (їхніх банків
+ * там немає, а при імпорті з'явились би зайві партії й порти), ноти — точно в долю. До 29.12 програма писала файл із прийомами.
+ */
+export const MIDI_FILE: MidiOptions = { lyrics: true, legatoTwins: false, techniques: false, onsetLead: false }
 
 /**
  * Динаміка → сила удару (рівень, що діє до наступної динаміки). Складені (sfp, fp, sfzp, sp…) —
@@ -2922,8 +2934,11 @@ export function toMidi(input: NotaDoc, opts: MidiOptions = {}): {
   // Не більше MAX_LEAD_MS: довший розгін — уже характер звуку (струнні «повільні»), а не запізнення.
   const useLead = (opts.onsetLead ?? true) && opts.humanize !== false
   const MAX_LEAD_MS = 120
-  /** Ноти каналу: натискання — з випередженням; попередня нота тієї самої клавіші відпускається до нового натискання. */
-  const pushNotes = (out: MidiEv[], list: Played[], c: number, preset: number) => {
+  /**
+   * Ноти каналу: натискання — з випередженням; попередня нота тієї самої клавіші відпускається до нового натискання.
+   * keys — куди записати зіграні клавіші (механіка клавішних): відпускання остаточні лише тоді, коли всі ноти пройдено.
+   */
+  const pushNotes = (out: MidiEv[], list: Played[], c: number, preset: number, keys?: { key: number; velocity: number; on: number; off: MidiEv }[]) => {
     const last = new Map<number, { on: number; off: MidiEv }>()
     /** Ноти попередньої миті вступу на каналі й поточної (для щілини язика). */
     let before: { pl: Played; off: MidiEv }[] = []
@@ -2959,11 +2974,25 @@ export function toMidi(input: NotaDoc, opts: MidiOptions = {}): {
       const end = pl.ring ? Math.max(pl.end, Math.min(pl.end + pl.ring, pl.restAt ?? Infinity)) : pl.end
       const off: MidiEv = { tick: Math.max(on + 1, end), order: 5, bytes: [0x80 | c, pl.pitch & 0x7f, 0] }
       out.push(off)
+      keys?.push({ key: pl.pitch, velocity: v, on, off })
       last.set(pl.pitch, { on, off })
       current.push({ pl, off })
     }
   }
   const live: LiveLine[] = []
+  const useMechanics = useTech && (opts.mechanics ?? true) && opts.humanize !== false
+  /** Педалі партії — одним переліком, як вони йдуть у MIDI (нижче): права — з нот або «сама», середня — з нот. */
+  const pedalMoves = (part: number): PedalMove[] => {
+    const out: PedalMove[] = []
+    for (const pd of autoPedals.get(part) ?? []) out.push({ tick: pd.tick, cc: 64, down: pd.kind === "d" })
+    for (const pd of pedals2) if (pd.part === part && pd.cc === 66) out.push({ tick: pd.tick, cc: 66, down: pd.down })
+    for (const pd of pedals) {
+      if (pd.part !== part) continue
+      if (pd.kind !== "d") out.push({ tick: pd.tick, cc: 64, down: false })
+      if (pd.kind !== "u") out.push({ tick: pd.kind === "c" ? pd.tick + Math.round(PPQ / 16) : pd.tick, cc: 64, down: true })
+    }
+    return out
+  }
   for (const line of lines) {
     const own = notes.filter((n) => n.line === line)
     // Гучність і місце в стерео партії з нот (NotaPart.volume / pan; Guitar Pro зводить доріжки сам): гучність
@@ -3109,9 +3138,42 @@ export function toMidi(input: NotaDoc, opts: MidiOptions = {}): {
       }
     }
     for (const pl of own) if (pl.lyric) evs.push({ tick: pl.start, order: 5, bytes: meta(0x05, textBytes(pl.lyric.replace(/[-_\u2010]$/, ""))) })
+    // Механіка клавішних — за вже зіграними клавішами цього рядка.
+    const mechanics = useMechanics && !line.kit ? KEY_MECHANICS[line.program] : undefined
+    const keys: { key: number; velocity: number; on: number; off: MidiEv }[] = []
     // Нота двійника — на його каналі (слова лишаються тут: на основній доріжці рядка); нота з прийомом — на своєму.
-    pushNotes(evs, played.filter((pl) => !(twinCh >= 0 && glide.has(pl)) && !pl.tech), ch, line.kit ? -1 : line.program)
+    pushNotes(evs, played.filter((pl) => !(twinCh >= 0 && glide.has(pl)) && !pl.tech), ch, line.kit ? -1 : line.program, mechanics && keys)
     tracks.push(trackChunk(evs))
+    if (mechanics) {
+      // Педаль рояля одна на обидві руки, і її шум — раз на партію: на першому рядку, що має його запис.
+      const first = lines.find((l) => l.part === line.part && !l.kit && !l.chords && KEY_MECHANICS[l.program]?.pedal) === line
+      const struck: Struck[] = keys.map((k) => ({ ...k, off: k.off.tick }))
+      const sounds = mechanicsSounds(mechanics, struck, pedalMoves(line.part), toSec, first)
+      // Остання подія рядка: педаль, якої так і не відпустили, шумить доти — і твір через неї не довшає.
+      const lastTick = evs.reduce((t, e) => Math.max(t, e.tick), 0)
+      for (const { channel: full, program } of mechanicsChannels(line, line.program)) {
+        const mine = sounds.filter((s) => s.program === program)
+        if (!mine.length) continue
+        const c = full & 15
+        const mev: MidiEv[] = []
+        mev.push({ tick: 0, order: -1, bytes: meta(0x21, [full >> 4]) })
+        mev.push({ tick: 0, order: 0, bytes: meta(0x03, textBytes(`${line.label} (механіка)`)) })
+        mev.push({ tick: 0, order: 1, bytes: [0xb0 | c, 0, bankOfProgram(program)] })
+        mev.push({ tick: 0, order: 1, bytes: [0xc0 | c, baseProgram(program) & 0x7f] })
+        mev.push({ tick: 0, order: 2, bytes: [0xb0 | c, 7, volume] })
+        mev.push({ tick: 0, order: 3, bytes: [0xb0 | c, 10, linePan] })
+        mev.push({ tick: 0, order: 4, bytes: [0xb0 | c, 91, 48] })
+        for (const s of mine) {
+          // На тік раніше за саме відпускання (1–3 мс): на останньому тіку твору синтезатор обробляє лише першу подію й
+          // спиняється, і після кінцевого акорду клавіш і педалі не було б чути.
+          const at = Math.max(0, s.tick - 1)
+          mev.push({ tick: at, order: 10, bytes: [0x90 | c, s.key & 0x7f, s.velocity] })
+          // Відпускання — в ту саму мить: запис дограє сам (у зон банку довге згасання), а п'єса не довшає.
+          mev.push({ tick: s.until === undefined ? at : Math.max(at, Math.min(s.until, lastTick)), order: 11, bytes: [0x80 | c, s.key & 0x7f, 0] })
+        }
+        tracks.push(trackChunk(mev))
+      }
+    }
     if (twinTrack) tracks.push(twinTrack)
     for (const [tech, list] of byTech) {
       const full = line.techChannels?.[tech]

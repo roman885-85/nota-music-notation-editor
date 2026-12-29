@@ -1,4 +1,5 @@
 import type { NotaDoc, NotaPart, StaffDef } from "./types"
+import { mechanicsChannels } from "./key-mechanics"
 import { BASS_CLARINET, NOTES_OFFSET, isNotesVariant, livePack, notesProgram, notesVariant, packVersion } from "./live/packs"
 
 /**
@@ -208,6 +209,13 @@ export const NOTA_OVERLAYS: { program: number; url: string; bank?: number }[] = 
   // варіантом 7000 (банк 7 того самого файла).
   { program: 0, url: "/soundfonts/nota-piano-v3.sf3" },
   { program: 7000, url: "/soundfonts/nota-piano-v3.sf3" },
+  // Механіка клавішних (29.12): клавіша падає на місце, струна відгукується під демпфером, педаль — записи тих самих
+  // інструментів; що, коли й наскільки гучно — lib/nota/key-mechanics.ts (номери — KeyMechanics.file). Окремими файлами:
+  // великі банки нот не перевидаються, і без цих файлів інструмент грає, як грав. tools/sound/real/keymech.py.
+  { program: 25000, url: "/soundfonts/nota-piano-mech-v1.sf3" },
+  { program: 27000, url: "/soundfonts/nota-piano-upright-mech-v1.sf3" },
+  { program: 28000, url: "/soundfonts/nota-piano-kawai-mech-v1.sf3" },
+  { program: 25006, url: "/soundfonts/nota-harpsichord-mech-v1.sf3" },
   // Хор із співаків VocalSet (nota-choir-aah-v1, nota-choir-ooh-v1; tools/soundfont/vocalset_choir.mjs)
   // ВИМКНЕНО 29.09: власник — «новий хор не має нічого спільного зі звучанням хору, старий хоч
   // якось схожий — критична регресія». 3–4 окремі голоси з гам — не хор.
@@ -886,11 +894,17 @@ export type LineChannel = {
   kit?: boolean
   /** Струна гітари: пресет міняють події посеред нот (приглушення долонею, флажолет, відкрита струна — midi.ts guitarTracks). */
   switches?: boolean
+  /**
+   * Механіка клавішних (key-mechanics.ts): без її файла інструмент грає, як і грав, — тож гра на нього не чекає й не просить
+   * його завантажити. Але поки файла немає, канал має мовчати: синтезатор узяв би замість нього звичайний рояль.
+   */
+  optional?: boolean
 }
 
 /**
  * Усі канали рядка з пресетами інструмента `program` (вибір мікшера; «окремі ноти» — теж): сам рядок, струни гітари,
- * легато-двійник, прийоми гри. Один перелік для гри (applyMix), запису у файл і перевірок (tools/sound/live/doctest.ts).
+ * легато-двійник, прийоми гри, механіка клавішних. Один перелік для гри (applyMix), запису у файл і перевірок
+ * (tools/sound/live/doctest.ts).
  * До 27.12 запис у файл складав свій — без програми самої гітари: її файл не довантажувався, і струни у WAV/MP3 грав
  * загальний банк, хоч у програмі грали записи (знайдено звіркою звуку програми з розрахунком, appcmp.py).
  */
@@ -905,9 +919,12 @@ export function lineChannels(
   const strings = guitarChannelPrograms(line, own).map((g): LineChannel => ({ ...g, file: own, switches: true }))
   const twin: LineChannel[] = line.twinChannel === undefined ? [] : [{ channel: line.twinChannel, program: LEGATO_TWIN[own] ?? own, file: own }]
   // Прийом — пресет того самого файла (22040) або окремий інструмент зі своїм (піцикато оркестру — 45, контрабаса — 32).
-  const techs = techniqueChannelPrograms(line, own).map((g): LineChannel => ({ ...g, file: bankOfProgram(g.program) === 0 ? g.program : own }))
+  const mechanics = mechanicsChannels(line, own).map((g): LineChannel => ({ ...g, optional: true }))
+  const techs = techniqueChannelPrograms(line, own)
+    .filter((g) => !mechanics.some((m) => m.channel === g.channel))
+    .map((g): LineChannel => ({ ...g, file: bankOfProgram(g.program) === 0 ? g.program : own }))
   // Перша струна — на каналі самого рядка.
-  return [...(strings.some((g) => g.channel === line.channel) ? [] : [main]), ...strings, ...twin, ...techs]
+  return [...(strings.some((g) => g.channel === line.channel) ? [] : [main]), ...strings, ...twin, ...techs, ...mechanics]
 }
 
 export const CHOIR_SECTION_SOUNDS: { program: number; label: string; group: string }[] = [

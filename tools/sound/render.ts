@@ -12,6 +12,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { toMidi, type MidiOptions } from "@/lib/nota/midi"
 import { NOTA_OVERLAYS, LEGATO_TWIN, kitOverlayProgram } from "@/lib/nota/instruments"
+import { KEY_MECHANICS } from "@/lib/nota/key-mechanics"
 import { parseNota } from "@/lib/nota/nota-json"
 import { SpessaSynthProcessor, SpessaSynthSequencer, BasicMIDI, SoundBankLoader } from "spessasynth_core"
 
@@ -56,6 +57,7 @@ async function render(keep: (l: Line) => boolean, file: string) {
     }
     programs.add(l.program)
     if (LEGATO_TWIN[l.program] !== undefined) programs.add(LEGATO_TWIN[l.program])
+    if (KEY_MECHANICS[l.program]) programs.add(KEY_MECHANICS[l.program].file)
   }
   const used: string[] = []
   for (const o of NOTA_OVERLAYS as { program: number; url: string; bank?: number }[]) {

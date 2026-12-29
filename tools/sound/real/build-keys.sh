@@ -2,7 +2,7 @@
 # Роялі, піаніно, арфа, вібрафон, дзвіночки й дзвони зі справжніх записів, як вони є (26–27.12; власник: «используй высококачественные семплы настоящих
 # инструментов… никаких исскуственных ситнтезирований», «фортепиано, рояль, пианино… (все инструменты)»).
 #
-#   sh tools/sound/real/build-keys.sh [piano|upright|kawai|harp|vibes|glock|bells|all]   (з кореня сховища; OUT=тека — зібрати туди)
+#   sh tools/sound/real/build-keys.sh [piano|upright|kawai|harp|vibes|glock|bells|mech|all]   (з кореня сховища; OUT=тека — зібрати туди)
 #
 # Що було (v2): рояль Salamander — 5 шарів сили удару з 16, кожну ноту вкорочено до 6 с (бас, що дзвенить 18–20 с,
 # обривався при −20 дБ); «світле фортепіано» — той самий рояль з еквалайзером; піаніно Yamaha — 14 записаних нот на всю
@@ -18,6 +18,8 @@
 #                           програми 11, 3011; м'які палички (2011) — VCSL, як були;
 #   nota-glockenspiel-v2  — дзвіночки (University of Iowa MIS): 41 пластина, дві сили (було 6 пластин, одна сила, 2,5 с);
 #   nota-bells-v2         — дзвони (VCSL Tubular Bells 2, CC0): 11 труб, дві сили, до 16 с (було 4 труби, одна сила, 6 с).
+#   nota-…-mech-v1        — механіка рояля, піаніно Knight, рояля Kawai і клавесина (29.12): клавіша падає на місце, струна
+#                           відгукується під демпфером, педаль; зводиться за готовими банками нот, тож — після них (keymech.py).
 # Гучність: одне число на запис; баланс регістрів — як у рояля v2, до якого слухач звик (звірено level.ts).
 # Попередні записи v2 — варіантами в тих самих файлах, байт у байт (tools/sound/rebank.ts): рояль — банк 7 (7000),
 # світле фортепіано — банк 7 (7001), піаніно Yamaha — банк 5 (5000), Kawai — банк 6 (6000), арфа — банк 7 (7046);
@@ -59,5 +61,15 @@ case "${1:-all}" in
     new:0:9 nota-glockenspiel-v1.sf3:0:9=7 ;;
   bells) one bells mallets.py "$S/vcsl-src/Idiophones/Struck Idiophones/Tubular Bells 2" nota-bells-v2 "Nota — дзвони v2" \
     new:0:14 nota-bells-v1.sf3:0:14=7 ;;
-  all) for k in piano upright kawai harp vibes glock bells; do sh "$0" $k; done ;;
+  mech)
+    mech() { # набір файл_sfz назва_файла
+      "$P" -I "$R/keymech.py" "$1" "$2" "$B/$1-mech-wav" "$B/$1-mech.json"
+      bank "$B/$1-mech.json" "$O/$3.sf3"
+      find "$B/$1-mech-wav" -name '*.wav' -delete
+    }
+    mech salamander "$S/src/salamander/SalamanderGrandPiano-SFZ+FLAC-V3+20200602/SalamanderGrandPiano-V3+20200602.sfz" nota-piano-mech-v1
+    mech knight "$V/Zithers/Upright Piano, Knight.sfz" nota-piano-upright-mech-v1
+    mech kawai "$V/Zithers/Grand Piano, Kawai.sfz" nota-piano-kawai-mech-v1
+    mech harpsichord "$V/Zithers/Harpsichord, Flemish - Full.sfz" nota-harpsichord-mech-v1 ;;
+  all) for k in piano upright kawai harp vibes glock bells mech; do sh "$0" $k; done ;;
 esac

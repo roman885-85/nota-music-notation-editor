@@ -8,6 +8,7 @@
 //   - нота з прийомом у самому записі (tech: "pizz", "trem", "mute") — пресетом прийому;
 //   - гітара: нота зі струною (s 1–6) — пресетом своєї струни, приглушена долонею (pm) — приглушеним (GUITAR_STRINGS);
 //   - випередження атаки (lib/nota/onset-lead.ts): нота береться раніше на розгін свого запису, не більше 120 мс.
+//   - механіка клавішних (key-mechanics.ts): стук клавіші, відгук струни під демпфером, педаль; без неї — "mech": false;
 //   - «дихання» фрази (CC 11) смичковим, духовим, голосам і міхам, вібрато колесом модуляції (CC 1) духовим і
 //     саксофонам, записане вібрато (прийом vib/vibleg) на витриманих нотах — тими самими функціями, що в програвачі
 //     (lib/nota/midi.ts: swells, vibratos), ніби кожна нота — під лігою («viewer» грає легато за CONNECTED_PLAY).
@@ -34,6 +35,7 @@ import {
 import { onsetLeadMs } from "@/lib/nota/onset-lead"
 import { PPQ, VIBRATO, articulationOf, breathes, swells, tongueGapMs, vibratos } from "@/lib/nota/midi"
 import { RECORDED_VIBRATO_MIN } from "@/lib/nota/instruments"
+import { KEY_MECHANICS, mechanicsSounds } from "@/lib/nota/key-mechanics"
 import { SpessaSynthProcessor, SoundBankLoader } from "spessasynth_core"
 
 const SR = 48000
@@ -49,6 +51,8 @@ type Job = {
   tail?: number
   /** Права педаль: [с, положення 0…127] — як записав рояль піаніста (MAESTRO). */
   pedal?: [number, number][]
+  /** false — без механіки клавішних (порівняння). */
+  mech?: boolean
   /**
    * Язик духових (articulationOf — «tongue»), як у програвачі з нотами без знаків: "new" — щілина TONGUE_GAP_MS (з 15.12),
    * "old" — як до 15.12 (до 30 мс, не більше 10 % ноти); "on" — щілина TONGUE_GAP_MS до вступу наступної ноти (з її
@@ -153,7 +157,8 @@ async function render(job: Job) {
   const synth = new SpessaSynthProcessor(SR, { enableEventSystem: false })
   synth.soundBankManager.addSoundBank(load("public/soundfonts/nota-gm-v1.sf3"), "main")
   // Записи для всіх пресетів, що звучатимуть (прийоми, струни й двійник здебільшого лежать у файлі самого інструмента).
-  const wanted = new Set<number>(kit ? [kitOverlayProgram(job.program)] : [job.program, ...presetOf])
+  const mechanics = !kit && !gm && job.mech !== false ? KEY_MECHANICS[job.program] : undefined
+  const wanted = new Set<number>(kit ? [kitOverlayProgram(job.program)] : [job.program, ...presetOf, ...(mechanics ? [mechanics.file] : [])])
   for (const o of NOTA_OVERLAYS as { program: number; url: string; bank?: number }[]) {
     if (gm || !wanted.has(o.program)) continue
     const id = o.bank ? `${o.url}@${o.bank}` : o.url
@@ -194,6 +199,8 @@ async function render(job: Job) {
   type Ev = { at: number; on: boolean; ch: number; key: number; vel: number }
   const evs: Ev[] = []
   const lastOff = new Map<string, { on: number; off: Ev }>()
+  /** Зіграні ноти — за порядком notes (відпускання остаточні, коли пройдено всі). */
+  const struckAt: { on: Ev; off: Ev }[] = []
   notes.forEach((n, i) => {
     const preset = presetOf[i]
     const ch = channelOf(preset)
@@ -206,7 +213,8 @@ async function render(job: Job) {
     // нота гула б до кінця. Унісон (та сама клавіша в ту саму мить) — лишається як був. До 26.12 тут цього не було:
     // у записі з унісоном нота зависала, і «вухо» занижувало оцінку нашого звуку.
     if (prev && prev.on < on && prev.off.at >= on) prev.off.at = Math.max(prev.on + 0.001, on - 0.001)
-    evs.push({ at: on, on: true, ch, key: n.p, vel: v })
+    const press: Ev = { at: on, on: true, ch, key: n.p, vel: v }
+    evs.push(press)
     let endAt = n.t + n.d
     if (job.x?.gapMs) {
       const next = notes.slice(i + 1).find((m) => m.t > n.t + 0.01)
@@ -222,6 +230,7 @@ async function render(job: Job) {
     }
     const off: Ev = { at: Math.max(on + 0.005, endAt), on: false, ch, key: n.p, vel: 0 }
     evs.push(off)
+    struckAt.push({ on: press, off })
     lastOff.set(k, { on, off })
   })
   // Дихання фрази й вібрато програвача — на всіх каналах інструмента (основний, двійник, прийоми), як у toMidi.
@@ -381,6 +390,18 @@ async function render(job: Job) {
     pbs.sort((a, b) => a.at - b.at)
   }
   for (const [at, value] of job.pedal ?? []) for (const ch of channels.values()) ccs.push({ at, ch, cc: 64, value })
+  if (mechanics) {
+    // Ті самі правила, що в toMidi, лише час — у мікросекундах замість тіків.
+    const US = 1e6
+    const struck = notes.map((n, i) => ({ key: n.p, velocity: Math.max(1, Math.min(127, Math.round(n.v))), ...struckAt[i] }))
+    const moves = (job.pedal ?? []).map(([at, value]) => ({ tick: at * US, cc: 64 as const, down: value >= 64 }))
+    const sounds = mechanicsSounds(mechanics, struck.map((s) => ({ key: s.key, velocity: s.velocity, on: s.on.at * US, off: s.off.at * US })), moves, (t) => t / US, true)
+    for (const s of sounds) {
+      const ch = channelOf(s.program)
+      const at = s.tick / US
+      evs.push({ at, on: true, ch, key: s.key, vel: s.velocity }, { at: s.until === undefined ? at + 0.001 : Math.min(s.until / US, 1e6), on: false, ch, key: s.key, vel: 0 })
+    }
+  }
   evs.sort((a, b) => a.at - b.at || Number(a.on) - Number(b.on))
   ccs.sort((a, b) => a.at - b.at)
   const end = notes.reduce((m, n) => Math.max(m, n.t + n.d), 0) + (job.tail ?? 2.5)

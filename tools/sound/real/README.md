@@ -12,6 +12,7 @@
 |---|---|
 | `bank.ts` | Банк .sf3 із записів за розміткою JSON (записи, корінь, підстроювання, зони клавіш і сил, гучність зони). Звук не змінює: лише стискає Vorbis. |
 | `build-keys.sh` | Роялі, піаніно й арфа: `nota-piano-v3`, `nota-piano-upright-v3`, `nota-piano-kawai-v3`, `nota-harp-v3`; вібрафон, дзвіночки й дзвони: `nota-vibraphone-v2`, `nota-glockenspiel-v2`, `nota-bells-v2`. |
+| `keymech.py` | Механіка клавішних — що чути, коли клавішу відпускають: `nota-piano-mech-v1`, `nota-piano-upright-mech-v1`, `nota-piano-kawai-mech-v1`, `nota-harpsichord-mech-v1` (`build-keys.sh mech`, після банків нот: гучність — за ними). |
 | `piano.py`, `plucked.py` | Розмітка для `bank.ts`: початок ноти (4 мс до удару), кінець (−45 дБ від найгучнішої миті, не довше 18 с / 12 с), гучність запису, строй. |
 | `mallets.py` | Розмітка вібрафона, дзвіночків і дзвонів: удар із запису гами, цілком, без петлі. |
 | `build-pizz.sh`, `pizz.py` | Піцикато скрипки, альта, віолончелі (банк 22 файлів v8) і контрабас щипком `nota-contrabass-pizz-v4`. |
@@ -23,7 +24,7 @@
 | `note.ts`, `presets.ts`, `zones.ts` | Послухати чи поміряти одну ноту банку; перелік пресетів; зони пресета числами. |
 | `common.py` | Читання, гучність «як чути» (зважування К), висота ноти. |
 
-Запуск — із кореня сховища: `sh tools/sound/real/build-keys.sh [piano|upright|kawai|harp|vibes|glock|bells|all]`,
+Запуск — із кореня сховища: `sh tools/sound/real/build-keys.sh [piano|upright|kawai|harp|vibes|glock|bells|mech|all]`,
 `sh tools/sound/real/build-pizz.sh [bass|cello|viola|violin|all]` (перед `tools/sound/live/build.sh`: звідти він бере піцикато),
 `sh tools/sound/real/build-guitars.sh [drive|clean|muted|all]` (`OUT=тека` — зібрати не в `public/soundfonts`,
 `REDO=1` — перерахувати проміжне). Python — `~/Documents/nota-omr/earenv/bin/python -I`; джерела записів —
@@ -44,6 +45,11 @@
 - **Піаніно Knight (2000)** — VCSL (CC0). Дві записані сили удару, і між ними 12–17 дБ верхів: межу поставлено
   нижче звичайних сил (57|58), щоб тембр не стрибав посеред фрази.
 - **Арфа (46)** — концертна арфа VCSL (CC0): дві сили щипка.
+- **Механіка клавішних** (`keymech.py`, `nota-…-mech-v1`) — що чути, коли клавішу відпускають: стук кожної з 88 клавіш
+  рояля, відгук струн під демпфером, педаль; у піаніно Knight, рояля Kawai й клавесина — їхні записи відпускання. У SF2
+  «звуку відпускання» немає, тому програвач пише їх у свої доріжки окремими короткими нотами (`lib/nota/key-mechanics.ts`:
+  коли, з якою силою, що робить педаль); файла немає — рояль грає, як грав. Заміри — `tools/sound/ear/README.md`,
+  «Клавішні»; перевірка в програмі — `cd desktop && npm run build && node scripts/keys-check.mjs`.
 - Попередні v2 — у тих самих файлах, байт у байт (`tools/sound/rebank.ts`): 7000, 7001, 5000 (піаніно Yamaha), 6000,
   7046.
 

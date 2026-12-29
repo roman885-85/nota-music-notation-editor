@@ -34,6 +34,14 @@
 - Попередні звуки — у списку поруч, з позначкою «окремі ноти (попередній звук)». Нейлонова гітара, овердрайв і дисторшн
   поки що лишаються окремими записаними нотами.
 
+### Рояль, піаніно, клавесин
+
+- **Чути, як клавішу відпускають**: клавіша падає на місце, струна відгукується під демпфером, педаль рояля й піаніно
+  піднімає й опускає демпфери. Досі нота просто зникала. Це записи тих самих інструментів, а не штучний звук; вони
+  завантажуються разом з інструментом (рояль, піаніно Knight, рояль Kawai, клавесин — ще по 1–3 МБ).
+- **Кінцевий акорд дозвучує до кінця**: програвач спинявся на мить раніше, ніж його відпускали.
+- Попередні звуки клавішних — у списку поруч і грають, як грали. Орган, фісгармонія, акордеон і баян поки що ті самі.
+
 ### Скани й фото нот
 
 - **Ноти й слова розпізнає ваш комп'ютер**, а не сайт церкви: працює і без інтернету, на Windows і на Mac. Перед першим
@@ -61,6 +69,8 @@
 
 - «Грати» в нотах, де ще немає жодної ноти, більше не зависає.
 - Другий файл, відкритий, доки перший ще читається, стає замість нього, а не поверх.
+- Збережений файл MIDI має лише самі партії: раніше прийоми гри (піцикато, сурдина) йшли в нього окремими каналами, і
+  інша програма могла зіграти їх не тим інструментом.
 
 ### Оновлення з 1.0.35 і раніших
 
@@ -83,6 +93,9 @@ the Add-ons window, without a new version of the program.
   from strokes musicians played in real performances — several strings in one movement, finger noise, damping and natural
   decay. Chord symbols are played by the live guitar the way guitarists do it: bass on the strong beat, chord on the weak
   one. The previous sounds are still in the list.
+- **Grand piano, upright piano and harpsichord** are now heard when the keys are released, too: the key falling back, the
+  strings answering under the dampers, the sustain pedal. These are recordings of the same instruments. The final chord
+  now rings to its end.
 - **Scans and photos of music are read on your computer**, not on the website: notes and lyrics, on Windows and Mac, also
   offline. Before the first scan Nota offers to download the add-on (80 MB). A page takes about 10 seconds, 20 without a
   suitable graphics card. Lyrics are more accurate: 0.4 % wrong letters instead of 5 % on 52 songs. Orchestral scores of
@@ -92,7 +105,8 @@ the Add-ons window, without a new version of the program.
   34-staff orchestral score used to block the window for up to a second at a time, now for 0.12 s at most; the first
   systems appear in 3 seconds.
 - After an edit only the changed system is redrawn; while zooming, the previous notes stay on screen.
-- Fixed: Play in a score without any notes no longer hangs.
+- Fixed: Play in a score without any notes no longer hangs; an exported MIDI file contains only the parts themselves,
+  without separate channels for playing techniques.
 - **Updating from 1.0.35:** the Add-ons window opens by itself, because the recordings that were inside 1.0.35 have to be
   downloaded, only those you need. Sounds downloaded as add-ons in earlier versions keep working.
 

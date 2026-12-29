@@ -123,17 +123,22 @@
     "en": "Grand piano and bright piano"
    },
    "purpose": {
-    "uk": "Yamaha C5 (Salamander Grand Piano): дев'ять сил удару, кожна нота звучить стільки, скільки звучала струна.",
-    "ru": "Yamaha C5 (Salamander Grand Piano): девять сил удара, каждая нота звучит столько, сколько звучала струна.",
-    "en": "Yamaha C5 (Salamander Grand Piano): nine velocity layers, every note rings as long as the string did."
+    "uk": "Yamaha C5 (Salamander Grand Piano): дев'ять сил удару, кожна нота звучить стільки, скільки звучала струна. Чути й сам рояль: як вертається клавіша, відгукується струна під демпфером і ходить педаль.",
+    "ru": "Yamaha C5 (Salamander Grand Piano): девять сил удара, каждая нота звучит столько, сколько звучала струна. Слышен и сам рояль: как возвращается клавиша, отзывается струна под демпфером и ходит педаль.",
+    "en": "Yamaha C5 (Salamander Grand Piano): nine velocity layers, every note rings as long as the string did. You also hear the piano itself: keys returning, strings answering under the dampers, the pedal moving."
    },
-   "date": "2026-12-26",
+   "date": "2026-12-29",
    "credit": "Salamander Grand Piano V3 (Alexander Holm) — CC BY 3.0",
    "files": [
     {
      "name": "nota-piano-v3.sf3",
      "size": 68510654,
      "sha256": "6d9da32e7b2c192b92a64179e444156a788ff3512d4dc87fd233890f41496fcd"
+    },
+    {
+     "name": "nota-piano-mech-v1.sf3",
+     "size": 2400382,
+     "sha256": "7a803d7e2e0b8e27fc9f07db65b508fc7392fb2f2293fd60dabba1ff8117a307"
     }
    ],
    "overlays": [
@@ -152,6 +157,10 @@
     {
      "program": 7000,
      "file": "nota-piano-v3.sf3"
+    },
+    {
+     "program": 25000,
+     "file": "nota-piano-mech-v1.sf3"
     }
    ]
   },
@@ -164,17 +173,22 @@
     "en": "Kawai grand"
    },
    "purpose": {
-    "uk": "М'якший концертний рояль (Versilian Community Sample Library), записи цілком.",
-    "ru": "Более мягкий концертный рояль (Versilian Community Sample Library), записи целиком.",
-    "en": "A softer concert grand (Versilian Community Sample Library), full-length recordings."
+    "uk": "М'якший концертний рояль (Versilian Community Sample Library), записи цілком — і звук клавіші та струни, коли її відпускають.",
+    "ru": "Более мягкий концертный рояль (Versilian Community Sample Library), записи целиком — и звук клавиши и струны, когда её отпускают.",
+    "en": "A softer concert grand (Versilian Community Sample Library), full-length recordings, with the sound of keys and strings being released."
    },
-   "date": "2026-12-26",
+   "date": "2026-12-29",
    "credit": "Versilian Community Sample Library (Versilian Studios) — CC0 1.0",
    "files": [
     {
      "name": "nota-piano-kawai-v3.sf3",
      "size": 25781738,
      "sha256": "fdba3cfc095c8c2cc329146bb2cde332befd0c1b706dc6931de8a525b659aba0"
+    },
+    {
+     "name": "nota-piano-kawai-mech-v1.sf3",
+     "size": 1762174,
+     "sha256": "498ee2179900f240b1b08904f591c171d25d949fd00d96f7c0b94fde0ddd0511"
     }
    ],
    "overlays": [
@@ -185,6 +199,10 @@
     {
      "program": 6000,
      "file": "nota-piano-kawai-v3.sf3"
+    },
+    {
+     "program": 28000,
+     "file": "nota-piano-kawai-mech-v1.sf3"
     }
    ]
   },
@@ -197,17 +215,22 @@
     "en": "Upright piano"
    },
    "purpose": {
-    "uk": "Піаніно Knight: 45 записаних нот, струна тане сама (Versilian Community Sample Library).",
-    "ru": "Пианино Knight: 45 записанных нот, струна затухает сама (Versilian Community Sample Library).",
-    "en": "A Knight upright: 45 recorded notes with natural decay (Versilian Community Sample Library)."
+    "uk": "Піаніно Knight: 45 записаних нот, струна тане сама; чути, як вертаються клавіші й ходить педаль (Versilian Community Sample Library).",
+    "ru": "Пианино Knight: 45 записанных нот, струна затухает сама; слышно, как возвращаются клавиши и ходит педаль (Versilian Community Sample Library).",
+    "en": "A Knight upright: 45 recorded notes with natural decay, the keys returning and the pedal moving (Versilian Community Sample Library)."
    },
-   "date": "2026-12-26",
+   "date": "2026-12-29",
    "credit": "Versilian Community Sample Library (Versilian Studios) — CC0 1.0",
    "files": [
     {
      "name": "nota-piano-upright-v3.sf3",
      "size": 16436190,
      "sha256": "6c56f3c544d21d8c60346a2e55f3c07cb172ef741f9c229b2c4f6e3dee6d390a"
+    },
+    {
+     "name": "nota-piano-upright-mech-v1.sf3",
+     "size": 3429298,
+     "sha256": "54fb742689649d40d00a36b3f8acee6b7ff21166e5c2d0526519b9d1d7570c80"
     }
    ],
    "overlays": [
@@ -218,6 +241,10 @@
     {
      "program": 5000,
      "file": "nota-piano-upright-v3.sf3"
+    },
+    {
+     "program": 27000,
+     "file": "nota-piano-upright-mech-v1.sf3"
     }
    ]
   },
@@ -288,17 +315,22 @@
     "en": "Harpsichord"
    },
    "purpose": {
-    "uk": "Три звучання: регістр 8′, регістр 4′ і обидва разом (Versilian Community Sample Library).",
-    "ru": "Три звучания: регистр 8′, регистр 4′ и оба вместе (Versilian Community Sample Library).",
-    "en": "Three sounds: the 8′ stop, the 4′ stop and both together (Versilian Community Sample Library)."
+    "uk": "Три звучання: регістр 8′, регістр 4′ і обидва разом; чути, як стрибунці вертаються повз струни (Versilian Community Sample Library).",
+    "ru": "Три звучания: регистр 8′, регистр 4′ и оба вместе; слышно, как прыгунки возвращаются мимо струн (Versilian Community Sample Library).",
+    "en": "Three sounds: the 8′ stop, the 4′ stop and both together, with the jacks falling back past the strings (Versilian Community Sample Library)."
    },
-   "date": "2026-10-04",
+   "date": "2026-12-29",
    "credit": "Versilian Community Sample Library (Versilian Studios) — CC0 1.0",
    "files": [
     {
      "name": "nota-harpsichord-v1.sf3",
      "size": 3582026,
      "sha256": "3e76e4b3cc48c62d9ef267efa9af4939f4ca5858b08d190a9caeb01c1a1a01dc"
+    },
+    {
+     "name": "nota-harpsichord-mech-v1.sf3",
+     "size": 1145440,
+     "sha256": "63114ad057b9b480c7fd8f3644e9b4dd90249485796ee9690dc78cb3e58e385a"
     }
    ],
    "overlays": [
@@ -313,6 +345,10 @@
     {
      "program": 3006,
      "file": "nota-harpsichord-v1.sf3"
+    },
+    {
+     "program": 25006,
+     "file": "nota-harpsichord-mech-v1.sf3"
     }
    ]
   },

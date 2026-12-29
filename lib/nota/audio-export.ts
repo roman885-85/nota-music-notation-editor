@@ -22,6 +22,7 @@
 import { CHURCH_IR, HALL_AMOUNT, HALL_LOW_CUT, hallImpulse, makePresence } from "@/lib/songbook-synth"
 import { notesInMidi } from "@/lib/nota/bank-part"
 import { NOTA_OVERLAYS, selectProgram, type LineChannel } from "@/lib/nota/instruments"
+import { isMechanics } from "@/lib/nota/key-mechanics"
 import { MAIN, SoundBanks, type BankFile } from "@/lib/nota/sound-banks"
 import type { Target } from "@/lib/nota/live/engine"
 import { renderLive } from "@/lib/nota/live/player"
@@ -123,7 +124,9 @@ export async function renderScore(req: RenderRequest): Promise<Track> {
   for (const c of req.channels) {
     const ch = synth.midiChannels[c.channel]
     if (!ch) continue
-    ch.setSystemParameter("isMuted", c.muted)
+    // Механіка клавішних без свого файла мовчить, як і в грі.
+    const absent = !!c.optional && !overlayFiles([c]).some((f) => sounds.loaded(f, () => notesInMidi(req.midi)))
+    ch.setSystemParameter("isMuted", absent || c.muted)
     ch.setSystemParameter("gain", c.gain)
     selectProgram(synth, c.channel, c.program)
   }
@@ -191,7 +194,7 @@ export async function renderScore(req: RenderRequest): Promise<Track> {
 /** Банки справжніх інструментів для тих програм, що звучать (мовчазні партії не качаємо); bank — зсув банку. */
 function overlayFiles(channels: ChannelMix[]): BankFile[] {
   const wanted = new Set(channels.filter((c) => !c.muted).map((c) => c.file))
-  return NOTA_OVERLAYS.filter((o) => wanted.has(o.program))
+  return NOTA_OVERLAYS.filter((o) => wanted.has(o.program)).map((o) => (isMechanics(o.program) ? { ...o, optional: true } : o))
 }
 
 async function fetchBinary(url: string): Promise<ArrayBuffer> {
