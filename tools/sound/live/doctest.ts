@@ -6,6 +6,8 @@
 // <вихід>-mix.f32 — разом; із --old ще <вихід>-old.f32 — уся партитура синтезатором (як було до живих нот).
 // --only 40 — лише рядки з цією програмою (звірка гучності живого рядка з рядком банку: ті самі ноти, той самий мікшер);
 // --line 4 — лише рядок із цим номером (як їх друкує coverage.ts). Поправка гучності пакета — calib.py.
+// --pack 25=/шлях/пакет.nlp[,дБ] — пакет, якого ще немає в таблиці (packs.ts): проба нового запису до його появи в програмі.
+// --pluck succ=4,rec=1 — інші ціни вибору щипкових (PLUCK у lib/nota/live/pluck.ts): проба, як вони міняють звук.
 import { readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { OpusDecoder } from "opus-decoder"
@@ -13,9 +15,10 @@ import { BasicMIDI, BasicSoundBank, SoundBankLoader, SpessaSynthProcessor, Spess
 import { parseNota } from "@/lib/nota/nota-json"
 import { soundLines, toMidi, type SoundLine } from "@/lib/nota/midi"
 import { NOTA_OVERLAYS, lineChannels, selectProgram } from "@/lib/nota/instruments"
-import { Blocks, Pack, type Decoder } from "@/lib/nota/live/pack"
+import { Blocks, Pack, type Decoder, type PackHead } from "@/lib/nota/live/pack"
 import { LiveScore, type LineSpec } from "@/lib/nota/live/score"
-import { lineSource, livePack } from "@/lib/nota/live/packs"
+import { LIVE_PACKS, lineSource, livePack } from "@/lib/nota/live/packs"
+import { PLUCK } from "@/lib/nota/live/pluck"
 import { panGains, volumeGain } from "@/lib/nota/live/level"
 
 const args = process.argv.slice(2)
@@ -30,6 +33,22 @@ const LINE = args.includes("--line") ? Number(opt("--line", "0")) : null
 const SR = Number(opt("--sr", "48000"))
 const repo = process.cwd()
 const pub = join(repo, "public")
+
+const at = (url: string) => (url.startsWith("/live/") || url.startsWith("/soundfonts/") ? join(pub, url) : url)
+args.forEach((a, i) => {
+  if (a !== "--pack") return
+  const [, program, path, gain] = /^(\d+)=(.+?)(?:,(-?[\d.]+))?$/.exec(args[i + 1])!
+  const b = readFileSync(path)
+  const head = JSON.parse(b.subarray(12, 12 + b.readUInt32LE(4)).toString("utf8")) as PackHead
+  const keys = head.units.p as number[]
+  LIVE_PACKS[Number(program)] = { inst: head.inst, url: path, gain: Number(gain ?? 0), lo: keys.reduce((m, p) => Math.min(m, p)), hi: keys.reduce((m, p) => Math.max(m, p)), ...(head.strings ? { strings: true } : {}) }
+})
+
+for (const s of opt("--pluck", "").split(",").filter(Boolean)) {
+  const [k, v] = s.split("=")
+  if (!(k in PLUCK)) throw new Error(`немає такої ціни: ${k}`)
+  ;(PLUCK as Record<string, number>)[k] = Number(v)
+}
 
 const doc = parseNota(readFileSync(docPath, "utf8"))
 // --prog 5=65 — рядкові з цим номером інший інструмент (як вибір у мікшері): перевірити пакет на партії, якої в
@@ -140,7 +159,7 @@ for (const l of live) {
   const lp = livePack(l.program)
   if (!lp) continue
   if (!packs.has(lp.url)) {
-    const b = readFileSync(join(pub, lp.url))
+    const b = readFileSync(at(lp.url))
     packs.set(lp.url, new Pack(new Uint8Array(b.buffer, b.byteOffset, b.byteLength), decoder, blocks, lp.url))
   }
   specs.push({ id: l.line, ...lineSource(lp), voices: l.voices })
@@ -173,7 +192,7 @@ for (let c = a; c < a + N; c += SR) {
 }
 const tEnd = performance.now()
 const voicesN = score.lines.reduce((s, l) => s + l.parts.length, 0)
-const notesN = score.lines.reduce((s, l) => s + l.parts.reduce((q, p) => q + p.notes.length, 0), 0)
+const notesN = score.lines.reduce((s, l) => s + l.parts.reduce((q, p) => q + ("notes" in p ? p.notes.length : p.size), 0), 0)
 console.log(
   `живі: рядків ${score.lines.length}, голосів ${voicesN}, нот ${notesN}; пакети ${(tPlan - tLoad).toFixed(0)} мс, вибір ${(tRender - tPlan).toFixed(0)} мс, ` +
     `звук ${(tEnd - tRender).toFixed(0)} мс на ${(N / SR).toFixed(1)} с (у ${(N / SR / ((tEnd - tRender) / 1000)).toFixed(2)} раза швидше за гру), ` +

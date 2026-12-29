@@ -7,6 +7,7 @@
  */
 import { openParts, type PartFile, type ReadOptions, type Span } from "../parts"
 import { REC_SR, type Room, type Source, type Unit } from "./engine"
+import type { Pluck } from "./pluck"
 
 export type PackHead = {
   inst: string
@@ -23,8 +24,14 @@ export type PackHead = {
   /** Набори записів: звичайний стрій, надбавка до ціни (0 — основний), чиї записи й на яких умовах. */
   grps: Record<string, { tune: number; prior: number; source: string }>
   rooms: [number, number, number, number, number][]
-  recs: { id: string; grp: string; base: number; pre: number; n: number; len: number }[]
+  /** tune, take — лише у щипкових: стрій запису (центи) і номер виконання (записи струн одного виконання). */
+  recs: { id: string; grp: string; base: number; pre: number; n: number; len: number; tune?: number; take?: number }[]
   units: Record<string, (number | null)[]>
+  /** «pluck» — щипкові: ноти струн цілими ударами (pluck.ts; tools/sound/live/guitar_pack.py); немає — engine.ts. */
+  mode?: "pluck"
+  /** Щипкові: чи записано кожну струну окремо і звичайна гучність ноти [струна][струн в ударі − 1], дБ. */
+  strings?: boolean
+  typ?: number[][]
 }
 
 /** Розпаковувач Opus: пакети → відліки (моно, 48 кГц). Стан тягнеться від пакета до пакета. */
@@ -53,8 +60,9 @@ export class Blocks {
   }
 }
 
-/** Пакетів Opus у блоці розпакованого звуку (1 с). */
+/** Пакетів Opus у блоці розпакованого звуку: 1 с; у щипкових 0,5 с — їхні ноти короткі й розкидані по записах. */
 const BLOCK = 50
+const BLOCK_PLUCK = 25
 /** Пакетів у шматку, яким пакет докачується (0,5 с): стільки ж іде на розгін розпаковувача. */
 const PIECE = 25
 /** Стільки пакета читається першим: у цьому — довжина його таблиць, а в менших — і самі таблиці. */
@@ -62,8 +70,13 @@ const HEAD = 256 * 1024
 
 export class Pack implements Source {
   readonly head: PackHead
+  /** Ноти пакета: units — смички, духові, голоси (engine.ts), plucks — щипкові (pluck.ts); одне з двох порожнє. */
   readonly units: Unit[]
+  readonly plucks: Pluck[]
   readonly rooms: Room[]
+  /** Пакетів у блоці й скільки їх розпакувати перед блоком, щоб розпаковувач розігнався. */
+  private readonly block: number
+  private readonly lead: number
   /** Де в файлі лежить кожен пакет Opus кожного запису. */
   private readonly offs: Uint32Array[]
   private readonly data: Uint8Array
@@ -101,11 +114,16 @@ export class Pack implements Source {
       return o
     })
     this.data = bytes
+    const pluck = this.head.mode === "pluck"
+    this.block = pluck ? BLOCK_PLUCK : BLOCK
+    // розгін: розпаковувач сходиться до безперервного розпакування на ~6 дБ за пакет — 25 пакетів дають −139 дБ
+    this.lead = pluck ? this.head.roll : Math.max(this.head.roll, 25)
     const c = this.head.units
     const n = c.p.length
     const num = (k: string, i: number) => c[k][i] as number
-    this.units = new Array(n)
-    for (let i = 0; i < n; i++) {
+    this.units = pluck ? [] : new Array(n)
+    this.plucks = pluck ? this.readPlucks() : []
+    for (let i = 0; i < this.units.length; i++) {
       const rec = num("rec", i)
       const r = this.head.recs[rec]
       const g = this.head.grps[r.grp]
@@ -117,6 +135,21 @@ export class Pack implements Source {
       }
     }
     this.rooms = this.head.rooms.map(([rec, f0, f1, lev, base]) => ({ rec, f0, f1, lev, base }))
+  }
+
+  /** Ноти щипкових: миті в таблиці — мілісекунди (hit) і відстані від удару, гучність — десяті дБ, стрій — центи. */
+  private readPlucks(): Pluck[] {
+    const { recs, units: c } = this.head
+    return c.p.map((p, i) => {
+      const num = (k: string) => c[k][i] as number
+      const r = recs[num("rec")]
+      const hit = num("hit") / 1000
+      return {
+        rec: num("rec"), take: r.take ?? num("rec"), grp: r.grp, str: num("str"), p: p as number, hit, hold: hit + num("hold") / 1000, e: hit + num("e") / 1000, cut: !!num("cut"),
+        g0: hit - num("g0") / 1000, g1: hit + (num("e") + num("g1")) / 1000, lev: num("lev") / 10, base: r.base, tune: num("tune"), tune0: r.tune ?? this.head.tune,
+        slide: num("slide"), pure: num("pure") / 1000, jump: num("jump"), strum: num("strum"), n: num("n"), off: num("off") / 1000, dir: num("dir"),
+      }
+    })
   }
 
   /**
@@ -155,7 +188,7 @@ export class Pack implements Source {
     const r = this.head.recs[rec]
     const a1 = Math.min(Math.max(0, a), r.len)
     const b1 = Math.min(Math.max(a1, b), r.len)
-    return b1 <= a1 ? null : [Math.floor((a1 + r.pre) / frame / BLOCK), Math.floor((b1 - 1 + r.pre) / frame / BLOCK)]
+    return b1 <= a1 ? null : [Math.floor((a1 + r.pre) / frame / this.block), Math.floor((b1 - 1 + r.pre) / frame / this.block)]
   }
 
   /** Шматки, без яких ці відліки не розпакувати: самі блоки й розгін перед першим. */
@@ -166,7 +199,7 @@ export class Pack implements Source {
       const at = this.range(rec, a, b)
       if (!at) continue
       const last = Math.floor((this.head.recs[rec].n - 1) / PIECE)
-      const k = BLOCK / PIECE
+      const k = this.block / PIECE
       for (let p = Math.max(0, at[0] * k - 1); p <= Math.min(last, (at[1] + 1) * k - 1); p++) if (!this.pieces.has(rec * 65536 + p)) out.add(rec * 65536 + p)
     }
     return out
@@ -225,7 +258,8 @@ export class Pack implements Source {
 
   /** Розпакувати блоки b0…b1 запису (ті, яких іще немає): підряд, з розгоном перед першим. */
   private fill(rec: number, b0: number, b1: number): void {
-    const { frame, roll } = this.head
+    const { frame } = this.head
+    const { block } = this
     const r = this.head.recs[rec]
     const offs = this.offs[rec]
     let b = b0
@@ -236,19 +270,18 @@ export class Pack implements Source {
       }
       let last = b
       while (last < b1 && !this.blocks.has(this.key(rec, last + 1))) last++
-      // розгін: розпаковувач сходиться до безперервного розпакування на ~6 дБ за пакет — 25 пакетів дають −139 дБ
-      const from = Math.max(0, b * BLOCK - Math.max(roll, 25))
-      const to = Math.min(r.n, (last + 1) * BLOCK)
+      const from = Math.max(0, b * block - this.lead)
+      const to = Math.min(r.n, (last + 1) * block)
       // пакети, яких у файлі немає (їх не торкається жодна нота), — тиша; розпаковувач після них розганяється наново
-      const out = new Float32Array((to - b * BLOCK) * frame)
+      const out = new Float32Array((to - b * block) * frame)
       let run: Uint8Array[] = []
       let runAt = 0
       const flush = (upTo: number) => {
         if (!run.length) return
         const pcm = this.decoder.decode(run)
-        const skip = Math.max(0, b * BLOCK - runAt) * frame
-        const dst = Math.max(0, runAt - b * BLOCK) * frame
-        out.set(pcm.subarray(skip, Math.min(pcm.length, skip + (upTo - Math.max(runAt, b * BLOCK)) * frame)), dst)
+        const skip = Math.max(0, b * block - runAt) * frame
+        const dst = Math.max(0, runAt - b * block) * frame
+        out.set(pcm.subarray(skip, Math.min(pcm.length, skip + (upTo - Math.max(runAt, b * block)) * frame)), dst)
         run = []
       }
       for (let i = from; i < to; i++) {
@@ -261,8 +294,8 @@ export class Pack implements Source {
       }
       flush(to)
       for (let k = b; k <= last; k++) {
-        const a = (k - b) * BLOCK * frame
-        this.blocks.set(this.key(rec, k), out.slice(a, Math.min(out.length, a + BLOCK * frame)))
+        const a = (k - b) * block * frame
+        this.blocks.set(this.key(rec, k), out.slice(a, Math.min(out.length, a + block * frame)))
       }
       b = last + 1
     }
@@ -283,7 +316,7 @@ export class Pack implements Source {
     b = Math.min(Math.max(a, b), r.len)
     const out = new Float32Array(b - a)
     if (b <= a) return out
-    const size = BLOCK * frame
+    const size = this.block * frame
     // у потоці Opus звук зсунуто на pre відліків
     const s0 = a + r.pre
     const s1 = b + r.pre

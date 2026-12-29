@@ -1,6 +1,7 @@
 {
  "packs": [
   "nota-live-bassclarinet-v1.nlp",
+  "nota-live-bassfinger-v1.nlp",
   "nota-live-bassoon-v1.nlp",
   "nota-live-cello-v1.nlp",
   "nota-live-choir-v1.nlp",
@@ -8,6 +9,9 @@
   "nota-live-doublebass-v1.nlp",
   "nota-live-englishhorn-v1.nlp",
   "nota-live-flute-v1.nlp",
+  "nota-live-guitarclean-v1.nlp",
+  "nota-live-guitarjazz-v1.nlp",
+  "nota-live-guitarsteel-v1.nlp",
   "nota-live-horn-v1.nlp",
   "nota-live-oboe-v1.nlp",
   "nota-live-saxalto-v1.nlp",

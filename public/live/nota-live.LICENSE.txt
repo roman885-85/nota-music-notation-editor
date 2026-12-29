@@ -1,6 +1,6 @@
 nota-live-*.nlp — "live notes" packs for the Nota score player: notes cut from recordings of live performances
 (violin, viola, cello, double bass, flute, oboe, English horn, clarinet, bass clarinet, bassoon, alto and baritone
-saxophone, French horn, trumpet, trombone, tuba, choir, solo voice)
+saxophone, French horn, trumpet, trombone, tuba, choir, solo voice, steel-string guitar, electric guitars, bass guitar)
 
 Sources
 -------
@@ -40,6 +40,32 @@ Sources
    Used for: solo voice — singers "female8" (nota-live-voicefemale-v1.nlp) and "male3" (nota-live-voicemale-v1.nlp),
    scales, arpeggios and long tones on the vowel "a".
 
+5. GuitarSet.
+   Qingyang Xi, Rachel Bittner, Johan Pauwels, Xuzhou Ye, Juan P. Bello. "GuitarSet: A Dataset for Guitar
+   Transcription", Proceedings of the 19th International Society for Music Information Retrieval Conference (ISMIR), 2018.
+   Data: https://doi.org/10.5281/zenodo.3371780
+   License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+   https://creativecommons.org/licenses/by/4.0/
+   Used for: steel-string guitar (nota-live-guitarsteel-v1.nlp), electric guitars (nota-live-guitarclean-v1.nlp and
+   nota-live-guitarjazz-v1.nlp) — the 60 performances of player "00".
+
+6. Guitar-TECHS: An Electric Guitar Dataset Covering Techniques, Musical Excerpts, Chords and Scales Using a Diverse
+   Array of Hardware.
+   Hegel Pedroza, Termeh Taheri, Wallace Abreu, Ryan M. Corey, Iran R. Roman. ICASSP 2025.
+   Data: https://zenodo.org/records/14963133
+   License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+   https://creativecommons.org/licenses/by/4.0/
+   Used for: electric guitars — the frequency response of the guitar amplifiers with a microphone (P3 for the clean
+   guitar, P2 for the jazz guitar), measured from the pairs "direct input — amplifier microphone". No recordings of this
+   dataset are included.
+
+7. AlbumDB: A multitrack dataset of a ten-song album with stereo and immersive 7.1.4 masters.
+   Thomas McKenzie, Eloi Moliner Juanpere, Alec Wright. Proceedings of the AES 160th Convention, 2026.
+   Data: https://doi.org/10.5281/zenodo.19683001
+   License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+   https://creativecommons.org/licenses/by/4.0/
+   Used for: bass guitar (nota-live-bassfinger-v1.nlp) — the raw bass tracks of eight songs.
+
 Changes (made for the Nota score editor — not by the authors of the recordings)
 -------
 - each single-instrument track was cut into notes: the note annotations of the dataset were refined against the audio
@@ -54,7 +80,13 @@ Changes (made for the Nota score editor — not by the authors of the recordings
   whole tone away, shifted by resampling; the solo voice also covers keys farther outside its range), prefers notes
   that follow each other in the original performance, does not repeat the same recorded note for a while, sets the
   level and the length of the note and joins the notes with short crossfades (lib/nota/live/engine.ts).
-  No sound is synthesised.
+  No sound is synthesised;
+- guitars: the microphone recording was divided between the six strings in the proportions shown by the pickup under each
+  string (the six strings add up to the original recording); electric guitars: the pickup signal of each string was passed
+  through the measured response of a real guitar amplifier; bass guitar: notes were located by pitch and attack
+  (tools/sound/live/guitar_stems.py, guitar_amp.py, guitar_units.py, bass_units.py, guitar_pack.py);
+- when a score is played on these instruments, the player takes whole strokes of the guitarist with the same strings and
+  keys, adds missing notes by the same player, keeps the player's own damping and decay (lib/nota/live/pluck.ts).
 
-The packs made from ChoraleBricks, the Choral Singing Dataset and VocalSet are distributed under the same license
+The packs made from ChoraleBricks, the Choral Singing Dataset, VocalSet, GuitarSet and AlbumDB are distributed under the same license
 (CC BY 4.0). No endorsement by the authors of the datasets is implied.

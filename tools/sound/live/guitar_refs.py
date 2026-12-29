@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# Живі виконання гітаристів → перелік записів із нотами для pluck_units.py.
+# Живі виконання гітаристів → перелік записів із нотами для guitar_units.py.
 #   python -I guitar_refs.py guitarset <тека набору: ann/, mic/> <вихід refs.json>
 # GuitarSet (Q. Xi, R. Bittner, J. Pauwels, X. Ye, J. P. Bello, ISMIR 2018; CC BY 4.0, doi:10.5281/zenodo.3371780): шестеро
 # гітаристів, 360 уривків (акомпанемент і соло), акустична гітара з металевими струнами, мікрофон Neumann U-87. Ноти

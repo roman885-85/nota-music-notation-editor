@@ -70,6 +70,9 @@ const EUTERPEA = "Euterpea Studio Harmonium — CC0 1.0"
 const FREEPATS = "FreePats — CC0 1.0"
 const LEARMAN = "Discord SFZ GM Bank, Martin HD28 (Jeff Learman) — CC0 1.0"
 const GITAURU = "Ella Gitauru 5 (Malaclypse the Younger) — MIT"
+const GUITARSET = "GuitarSet (Q. Xi, R. Bittner, J. Pauwels, X. Ye, J. P. Bello) — CC BY 4.0"
+const TECHS = "Guitar-TECHS (H. Pedroza, T. Taheri, W. Abreu, R. Corey, I. R. Roman) — CC BY 4.0"
+const ALBUMDB = "AlbumDB (T. McKenzie, E. Moliner Juanpere, A. Wright) — CC BY 4.0"
 const by = (...list: string[]) => list.join("; ")
 
 /** Живі ноти — однаковими словами в усіх описах. */
@@ -77,6 +80,12 @@ const LIVE = t(
   "Жива гра: партія складається з нот, які зіграли музиканти у справжніх виконаннях, — з їхнім подихом, вібрато й переходами.",
   "Живая игра: партия складывается из нот, которые сыграли музыканты в настоящих исполнениях, — с их дыханием, вибрато и переходами.",
   "Live playing: the part is built from notes musicians played in real performances — with their breath, vibrato and transitions.",
+)
+/** Жива гітара: не ноти поодинці, а цілі удари гітариста (lib/nota/live/pluck.ts). */
+const LIVE_GUITAR = t(
+  "Жива гра: акорди й перебір складаються з ударів, які гітарист зіграв у справжніх виконаннях, — разом із шурхотом пальців, послабленням струн і природним згасанням.",
+  "Живая игра: аккорды и перебор складываются из ударов, которые гитарист сыграл в настоящих исполнениях, — вместе с шорохом пальцев, глушением струн и естественным затуханием.",
+  "Live playing: strums and picking are built from strokes a guitarist played in real performances — with finger noise, damping and the natural decay of the strings.",
 )
 const plus = (a: LibraryText, b: LibraryText): LibraryText => ({ uk: `${a.uk} ${b.uk}`, ru: `${a.ru} ${b.ru}`, en: `${a.en} ${b.en}` })
 
@@ -188,10 +197,11 @@ export const ITEMS: ItemSource[] = [
     id: "guitar-steel",
     group: "guitars",
     title: t("Гітара (метал) і 12-струнна", "Гитара (металл) и 12-струнная", "Steel guitar and 12-string"),
-    purpose: t("Акустична гітара Taylor: кожен лад кожної струни (AG-PT-set).", "Акустическая гитара Taylor: каждый лад каждой струны (AG-PT-set).", "A Taylor acoustic guitar: every fret of every string (AG-PT-set)."),
-    date: "2026-12-08",
-    credit: by(AGPT),
+    purpose: plus(LIVE_GUITAR, t("Прийоми гри й проба ноти — гітара Taylor, кожен лад кожної струни (AG-PT-set).", "Приёмы игры и проба ноты — гитара Taylor, каждый лад каждой струны (AG-PT-set).", "Techniques and single notes use a Taylor guitar, every fret of every string (AG-PT-set).")),
+    date: "2026-12-29",
+    credit: by(GUITARSET, AGPT),
     banks: ["nota-guitar-steel-v4.sf3"],
+    live: ["guitarsteel-v1"],
   },
   {
     id: "guitar-archtop",
@@ -206,19 +216,21 @@ export const ITEMS: ItemSource[] = [
     id: "guitar-clean",
     group: "guitars",
     title: t("Електрогітара (чиста)", "Электрогитара (чистая)", "Electric guitar (clean)"),
-    purpose: t("Записи EG-IPT: відкриті струни, приглушення долонею й флажолети — як їх зіграно.", "Записи EG-IPT: открытые струны, приглушение ладонью и флажолеты — как их сыграли.", "EG-IPT recordings: open strings, palm mutes and harmonics exactly as played."),
-    date: "2026-12-26",
-    credit: by(EGIPT),
+    purpose: plus(LIVE_GUITAR, t("Сигнал звукознімача кожної струни пропущено крізь виміряний відгук справжнього гітарного підсилювача. Приглушення долонею й флажолети — записи EG-IPT.", "Сигнал звукоснимателя каждой струны пропущен через измеренный отклик настоящего гитарного усилителя. Приглушение ладонью и флажолеты — записи EG-IPT.", "Each string's pickup signal goes through the measured response of a real guitar amplifier. Palm mutes and harmonics are EG-IPT recordings.")),
+    date: "2026-12-29",
+    credit: by(GUITARSET, TECHS, EGIPT),
     banks: ["nota-guitar-clean-v5.sf3"],
+    live: ["guitarclean-v1"],
   },
   {
     id: "guitar-jazz",
     group: "guitars",
     title: t("Електрогітара (джаз)", "Электрогитара (джаз)", "Electric guitar (jazz)"),
-    purpose: t("Грифовий звукознімач: записи EG-IPT з приглушенням долонею й флажолетами.", "Грифовый звукосниматель: записи EG-IPT с приглушением ладонью и флажолетами.", "Neck pickup: EG-IPT recordings with palm mutes and harmonics."),
-    date: "2026-12-26",
-    credit: by(EGIPT),
+    purpose: plus(LIVE_GUITAR, t("Сигнал звукознімача кожної струни пропущено крізь виміряний відгук справжнього підсилювача, темнішого за тембром. Приглушення долонею й флажолети — записи EG-IPT.", "Сигнал звукоснимателя каждой струны пропущен через измеренный отклик настоящего усилителя, более тёмного по тембру. Приглушение ладонью и флажолеты — записи EG-IPT.", "Each string's pickup signal goes through the measured response of a real, darker-sounding amplifier. Palm mutes and harmonics are EG-IPT recordings.")),
+    date: "2026-12-29",
+    credit: by(GUITARSET, TECHS, EGIPT),
     banks: ["nota-guitar-jazz-v5.sf3"],
+    live: ["guitarjazz-v1"],
   },
   {
     id: "guitar-muted",
@@ -251,10 +263,11 @@ export const ITEMS: ItemSource[] = [
     id: "bass-finger",
     group: "guitars",
     title: t("Бас-гітара (пальцями)", "Бас-гитара (пальцами)", "Bass guitar (fingered)"),
-    purpose: t("Бас «Thunderbird» (Black And Blue Basses, Karoryfer Samples).", "Бас «Thunderbird» (Black And Blue Basses, Karoryfer Samples).", "A “Thunderbird” bass (Black And Blue Basses, Karoryfer Samples)."),
-    date: "2026-12-15",
-    credit: by(KARORYFER),
+    purpose: t("Жива гра: партія складається з нот, які бас-гітарист зіграв у піснях справжнього альбому. Прийоми гри, проба ноти й верхні лади — бас «Thunderbird» (Karoryfer Samples).", "Живая игра: партия складывается из нот, которые бас-гитарист сыграл в песнях настоящего альбома. Приёмы игры, проба ноты и верхние лады — бас «Thunderbird» (Karoryfer Samples).", "Live playing: the part is built from notes a bassist played in the songs of a real album. Techniques, single notes and the highest frets use a “Thunderbird” bass (Karoryfer Samples)."),
+    date: "2026-12-29",
+    credit: by(ALBUMDB, KARORYFER),
     banks: ["nota-bass-finger-v6.sf3"],
+    live: ["bassfinger-v1"],
   },
   {
     id: "bass-pick",

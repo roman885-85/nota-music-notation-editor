@@ -16,7 +16,8 @@ for (const [program, lp] of Object.entries(LIVE_PACKS)) {
   const pack = new Pack(new Uint8Array(b.buffer, b.byteOffset, b.byteLength), decoder, new Blocks(), lp.url)
   // Межі — за всіма нотами пакета: рушій бере ноту з основного набору (prior 0), а коли там немає клавіші не далі
   // тону — з усіх нот (engine.ts, pick).
-  const units = pack.units
+  // Щипкові (mode «pluck») — ті самі правила: клавіша струни й музикант удару (pluck.ts Pluck).
+  const units: { p: number; prior: number; grp: string }[] = pack.plucks.length ? pack.plucks.map((u) => ({ p: u.p, prior: 0, grp: u.grp })) : pack.units
   const main = units.filter((u) => u.prior === 0).map((u) => u.p)
   const count = new Map<number, number>()
   for (const u of units) count.set(u.p, (count.get(u.p) ?? 0) + 1)

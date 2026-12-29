@@ -7,6 +7,9 @@
  */
 import type { Target } from "./engine"
 
+/** Відкриті струни гітари (клавіші): перша — найтонша. */
+export const GUITAR_OPEN = [64, 59, 55, 50, 45, 40]
+
 /** Нота рядка в секундах п'єси: вступ, кінець звуку, кінець за нотами (без «повітря»), клавіша, сила. */
 export type RouteNote = { t0: number; t1: number; due: number; p: number; v: number }
 
@@ -56,6 +59,31 @@ export function voices<T extends RouteNote>(notes: T[]): { voices: T[][]; rest: 
     i = j
   }
   return { voices: out, rest }
+}
+
+/**
+ * Гітарі без табулатури (проба й демонстрація інструмента) — ноти кожної струни, від найнижчої: кожна нота на найтоншій
+ * вільній струні, де її можна взяти; нова нота на струні обриває попередню.
+ */
+export function onStrings(notes: Target[]): Target[][] {
+  const out: Target[][] = GUITAR_OPEN.map(() => [])
+  const sorted = [...notes].sort((a, b) => a.t - b.t || a.p - b.p)
+  for (let i = 0; i < sorted.length; ) {
+    const used = new Set<number>()
+    let j = i
+    for (; j < sorted.length && sorted[j].t - sorted[i].t < 0.02; j++) {
+      const n = sorted[j]
+      let s = GUITAR_OPEN.findIndex((open, k) => !used.has(k) && n.p >= open)
+      if (s < 0) s = [5, 4, 3, 2, 1, 0].find((k) => !used.has(k)) ?? 5
+      used.add(s)
+      const list = out[5 - s]
+      const last = list[list.length - 1]
+      if (last && last.t + last.d > n.t) last.d = Math.max(SHORTEST, n.t - last.t)
+      list.push({ ...n })
+    }
+    i = j
+  }
+  return out
 }
 
 /** Голос → ноти для рушія: кожна — до свого кінця, але не далі вступу наступної. */

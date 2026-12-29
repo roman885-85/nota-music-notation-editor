@@ -29,6 +29,8 @@ export type LibraryLive = {
   hi: number
   groups?: string[]
   reach?: number
+  /** Гітара: кожну струну записано окремо (LivePack.strings). */
+  strings?: boolean
   /** Що рушій має вміти, щоб цим грати (LIBRARY_FEATURES). Не вміє — інструмент грає окремими нотами, пакета не качаємо. */
   needs?: string[]
 }
@@ -81,8 +83,8 @@ export type Library = {
   reader?: LibraryReader
 }
 
-/** Що ця програма вміє з бібліотеки, крім звичайних банків і живих нот. */
-export const LIBRARY_FEATURES: readonly string[] = []
+/** Що ця програма вміє з бібліотеки, крім звичайних банків і живих нот: pluck — щипкові цілими ударами (lib/nota/live/pluck.ts). */
+export const LIBRARY_FEATURES: readonly string[] = ["pluck"]
 
 const NAME = /^[\w-][\w.-]*\.(sf2|sf3|nlp|wav)$/i
 const READER_NAME = /^nota-omr-[\w.-]+\.gz$/

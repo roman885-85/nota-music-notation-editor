@@ -277,7 +277,7 @@ export async function soundsState(): Promise<SoundsState> {
   return { overlays: now.overlays, live, items: pageItems(lib, s, hasSound), instruments: lib.instruments ?? [] }
 }
 
-const liveView = ({ program, file, inst, gain, lo, hi, groups, reach }: LibraryLive) => ({ program, inst, url: `/live/${file}`, gain, lo, hi, ...(groups ? { groups } : {}), ...(reach !== undefined ? { reach } : {}) })
+const liveView = ({ program, file, inst, gain, lo, hi, groups, reach, strings }: LibraryLive) => ({ program, inst, url: `/live/${file}`, gain, lo, hi, ...(groups ? { groups } : {}), ...(reach !== undefined ? { reach } : {}), ...(strings ? { strings } : {}) })
 
 // ── Розпізнавання сканів і фото (tools/omr) ─────────────────────────────────
 

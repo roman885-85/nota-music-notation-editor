@@ -7,7 +7,7 @@
 (zero-shot, лише для довідки). Різнилку живе / синтез на вкладеннях вчать disc.py і exp.py.
 
    python -I ear.py refs-all.json <тека рендерів> вихід.jsonl [--sets PHENICX,TRIOS] [--only регексп] [--win 3]
-                    [--noise -45] [--lowpass 12000]
+                    [--noise -45] [--lowpass 12000] [--gpu]
 """
 import sys, os, json, glob, subprocess, re, zlib
 os.environ['TOKENIZERS_PARALLELISM'] = 'false'
@@ -29,7 +29,7 @@ INST = {'violin': 'violin', 'viola': 'viola', 'cello': 'cello', 'doublebass': 'd
         'trombone': 'trombone', 'tuba': 'tuba', 'sax-alto': 'alto saxophone', 'piano': 'piano',
         'voice-female': 'female singer', 'voice-male': 'male singer', 'choir': 'choir', 'timpani': 'timpani',
         'strings-section': 'string section', 'horn-section': 'french horn section', 'trumpet-section': 'trumpet section',
-        'trombone-section': 'trombone section', 'guitar-acoustic': 'acoustic guitar', 'drums': 'drum kit'}
+        'trombone-section': 'trombone section', 'guitar-acoustic': 'acoustic guitar', 'guitar-electric': 'electric guitar', 'bass-guitar': 'electric bass guitar', 'drums': 'drum kit'}
 
 
 def load(path, sr):
@@ -61,7 +61,9 @@ def equalize(w, key):
 from transformers import ClapModel, ClapProcessor
 # laion/larger_clap_music не годиться: у випущених вагах аудіо-проєкція не навчена (усі оцінки однакові) — README.md
 snap = glob.glob(os.path.expanduser('~/.cache/huggingface/hub/models--laion--clap-htsat-fused/snapshots/*'))[0]
-clap = ClapModel.from_pretrained(snap).eval()
+# --gpu — на відеокарті Mac (Metal): ті самі вкладення, у кілька разів швидше
+DEV = 'mps' if '--gpu' in args and torch.backends.mps.is_available() else 'cpu'
+clap = ClapModel.from_pretrained(snap).eval().to(DEV)
 proc = ClapProcessor.from_pretrained(snap)
 
 POS = ['a live recording of a real {i} played by a human musician', 'an acoustic {i}, natural expressive performance',
@@ -76,8 +78,8 @@ def text_emb(prompts):
     if key not in _text:
         t = proc(text=list(prompts), return_tensors='pt', padding=True)
         with torch.no_grad():
-            e = clap.get_text_features(**t)
-        _text[key] = torch.nn.functional.normalize(e, dim=-1)
+            e = clap.get_text_features(**t.to(DEV))
+        _text[key] = torch.nn.functional.normalize(e, dim=-1).cpu()
     return _text[key]
 
 
@@ -87,8 +89,8 @@ def clap_scores(wins48, inst):
     # рахується інакше — той самий звук давав різні оцінки. Усі вікна — по 10 с: жодне не довге.
     feats['is_longer'] = torch.zeros_like(feats['is_longer'])
     with torch.no_grad():
-        a = clap.get_audio_features(**feats)
-    a = torch.nn.functional.normalize(a, dim=-1)
+        a = clap.get_audio_features(**feats.to(DEV))
+    a = torch.nn.functional.normalize(a, dim=-1).cpu()
     i = INST.get(inst, inst)
     p = (a @ text_emb([s.format(i=i) for s in POS]).T).mean(1)
     n = (a @ text_emb([s.format(i=i) for s in NEG]).T).mean(1)

@@ -4,6 +4,7 @@
  */
 import { Corpus, LIVE, Part, pick, TUNING, type Target, type Unit } from "./engine"
 import type { Pack } from "./pack"
+import { choose, PluckCorpus, PluckPart, type Pluck, type PluckOptions, type PluckTarget } from "./pluck"
 
 /** Рядок: чиї записи, яка гучність і голоси (ноти в секундах п'єси за записаного темпу). */
 export type LineSpec = {
@@ -15,11 +16,15 @@ export type LineSpec = {
   gain: number
   /** Чиї записи з пакета грають рядок (LivePack.groups); немає — усі. */
   groups?: string[]
-  voices: Target[][]
+  /** Голоси рядка; у гітари по струнах — ноти кожної струни (0 — найнижча). */
+  voices: (Target | PluckTarget)[][]
 }
 
 /** Гучність ноти за силою (як у банках: 40·lg; сила 68 — mf — як записано). */
 export const levelOf = (v: number): number => 40 * Math.log10(Math.max(1, Math.min(127, v)) / 68)
+
+/** Струни одного удару в нотах починаються разом; далі одна від одної за стільки секунд п'єси — уже окремі щипки. */
+const TOGETHER = 0.02
 
 /** Довгі паузи партії: тиша кімнати — 4 с після ноти й 2 с перед наступною, якщо пауза довша за 10 с. */
 const GAP = { max: 10, tail: 4, lead: 2 }
@@ -42,7 +47,10 @@ function corpusOf(pack: Pack, groups?: string[]): Corpus {
   return c
 }
 
-type Line = { spec: LineSpec; pack: Pack; parts: Part[]; gain: number }
+const plucks = new WeakMap<Pack, PluckCorpus>()
+const plucksOf = (pack: Pack): PluckCorpus => plucks.get(pack) ?? plucks.set(pack, new PluckCorpus(pack.plucks)).get(pack)!
+
+type Line = { spec: LineSpec; pack: Pack; parts: (Part | PluckPart)[]; gain: number }
 
 export class LiveScore {
   readonly lines: Line[] = []
@@ -55,37 +63,48 @@ export class LiveScore {
    * слухача (п'єса на 80 % темпу триває в 1,25 раза довше, і ноти в ній довші — музикант грав би їх довшими).
    * end — кінець п'єси, с п'єси.
    */
-  constructor(packs: Map<string, Pack>, specs: LineSpec[], o: { SR: number; rate: number; end: number }) {
-    this.SR = o.SR
-    const rate = Math.max(0.05, o.rate)
-    this.length = Math.ceil((o.end / rate) * o.SR)
+  constructor(packs: Map<string, Pack>, specs: LineSpec[], o0: { SR: number; rate: number; end: number }) {
+    this.SR = o0.SR
+    const rate = Math.max(0.05, o0.rate)
+    this.length = Math.ceil((o0.end / rate) * o0.SR)
     /** Уривки, що вже звучать у партіях того самого інструмента: уривок → коли. */
-    const busy = new Map<Pack, Map<Unit, [number, number][]>>()
+    const busy = new Map<Pack, Map<Unit | Pluck, [number, number][]>>()
     for (const spec of specs) {
       const pack = packs.get(spec.url)
       if (!pack) continue
-      const corpus = corpusOf(pack, spec.groups)
       const taken = busy.get(pack) ?? busy.set(pack, new Map()).get(pack)!
+      // Той самий уривок одночасно в двох партіях — унісон звучав би одним музикантом, подвоєним із затримкою.
+      const doubled = (n: Target, u: Unit | Pluck): number => {
+        let z = 0
+        const at = taken.get(u)
+        if (at) for (const [a, b] of at) if (a < n.t + n.d + 0.3 && b > n.t - 0.3) z += 8
+        return z
+      }
+      const take = (n: Target, u: Unit | Pluck) => {
+        const list = taken.get(u) ?? taken.set(u, []).get(u)!
+        list.push([n.t, n.t + n.d])
+      }
+      if (pack.head.mode === "pluck") {
+        const corpus = plucksOf(pack)
+        const o: PluckOptions = { SR: o0.SR, dyn: levelOf, typ: pack.head.typ ?? [], strings: !!pack.head.strings }
+        const voices = spec.voices.map((v) => v.map((n): PluckTarget => ({ ...n, t: n.t / rate, d: n.d / rate, ...("bend" in n && n.bend ? { bend: n.bend.map(([t, s]) => [t / rate, s]) } : {}) })))
+        const chosen = choose(voices, corpus, o, TOGETHER / rate, (u, n) => doubled(n, u))
+        for (const g of chosen) take(g.want, g.u)
+        if (chosen.length) this.lines.push({ spec, pack, parts: [new PluckPart(chosen, corpus, o, pack)], gain: 10 ** (spec.gain / 20) })
+        continue
+      }
+      const corpus = corpusOf(pack, spec.groups)
       const { lev0, base0, low } = pack.head
       const parts: Part[] = []
       for (const voice of spec.voices) {
         const notes: Target[] = voice.map((n) => ({ t: n.t / rate, d: n.d / rate, p: n.p, v: n.v }))
         if (!notes.length) continue
-        const chosen = pick(notes, corpus, TUNING.mix, (n, u) => {
-          // Той самий уривок одночасно в двох партіях — унісон звучав би одним музикантом, подвоєним із затримкою.
-          let z = 0
-          const at = taken.get(u)
-          if (at) for (const [a, b] of at) if (a < n.t + n.d + 0.3 && b > n.t - 0.3) z += 8
-          // Сила ноти: гучніші ноти в нотах — ті, що й музикант зіграв гучніше (вони й звучать яскравіше); mf — без переваг.
-          return z - 0.03 * levelOf(n.v ?? 68) * Math.max(-10, Math.min(10, u.lev - lev0))
-        }, LIVE)
-        chosen.forEach((u, i) => {
-          const list = taken.get(u) ?? taken.set(u, []).get(u)!
-          list.push([notes[i].t, notes[i].t + notes[i].d])
-        })
+        // Сила ноти: гучніші ноти в нотах — ті, що й музикант зіграв гучніше (вони й звучать яскравіше); mf — без переваг.
+        const chosen = pick(notes, corpus, TUNING.mix, (n, u) => doubled(n, u) - 0.03 * levelOf(n.v ?? 68) * Math.max(-10, Math.min(10, u.lev - lev0)), LIVE)
+        chosen.forEach((u, i) => take(notes[i], u))
         parts.push(
           new Part(notes, chosen, {
-            SR: o.SR, ...TUNING, lev0, base0, low, end: o.end / rate, vs: 68, dyn: (v) => levelOf(v), exact: false, rooms: pack.rooms, gap: GAP,
+            SR: o0.SR, ...TUNING, lev0, base0, low, end: o0.end / rate, vs: 68, dyn: (v) => levelOf(v), exact: false, rooms: pack.rooms, gap: GAP,
           }, pack),
         )
       }

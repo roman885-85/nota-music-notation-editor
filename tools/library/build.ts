@@ -19,7 +19,7 @@ const check = process.argv.includes("--check")
 const errors: string[] = []
 const name = (url: string) => url.split("/").pop()!
 
-const was: Library | null = existsSync(OUT) ? parseLibrary(JSON.parse(readFileSync(OUT, "utf8")), ["pluck"]) : null
+const was: Library | null = existsSync(OUT) ? parseLibrary(JSON.parse(readFileSync(OUT, "utf8"))) : null
 const known = new Map([...(was?.items ?? []).flatMap((i) => i.files), ...(was?.reader ? [was.reader.code, ...was.reader.files] : [])].map((f) => [f.name, f] as const))
 
 const path = (file: string) => (file.endsWith(".nlp") ? `public/live/${file}` : file.startsWith("nota-omr-") ? `public/omr/${file}` : `public/soundfonts/${file}`)
@@ -40,13 +40,27 @@ const file = (n: string): LibraryFile => {
   return f
 }
 
+/** Що рушій програми має вміти, щоб грати цим пакетом, — за заголовком самого пакета (lib/nota/live/pack.ts PackHead). */
+const heads = new Map<string, string[] | undefined>()
+const needsOf = (n: string): string[] | undefined => {
+  if (!heads.has(n)) {
+    const p = path(n)
+    if (existsSync(p)) {
+      const b = readFileSync(p)
+      const { mode } = JSON.parse(b.subarray(12, 12 + b.readUInt32LE(4)).toString("utf8")) as { mode?: string }
+      heads.set(n, mode ? [mode] : undefined)
+    } else heads.set(n, was?.items.flatMap((i) => i.live ?? []).find((l) => l.file === n)?.needs)
+  }
+  return heads.get(n)
+}
+
 const items: LibraryItem[] = ITEMS.map((s) => {
   const live = (s.live ?? []).map((l) => `nota-live-${l}.nlp`)
   const files = [...s.banks, ...live].map(file)
   const overlays = NOTA_OVERLAYS.filter((o) => s.banks.includes(name(o.url))).map((o) => ({ program: o.program, file: name(o.url), ...(o.bank ? { bank: o.bank } : {}) }))
   const packs = Object.entries(LIVE_PACKS)
     .filter(([, p]) => live.includes(name(p.url)))
-    .map(([program, p]) => ({ program: Number(program), file: name(p.url), inst: p.inst, gain: p.gain, lo: p.lo, hi: p.hi, ...(p.groups ? { groups: [...p.groups] } : {}), ...(p.reach !== undefined ? { reach: p.reach } : {}) }))
+    .map(([program, p]) => ({ program: Number(program), file: name(p.url), inst: p.inst, gain: p.gain, lo: p.lo, hi: p.hi, ...(p.groups ? { groups: [...p.groups] } : {}), ...(p.reach !== undefined ? { reach: p.reach } : {}), ...(p.strings ? { strings: true } : {}), ...(needsOf(name(p.url)) ? { needs: needsOf(name(p.url)) } : {}) }))
   if (!s.base && !overlays.length && !packs.length) errors.push(`${s.id}: жодного інструмента`)
   for (const f of live) if (!packs.some((p) => p.file === f)) errors.push(`${s.id}: пакет ${f} не грає жодного інструмента (LIVE_PACKS)`)
   if (!GROUPS.some((g) => g.id === s.group)) errors.push(`${s.id}: немає групи ${s.group}`)
@@ -102,7 +116,7 @@ const reader: LibraryReader = {
 
 const body = { format: 1 as const, date: was?.date ?? "", groups: GROUPS, items, reader }
 if (!parseLibrary(body)?.reader) errors.push("розпізнавання не проходить перевірку, з якою його читає програма")
-if (!parseLibrary(body, ["pluck"]) || parseLibrary(body, ["pluck"])!.items.length !== items.length) errors.push("каталог не проходить перевірку, з якою його читає програма")
+if (parseLibrary(body)?.items.length !== items.length) errors.push("каталог не проходить перевірку, з якою його читає програма")
 if (errors.length) {
   console.error(errors.map((e) => `✗ ${e}`).join("\n"))
   process.exit(1)

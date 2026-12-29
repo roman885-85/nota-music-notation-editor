@@ -14,7 +14,7 @@
 ### Інструменти — бібліотекою
 
 - **Усі інструменти — у вікні «Доповнення»**, за групами: клавішні, гітари, струнні, духові, голоси, ударні. Видно, що
-  вже є, скільки важить кожен і чиї це записи. Можна взяти один інструмент, групу або все разом (0,94 ГБ).
+  вже є, скільки важить кожен і чиї це записи. Можна взяти один інструмент, групу або все разом (1,1 ГБ).
 - **«Грати» саме скаже, чого бракує**: які інструменти потрібні цим нотам і скільки це мегабайтів. Без вашої згоди нічого
   не завантажується; завантажилось — музика починає грати. Так само з пробою інструмента й записом у WAV і MP3.
 - **Штучного звуку замість справжнього більше немає**: раніше інструмент, якого бракувало, мовчки грав простим набором.
@@ -23,6 +23,16 @@
 - **Обірвалось завантаження** — продовжиться з того самого місця. Кожен файл звіряється; не відповідає GitHub — береться з
   сайту церкви.
 - Завантажене грає без інтернету.
+
+### Живі гітари й бас
+
+- **Гітара з металевими струнами, чиста й джазова електрогітара та бас-гітара тепер — жива гра.** Партія складається не з
+  окремих записаних нот, а з ударів, які музикант зіграв у справжніх виконаннях: кілька струн одним рухом руки, шурхіт
+  пальців, глушіння долонею, природне згасання.
+- **Акорди за буквами** над нотами грає жива гітара, і грає, як гітарист: бас на сильну частку, акорд на слабку, струни
+  дзвенять до зміни акорду. Нейлонова гітара — у списку інструментів рядка «Акорди».
+- Попередні звуки — у списку поруч, з позначкою «окремі ноти (попередній звук)». Нейлонова гітара, овердрайв і дисторшн
+  поки що лишаються окремими записаними нотами.
 
 ### Скани й фото нот
 
@@ -64,11 +74,15 @@ There are no sounds inside the program any more: the installer is about 0.1 GB a
 instruments are downloaded separately, only the ones your score needs, and new or improved instruments simply appear in
 the Add-ons window, without a new version of the program.
 
-- **All instruments are in Add-ons**, by groups, with sizes and credits; take one, a group or everything (0.94 GB).
+- **All instruments are in Add-ons**, by groups, with sizes and credits; take one, a group or everything (1.1 GB).
   Downloaded instruments play offline.
 - **Play tells you what is missing** and how large it is; nothing is downloaded without your consent. A missing
   instrument is no longer silently replaced by an artificial sound.
 - An interrupted download continues from the same place; every file is verified.
+- **Live guitars and bass**: the steel-string guitar, the clean and jazz electric guitars and the bass guitar are now built
+  from strokes musicians played in real performances — several strings in one movement, finger noise, damping and natural
+  decay. Chord symbols are played by the live guitar the way guitarists do it: bass on the strong beat, chord on the weak
+  one. The previous sounds are still in the list.
 - **Scans and photos of music are read on your computer**, not on the website: notes and lyrics, on Windows and Mac, also
   offline. Before the first scan Nota offers to download the add-on (80 MB). A page takes about 10 seconds, 20 without a
   suitable graphics card. Lyrics are more accurate: 0.4 % wrong letters instead of 5 % on 52 songs. Orchestral scores of

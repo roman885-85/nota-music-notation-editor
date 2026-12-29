@@ -24,6 +24,7 @@ import { lineSource, livePack, notesProgram, onLivePacks } from "@/lib/nota/live
 import { volumeGain } from "@/lib/nota/live/level"
 import { liveAvailable, liveDebug, livePlayerFor, type LivePlayer, type LiveStatus } from "@/lib/nota/live/player"
 import type { Target } from "@/lib/nota/live/engine"
+import { onStrings } from "@/lib/nota/live/route"
 import { playClock, type PlayClock } from "@/lib/nota/seq-clock"
 import { askSounds, onSoundLibrary, setNeededSounds, soundItems } from "@/lib/nota/sound-library"
 import { LINGER, occurrenceAt, soundingAt } from "./play-cursor"
@@ -168,7 +169,7 @@ async function prepareAudition(eng: Engine, voices: { program: number; notes: Ta
   const end = Math.max(...voices.flatMap((v) => v.notes.map((n) => n.t + n.d))) + 0.9
   const lines = voices.flatMap((v, i) => {
     const pack = livePack(v.program)
-    return pack ? [{ id: i, ...lineSource(pack), voices: [v.notes], level: volumeGain(100), pan: v.pan ?? 64 }] : []
+    return pack ? [{ id: i, ...lineSource(pack), voices: pack.strings ? onStrings(v.notes) : [v.notes], level: volumeGain(100), pan: v.pan ?? 64 }] : []
   })
   if (!lines.length) return null
   // Пакети одного робітника — разом; різних інструментів — кожен у свого (він уже тримає записи).
@@ -202,8 +203,10 @@ async function prepareAudition(eng: Engine, voices: { program: number; notes: Ta
  * Фраза проби для інструмента, що грає живими нотами: ті самі ноти, що й у звичайної проби, але мелодією — три ноти
  * зв'язно й довга (в акорді — верхня): живий музикант веде один голос, і чути саме перехід від ноти до ноти.
  */
-function liveTryNotes(run: number[], chord: number[]): Target[] {
+function liveTryNotes(run: number[], chord: number[], strings = false): Target[] {
   const out: Target[] = run.map((p, i) => ({ t: 0.05 + i * 0.36, d: 0.36, p, v: 92 }))
+  // Гітара — навпаки, цілим ударом: акорд на її струнах.
+  if (strings && chord.length) return [...out, ...chord.map((p) => ({ t: 0.05 + run.length * 0.36, d: 1.8, p, v: 86 }))]
   const last = chord.length ? chord[chord.length - 1] : run[run.length - 1]
   if (last !== undefined) out.push({ t: 0.05 + run.length * 0.36, d: 1.3, p: last, v: 86 })
   return out
@@ -1071,7 +1074,7 @@ export function useNotaPlayer(doc: NotaDoc | null): NotaPlayer {
       const { run, chord } = instrumentPhrase(sound, at && d ? phraseHint(d, at.staff, at.role) : undefined)
       // Інструмент із живими нотами — фраза живими нотами (так він і звучить у грі); не вийшло — записами окремих нот.
       if (livePack(program) && livePrograms?.includes(program)) {
-        const start = await prepareAudition(eng, [{ program, notes: liveTryNotes(run, chord) }]).catch(() => null)
+        const start = await prepareAudition(eng, [{ program, notes: liveTryNotes(run, chord, livePack(program)?.strings) }]).catch(() => null)
         if (turn !== previewTurn) return
         if (start) {
           previewFor(eng).stop()

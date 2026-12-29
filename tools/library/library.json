@@ -416,17 +416,22 @@
     "en": "Steel guitar and 12-string"
    },
    "purpose": {
-    "uk": "Акустична гітара Taylor: кожен лад кожної струни (AG-PT-set).",
-    "ru": "Акустическая гитара Taylor: каждый лад каждой струны (AG-PT-set).",
-    "en": "A Taylor acoustic guitar: every fret of every string (AG-PT-set)."
+    "uk": "Жива гра: акорди й перебір складаються з ударів, які гітарист зіграв у справжніх виконаннях, — разом із шурхотом пальців, послабленням струн і природним згасанням. Прийоми гри й проба ноти — гітара Taylor, кожен лад кожної струни (AG-PT-set).",
+    "ru": "Живая игра: аккорды и перебор складываются из ударов, которые гитарист сыграл в настоящих исполнениях, — вместе с шорохом пальцев, глушением струн и естественным затуханием. Приёмы игры и проба ноты — гитара Taylor, каждый лад каждой струны (AG-PT-set).",
+    "en": "Live playing: strums and picking are built from strokes a guitarist played in real performances — with finger noise, damping and the natural decay of the strings. Techniques and single notes use a Taylor guitar, every fret of every string (AG-PT-set)."
    },
-   "date": "2026-12-08",
-   "credit": "AG-PT-set (D. Stefani, L. Turchet) — CC BY 4.0",
+   "date": "2026-12-29",
+   "credit": "GuitarSet (Q. Xi, R. Bittner, J. Pauwels, X. Ye, J. P. Bello) — CC BY 4.0; AG-PT-set (D. Stefani, L. Turchet) — CC BY 4.0",
    "files": [
     {
      "name": "nota-guitar-steel-v4.sf3",
      "size": 9290880,
      "sha256": "6e36ba23ea697218190646bf54cfb9236a51e864697c813bbb6ad3c2d7610dc7"
+    },
+    {
+     "name": "nota-live-guitarsteel-v1.nlp",
+     "size": 62473718,
+     "sha256": "fcba86c0793426f2b383d4e6bb01855319f68011cc9df67fb128809f5d33615d"
     }
    ],
    "overlays": [
@@ -437,6 +442,20 @@
     {
      "program": 106025,
      "file": "nota-guitar-steel-v4.sf3"
+    }
+   ],
+   "live": [
+    {
+     "program": 25,
+     "file": "nota-live-guitarsteel-v1.nlp",
+     "inst": "guitarsteel",
+     "gain": -2,
+     "lo": 40,
+     "hi": 81,
+     "strings": true,
+     "needs": [
+      "pluck"
+     ]
     }
    ]
   },
@@ -478,23 +497,42 @@
     "en": "Electric guitar (clean)"
    },
    "purpose": {
-    "uk": "Записи EG-IPT: відкриті струни, приглушення долонею й флажолети — як їх зіграно.",
-    "ru": "Записи EG-IPT: открытые струны, приглушение ладонью и флажолеты — как их сыграли.",
-    "en": "EG-IPT recordings: open strings, palm mutes and harmonics exactly as played."
+    "uk": "Жива гра: акорди й перебір складаються з ударів, які гітарист зіграв у справжніх виконаннях, — разом із шурхотом пальців, послабленням струн і природним згасанням. Сигнал звукознімача кожної струни пропущено крізь виміряний відгук справжнього гітарного підсилювача. Приглушення долонею й флажолети — записи EG-IPT.",
+    "ru": "Живая игра: аккорды и перебор складываются из ударов, которые гитарист сыграл в настоящих исполнениях, — вместе с шорохом пальцев, глушением струн и естественным затуханием. Сигнал звукоснимателя каждой струны пропущен через измеренный отклик настоящего гитарного усилителя. Приглушение ладонью и флажолеты — записи EG-IPT.",
+    "en": "Live playing: strums and picking are built from strokes a guitarist played in real performances — with finger noise, damping and the natural decay of the strings. Each string's pickup signal goes through the measured response of a real guitar amplifier. Palm mutes and harmonics are EG-IPT recordings."
    },
-   "date": "2026-12-26",
-   "credit": "EG-IPT (M. Fiorini, N. Brochec, J. Borg, R. Pasini) — CC BY 4.0",
+   "date": "2026-12-29",
+   "credit": "GuitarSet (Q. Xi, R. Bittner, J. Pauwels, X. Ye, J. P. Bello) — CC BY 4.0; Guitar-TECHS (H. Pedroza, T. Taheri, W. Abreu, R. Corey, I. R. Roman) — CC BY 4.0; EG-IPT (M. Fiorini, N. Brochec, J. Borg, R. Pasini) — CC BY 4.0",
    "files": [
     {
      "name": "nota-guitar-clean-v5.sf3",
      "size": 8532118,
      "sha256": "4ac46e5f8380abdccfd7f7502ee873d5ae3d4276f0dc1846eb3c067480bc58dd"
+    },
+    {
+     "name": "nota-live-guitarclean-v1.nlp",
+     "size": 60530367,
+     "sha256": "ba7888a1b6183f6a6bbdc05ef9db77bb0239f973219ad57441ebc8f728d928df"
     }
    ],
    "overlays": [
     {
      "program": 27,
      "file": "nota-guitar-clean-v5.sf3"
+    }
+   ],
+   "live": [
+    {
+     "program": 27,
+     "file": "nota-live-guitarclean-v1.nlp",
+     "inst": "guitarclean",
+     "gain": 0.5,
+     "lo": 40,
+     "hi": 81,
+     "strings": true,
+     "needs": [
+      "pluck"
+     ]
     }
    ]
   },
@@ -507,23 +545,42 @@
     "en": "Electric guitar (jazz)"
    },
    "purpose": {
-    "uk": "Грифовий звукознімач: записи EG-IPT з приглушенням долонею й флажолетами.",
-    "ru": "Грифовый звукосниматель: записи EG-IPT с приглушением ладонью и флажолетами.",
-    "en": "Neck pickup: EG-IPT recordings with palm mutes and harmonics."
+    "uk": "Жива гра: акорди й перебір складаються з ударів, які гітарист зіграв у справжніх виконаннях, — разом із шурхотом пальців, послабленням струн і природним згасанням. Сигнал звукознімача кожної струни пропущено крізь виміряний відгук справжнього підсилювача, темнішого за тембром. Приглушення долонею й флажолети — записи EG-IPT.",
+    "ru": "Живая игра: аккорды и перебор складываются из ударов, которые гитарист сыграл в настоящих исполнениях, — вместе с шорохом пальцев, глушением струн и естественным затуханием. Сигнал звукоснимателя каждой струны пропущен через измеренный отклик настоящего усилителя, более тёмного по тембру. Приглушение ладонью и флажолеты — записи EG-IPT.",
+    "en": "Live playing: strums and picking are built from strokes a guitarist played in real performances — with finger noise, damping and the natural decay of the strings. Each string's pickup signal goes through the measured response of a real, darker-sounding amplifier. Palm mutes and harmonics are EG-IPT recordings."
    },
-   "date": "2026-12-26",
-   "credit": "EG-IPT (M. Fiorini, N. Brochec, J. Borg, R. Pasini) — CC BY 4.0",
+   "date": "2026-12-29",
+   "credit": "GuitarSet (Q. Xi, R. Bittner, J. Pauwels, X. Ye, J. P. Bello) — CC BY 4.0; Guitar-TECHS (H. Pedroza, T. Taheri, W. Abreu, R. Corey, I. R. Roman) — CC BY 4.0; EG-IPT (M. Fiorini, N. Brochec, J. Borg, R. Pasini) — CC BY 4.0",
    "files": [
     {
      "name": "nota-guitar-jazz-v5.sf3",
      "size": 9444544,
      "sha256": "7e9ee877c531f32f194b5e4a9f47e4961645d9a681a42b244c282b247590bbed"
+    },
+    {
+     "name": "nota-live-guitarjazz-v1.nlp",
+     "size": 58827180,
+     "sha256": "037e2a46d845d867f8498b6810e8990ca0d328238c5eba783209ac7bd55b61f2"
     }
    ],
    "overlays": [
     {
      "program": 26,
      "file": "nota-guitar-jazz-v5.sf3"
+    }
+   ],
+   "live": [
+    {
+     "program": 26,
+     "file": "nota-live-guitarjazz-v1.nlp",
+     "inst": "guitarjazz",
+     "gain": 0.5,
+     "lo": 40,
+     "hi": 81,
+     "strings": true,
+     "needs": [
+      "pluck"
+     ]
     }
    ]
   },
@@ -639,17 +696,22 @@
     "en": "Bass guitar (fingered)"
    },
    "purpose": {
-    "uk": "Бас «Thunderbird» (Black And Blue Basses, Karoryfer Samples).",
-    "ru": "Бас «Thunderbird» (Black And Blue Basses, Karoryfer Samples).",
-    "en": "A “Thunderbird” bass (Black And Blue Basses, Karoryfer Samples)."
+    "uk": "Жива гра: партія складається з нот, які бас-гітарист зіграв у піснях справжнього альбому. Прийоми гри, проба ноти й верхні лади — бас «Thunderbird» (Karoryfer Samples).",
+    "ru": "Живая игра: партия складывается из нот, которые бас-гитарист сыграл в песнях настоящего альбома. Приёмы игры, проба ноты и верхние лады — бас «Thunderbird» (Karoryfer Samples).",
+    "en": "Live playing: the part is built from notes a bassist played in the songs of a real album. Techniques, single notes and the highest frets use a “Thunderbird” bass (Karoryfer Samples)."
    },
-   "date": "2026-12-15",
-   "credit": "Karoryfer Samples (D. Smolken) — CC0 1.0",
+   "date": "2026-12-29",
+   "credit": "AlbumDB (T. McKenzie, E. Moliner Juanpere, A. Wright) — CC BY 4.0; Karoryfer Samples (D. Smolken) — CC0 1.0",
    "files": [
     {
      "name": "nota-bass-finger-v6.sf3",
      "size": 8148870,
      "sha256": "9e09d92f719d89c09e8d7e7a129c773139e5c727a4844dfc6b3746686df1895f"
+    },
+    {
+     "name": "nota-live-bassfinger-v1.nlp",
+     "size": 18645467,
+     "sha256": "341d6472b0b9df4d1a4ed8d6a98e279b87c0a3bb5d8633bae65334d93fa1e008"
     }
    ],
    "overlays": [
@@ -660,6 +722,19 @@
     {
      "program": 5033,
      "file": "nota-bass-finger-v6.sf3"
+    }
+   ],
+   "live": [
+    {
+     "program": 33,
+     "file": "nota-live-bassfinger-v1.nlp",
+     "inst": "bassfinger",
+     "gain": 0.7,
+     "lo": 28,
+     "hi": 59,
+     "needs": [
+      "pluck"
+     ]
     }
    ]
   },
