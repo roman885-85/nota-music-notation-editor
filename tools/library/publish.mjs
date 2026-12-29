@@ -3,16 +3,21 @@
 //
 //   node tools/library/publish.mjs --files    лише файли, яких там ще немає (каталог лишається старий)
 //   node tools/library/publish.mjs            файли, ліцензії й каталог
+//   node tools/library/publish.mjs --sounds   те саме, але без розпізнавання: ні його файлів, ні рядка про нього в
+//                                             каталозі. Його збірка — під AGPL: до людей вона йде лише тоді, коли її код
+//                                             (tools/omr) уже у відкритому репозиторії, тобто після випуску програми
 //   node tools/library/publish.mjs --dry      показати, що зробив би
 //
 // Викладений файл не міняється ніколи: у людей він уже звірений за сумою. Новий запис — нова назва (…-v2 → …-v3).
 import { spawnSync } from "node:child_process"
-import { readdirSync } from "node:fs"
+import { mkdtempSync, readdirSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
 import { basename, join } from "node:path"
 import { CATALOG, RELEASE, REPOSITORY, catalog, libraryFiles, place, readerFiles, repo, sha256 } from "./files.mjs"
 
 const DRY = process.argv.includes("--dry")
 const ONLY_FILES = process.argv.includes("--files")
+const ONLY_SOUNDS = process.argv.includes("--sounds")
 
 function gh(args, { quiet = false } = {}) {
   const r = spawnSync("gh", args, { encoding: "utf8", maxBuffer: 1 << 28 })
@@ -24,7 +29,7 @@ function gh(args, { quiet = false } = {}) {
 const check = spawnSync(process.execPath, [join(repo, "tools/library/build.mjs"), "--check"], { stdio: "inherit" })
 if (check.status !== 0) process.exit(1)
 
-const files = new Map([...libraryFiles(), ...readerFiles()])
+const files = new Map([...libraryFiles(), ...(ONLY_SOUNDS ? [] : readerFiles())])
 let release = gh(["api", `repos/${REPOSITORY}/releases/tags/${RELEASE}`], { quiet: true })
 if (!release) {
   console.log(`випуску «${RELEASE}» ще немає — створюю`)
@@ -80,7 +85,13 @@ if (!ONLY_FILES) {
     ...["CC0-1.0.txt", "GeneralUser-GS-LICENSE.txt"].map((f) => join(repo, "desktop/licenses", f)),
   ]
   console.log(`ліцензії: ${licenses.map((f) => basename(f)).join(", ")}`)
-  console.log(`каталог: ${catalog().date}, наборів ${catalog().items.length}`)
-  if (!DRY) gh(["release", "upload", RELEASE, ...licenses, CATALOG, "--repo", REPOSITORY, "--clobber"])
+  const { reader, ...sounds } = catalog()
+  console.log(`каталог: ${sounds.date}, наборів ${sounds.items.length}${ONLY_SOUNDS || !reader ? "" : `, розпізнавання ${reader.version}`}`)
+  let file = CATALOG
+  if (ONLY_SOUNDS) {
+    file = join(mkdtempSync(join(tmpdir(), "nota-library-")), basename(CATALOG))
+    writeFileSync(file, JSON.stringify(sounds, null, 1) + "\n")
+  }
+  if (!DRY) gh(["release", "upload", RELEASE, ...licenses, file, "--repo", REPOSITORY, "--clobber"])
 }
 console.log(DRY ? "(лише показано)" : `✓ https://github.com/${REPOSITORY}/releases/tag/${RELEASE}`)
