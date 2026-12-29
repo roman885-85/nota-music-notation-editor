@@ -47,6 +47,8 @@ type Job = {
   short?: boolean
   lead?: boolean
   tail?: number
+  /** Права педаль: [с, положення 0…127] — як записав рояль піаніста (MAESTRO). */
+  pedal?: [number, number][]
   /**
    * Язик духових (articulationOf — «tongue»), як у програвачі з нотами без знаків: "new" — щілина TONGUE_GAP_MS (з 15.12),
    * "old" — як до 15.12 (до 30 мс, не більше 10 % ноти); "on" — щілина TONGUE_GAP_MS до вступу наступної ноти (з її
@@ -378,6 +380,7 @@ async function render(job: Job) {
     })
     pbs.sort((a, b) => a.at - b.at)
   }
+  for (const [at, value] of job.pedal ?? []) for (const ch of channels.values()) ccs.push({ at, ch, cc: 64, value })
   evs.sort((a, b) => a.at - b.at || Number(a.on) - Number(b.on))
   ccs.sort((a, b) => a.at - b.at)
   const end = notes.reduce((m, n) => Math.max(m, n.t + n.d), 0) + (job.tail ?? 2.5)
