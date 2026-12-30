@@ -1,5 +1,7 @@
 # Nota — нотний редактор
 
+[☕ Пригостити автора кавою · Buy the author a coffee](https://ko-fi.com/romanbarakov)
+
 [Українська](#nota--нотний-редактор) · [English](#english)
 
 **Nota** — нотний редактор для macOS і Windows: ноти зі словами кількох куплетів, живий звук кожної партії, гітара з
